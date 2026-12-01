@@ -222,6 +222,20 @@ Tier 3 桥违规长什么样（同样是真的跑出来过的输出——临时�
     under the name "bridge"
 ```
 
+### 在 iOS 模拟器上跑一遍（macOS 宿主测不到的那半边）
+
+`swift test` 跑的是 macOS 宿主，`#if canImport(UIKit)` / `MessageUI` / `MetricKit` 里的代码在那边**根本
+不参与编译**。要覆盖它们：
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild test -scheme "SanatoAppKit-Package" \
+  -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath /tmp/iosbuild
+```
+
+实测：iPhone 17 / iOS 27.0 模拟器上全套 370 个用例通过（70 个 test suite），`** TEST SUCCEEDED **`。
+另外每个 library target 也都能单独 `xcodebuild -scheme <Target> -destination 'generic/platform=iOS Simulator' build`。
+
 ### 只想跑一个模块
 
 ```bash

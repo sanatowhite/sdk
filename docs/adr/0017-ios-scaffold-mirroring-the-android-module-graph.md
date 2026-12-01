@@ -139,7 +139,10 @@ zip 载荷，每步一个共享 fixture 收口），下一个人照着做即可�
   370 个用例全通过）、`swift Tools/check-module-graph.swift`（19 library + 19 test target +
   1 可执行工具，无非法边；脚本的失败形态——非法边、禁止边、反向依赖、桥表漂移、库依赖工具
   ——都实测过会非零退出）、`swift run logkit-decrypt`（对两侧 golden vector 实跑，退出码 0/1/2
-  都验过）、Android 侧 `:logkit:test :logkit:apiCheck :logkit-decrypt:test spotlessCheck`。
+  都验过）、**iOS 27.0 模拟器**（iPhone 17）上 `xcodebuild test -scheme SanatoAppKit-Package` 全套通过
+  ——这是唯一能覆盖 `#if canImport(UIKit)` / `MessageUI` / `MetricKit` 那半边的验证，macOS 宿主永远编不到
+  （每个 library target 也都能单独 `xcodebuild -scheme <Target> -destination 'generic/platform=iOS Simulator' build`）、
+  Android 侧 `:logkit:test :logkit:apiCheck :logkit-decrypt:test spotlessCheck`。
   部署目标是 iOS 27.0，见 1b。
 - **一个真实的 flake 与它的修法值得记下**：`JankSampler.flush()` 原先按 `Dictionary` 顺序
   输出每个屏幕的 `FrameReport`，字典序在两次运行之间会变，导致"按位置断言上报顺序"的测试

@@ -7,7 +7,7 @@
 
 `ios/` 是 Android SDK 的**刻意镜像**：同一个 4 层模块图、同一批铁律，语言换成了 Swift/SwiftUI。任何"顺手改进"如果让 iOS 的模块形状偏离 Android，先停下——偏离要么写进 README 的差异清单并说明理由，要么不做。
 
-## 三条命令，别的都别用
+## 三条命令 + 一条模拟器验证，别的都别用
 
 ```bash
 cd ios && ./Tools/build-test.sh            # build + test + 模块图，一条命令全过
@@ -15,6 +15,17 @@ swift test --filter LogKitTests            # 只想跑一个模块（--filter �
 swift build --target AppKitLogKit          # 验证某个 target 真的零内部依赖
 swift run logkit-decrypt --private-key <pem|hex> --in <file|dir> --verify-seq   # 离线解密 CLI
 ```
+
+宿主跑不了的那半边（`#if canImport(UIKit)` / `MessageUI` / `MetricKit` 在 macOS 上**根本不参与编译**），
+用模拟器验一次：
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild test -scheme "SanatoAppKit-Package" -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath /tmp/iosbuild
+```
+
+改了任何 `#if os(iOS)` / UIKit / MetricKit / MessageUI 分支之后，**必须**跑这一条——`build-test.sh`
+绿了只说明 macOS 那半边是好的。
 
 **不要**跑 `./gradlew`，也**不要**改 `ios/` 之外的任何文件（根 `build.gradle.kts`、`gradle/`、`settings.gradle.kts`、根 `AGENTS.md`/`README.md`/`TEMPLATE.md` 都不归这个子树管）。
 
