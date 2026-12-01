@@ -54,7 +54,11 @@ public struct LogKitConfig {
         self.maxFileBytes = max(1024, maxFileBytes)
         self.totalBudgetBytes = max(self.maxFileBytes, totalBudgetBytes)
         self.maxFileCount = max(1, maxFileCount)
-        self.maxFrameBytes = max(1024, maxFrameBytes)
+        // Clamped to the format's own bound, not just to a sane-looking minimum: a frame whose
+        // plaintext exceeds `LogFormat.maxPlaintextBytes` cannot be read back by either platform
+        // (the reader treats it as absurd and resyncs past it), so allowing the knob to go past
+        // it would let a host configure a writer that produces unreadable archives.
+        self.maxFrameBytes = min(max(1024, maxFrameBytes), LogFormat.maxPlaintextBytes)
         self.maxMessageBytes = max(128, maxMessageBytes)
         self.mirrorToOSLog = mirrorToOSLog
         self.recipientPublicKeyBase64 = recipientPublicKeyBase64

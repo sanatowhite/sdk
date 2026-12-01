@@ -44,9 +44,25 @@ public final class URLSessionHttpClient: HttpClient {
         self.sleeper = sleeper
     }
 
+    /// Ceiling for one `Task.sleep`. Both the server-provided `Retry-After` and a misconfigured
+    /// `RetryPolicy` feed `realSleep`, and the header is attacker-controlled.
+    public static let maxSingleSleepSeconds: Double = 300
+
     public static let realSleep: @Sendable (Double) async -> Void = { seconds in
-        guard seconds > 0 else { return }
-        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        // Two failure modes are closed here, not in the interceptor, because "how long to wait"
+        // is a policy question and "what a `TimeInterval` can be converted into" is a numeric one:
+        //
+        //   1. `UInt64(seconds * 1e9)` **traps** once the value exceeds ~1.8e10 seconds. A server
+        //      answering `429` with `Retry-After: 99999999999999` used to kill the process on a
+        //      background thread. Honouring the header does not require being convertible.
+        //   2. Even without the trap, sleeping for days is indistinguishable from a hang, and
+        //      `URLSession`'s resource timeout does not cover `Task.sleep`.
+        //
+        // So the header is honoured as "at least this long, up to the ceiling"; past the ceiling
+        // the retry budget (`RetryPolicy.maxRetries`) is what ends the sequence.
+        guard seconds.isFinite, seconds > 0 else { return }
+        let clamped = min(seconds, maxSingleSleepSeconds)
+        try? await Task.sleep(nanoseconds: UInt64(clamped * 1_000_000_000))
     }
 
     public func send(_ request: HttpRequest) async throws -> HttpResponse {
@@ -72,8 +88,15 @@ public final class URLSessionHttpClient: HttpClient {
                 response = try await perform(current)
             } catch {
                 // Cancellation is never retried and never wrapped — swallowing a cancel is
-                // how a "dismissed" screen keeps a request running.
-                if error is CancellationError { throw error }
+                // how a "dismissed" screen keeps a request running. `URLSession` reports a
+                // cancelled task as `URLError(.cancelled)`, so it is normalised to
+                // `CancellationError` here: leaving it to `AppError.classify` produced
+                // `.unknown(cancelled)`, which `safeApiCall` then handed back as a `.failure` —
+                // exactly the "I closed the page and it still shows a network error" the module
+                // promises not to do.
+                if AppError.isCancellation(error) {
+                    throw CancellationError()
+                }
                 report(request: current, status: nil, startedAt: startedAt, failed: true)
                 throw AppError.classify(error)
             }

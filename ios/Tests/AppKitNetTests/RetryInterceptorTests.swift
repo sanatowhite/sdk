@@ -28,9 +28,11 @@ final class RetryInterceptorTests: XCTestCase {
     }
 
     func testRateLimitHonoursRetryAfter() {
+        // 6s is inside this policy's 8s ceiling, so the header is taken verbatim. The
+        // over-the-ceiling case lives in `RetryPolicyDecisionTests`.
         XCTAssertEqual(
-            interceptor.decide(method: .get, attempt: 0, status: 429, retryAfterHeader: "12"),
-            .retry(afterSeconds: 12)
+            interceptor.decide(method: .get, attempt: 0, status: 429, retryAfterHeader: "6"),
+            .retry(afterSeconds: 6)
         )
     }
 

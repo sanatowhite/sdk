@@ -12,14 +12,20 @@ import Foundation
 /// request must stay cancelled; turning it into a result value is how "I closed the page and
 /// it still shows a network error" happens. That is why this function is `throws` even though
 /// its own contract never throws anything else.
+///
+/// Both shapes of cancellation are honoured: `CancellationError`, and the
+/// `URLError(.cancelled)` a real `URLSession` call produces when its task is cancelled (see
+/// `AppError.isCancellation`). Checking only the first one leaves the case that actually happens
+/// in production returning `.failure(.unknown)`.
 public func safeApiCall<T>(
     _ block: () async throws -> T
 ) async throws -> AppResult<T> {
     do {
         return .success(try await block())
-    } catch is CancellationError {
-        throw CancellationError()
     } catch {
+        guard !AppError.isCancellation(error) else {
+            throw CancellationError()
+        }
         return .failure(AppError.classify(error))
     }
 }

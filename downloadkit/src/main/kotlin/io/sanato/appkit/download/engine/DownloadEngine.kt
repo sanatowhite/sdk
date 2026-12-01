@@ -4,9 +4,15 @@ import java.io.File
 
 /**
  * Everything the engine needs to know to build the resume request — mirrors
- * what's persisted in `store/TaskMetadata.kt`. [bytesDownloaded] must equal
- * `destination.length()` before calling [DownloadEngine.download]; the engine
- * trusts it rather than re-`stat`-ing the file itself.
+ * what's persisted in `store/TaskMetadata.kt`.
+ *
+ * [bytesDownloaded] is the offset the *metadata* says was written. It is
+ * expected to equal `destination.length()`, but the engine does not trust that:
+ * a `.meta` checkpoint can outlive the bytes it describes (no `fd.sync()` on the
+ * checkpoint, so a power loss can leave the `.part` short), and appending at a
+ * stale offset would splice the server's tail into the wrong place. On a
+ * mismatch the engine restarts from zero instead — see
+ * `OkHttpDownloadEngine.download`'s KDoc.
  */
 internal data class ResumeInfo(
     val bytesDownloaded: Long,

@@ -104,6 +104,13 @@ public enum DownloadError: Error, LocalizedError {
     /// requested `Range`.
     case unexpectedResponse(httpCode: Int, detail: String)
     case checksumMismatch(expected: String, actual: String)
+    /// The transfer ended without error but put fewer bytes on disk than the response declared.
+    ///
+    /// `URLSession` reports "finished" whenever the *connection* closes, which includes a peer that
+    /// died, a proxy that truncated the body, and a transfer cancelled mid-flight. Without this
+    /// case the queue treated that as a finished download and renamed a partial `.part` into the
+    /// destination — a 12 KiB file handed back as a complete 1 MiB one.
+    case truncated(expected: Int64, actual: Int64)
     case cancelled
     case maxAttemptsExceeded(attempts: Int, underlying: (any Error)?)
 
@@ -114,6 +121,8 @@ public enum DownloadError: Error, LocalizedError {
         case let .io(error): return "Disk error: \(error.localizedDescription)"
         case let .unexpectedResponse(code, detail):
             return "Unexpected response for resume: HTTP \(code) (\(detail))"
+        case let .truncated(expected, actual):
+            return "Transfer ended early: \(actual) of \(expected) bytes"
         case let .checksumMismatch(expected, actual):
             return "Checksum mismatch: expected \(expected), got \(actual)"
         case .cancelled: return "Cancelled."

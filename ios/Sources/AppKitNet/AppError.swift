@@ -76,6 +76,22 @@ public struct AppError: Error {
         return (500...599).contains(code)
     }
 
+    /// `true` when `error` means "this work was cancelled", in **either** shape it arrives in on
+    /// Apple platforms: Swift's own `CancellationError`, or the `URLError(.cancelled)` that
+    /// `URLSession`'s async APIs actually throw when the enclosing task is cancelled.
+    ///
+    /// Both shapes are real — a `data(for:)` cancelled mid-flight produces the `URLError` one, not
+    /// `CancellationError` — and the two call sites that must never let cancellation become a
+    /// value check here rather than each pattern-matching their own way:
+    /// `URLSessionHttpClient` (never retry it, never classify it) and `safeApiCall` (re-throw it
+    /// instead of returning `.failure`). A helper that answers only the Swift shape would leave the
+    /// interesting case — the cancelled real request — silently classified as `AppError.unknown`.
+    public static func isCancellation(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return false
+    }
+
     private static func truncate(_ body: String?) -> String? {
         guard let body, body.count > bodyTruncationLimit else { return body }
         return String(body.prefix(bodyTruncationLimit)) + "…"

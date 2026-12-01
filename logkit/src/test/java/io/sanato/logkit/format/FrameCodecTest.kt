@@ -94,6 +94,34 @@ class FrameCodecTest {
         }
     }
 
+    /**
+     * 公钥随 APK 分发,任何人都能用它造一份 CRC 合法、GCM 认证也通过的文件,所以
+     * 帧头里的 recordCount 必须自己按明文长度卡住:负数和 Int.MAX_VALUE 原本会一路
+     * 传到 RecordCodec.decodeAll 的 `ArrayList(recordCount)`,分别炸成
+     * IllegalArgumentException 和 OutOfMemoryError——都不是 LogFormatException,
+     * 解密工具的两个 catch 拦不住,CLI 直接被打死。
+     */
+    @Test
+    fun `a header whose recordCount cannot fit in the plaintext is rejected`() {
+        listOf(-1, Int.MAX_VALUE).forEach { count ->
+            val header = FrameCodec.encodeHeader(FrameHeader(0, 0L, 0L, count, plaintextLen = 0, payloadLen = 0))
+            try {
+                FrameCodec.decodeHeader(header, 0)
+                fail("recordCount=$count should have been rejected")
+            } catch (e: LogFormatException) {
+                // expected
+            }
+        }
+    }
+
+    /** 上界的另一半:真的装得下的 recordCount 不能误杀。 */
+    @Test
+    fun `a header whose recordCount matches the plaintext length is accepted`() {
+        val plaintextLen = 3 * RecordCodec.MIN_ENCODED_BYTES
+        val header = FrameCodec.encodeHeader(FrameHeader(0, 1L, 0L, 3, plaintextLen, payloadLen = 0))
+        assertEquals(3, FrameCodec.decodeHeader(header, 0).recordCount)
+    }
+
     @Test
     fun `a truncated tail is rejected without corrupting earlier frames`() {
         val contentKey = Envelope.generateContentKey()

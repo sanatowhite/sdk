@@ -118,14 +118,18 @@ class OkHttpDownloadEngineTest {
     @Test
     fun `server ignoring Range and returning 200 truncates and restarts from scratch`() {
         val destination = tempFolder.newFile("out.bin")
+        // 18 bytes, and the metadata below must agree with it: the engine now treats a
+        // mismatch between `bytesDownloaded` and the file length as "restart from zero",
+        // which would bypass the 200-ignoring-Range branch this test is about.
         destination.writeText("stale-partial-data")
         val fullBody = "brand-new-full-body"
         server.enqueue(MockResponse(code = 200, body = fullBody))
 
-        val resume = ResumeInfo(bytesDownloaded = 19L, etag = "\"old\"", lastModified = null, acceptRanges = true)
+        val resume = ResumeInfo(bytesDownloaded = 18L, etag = "\"old\"", lastModified = null, acceptRanges = true)
         val headersSeen = download(destination, resume)
 
         assertEquals(fullBody, destination.readText())
+        assertEquals("the request must have carried a Range header", "bytes=18-", server.takeRequest().headers["Range"])
         assertFalse(
             "a 200 in response to a Range request must mark the task non-resumable",
             headersSeen[0].acceptRanges,
@@ -210,5 +214,43 @@ class OkHttpDownloadEngineTest {
 
         assertNull(server.takeRequest().headers["Range"])
         assertEquals("0123456789", destination.readText())
+    }
+
+    /**
+     * Regression: the resume offset used to be validated against the *metadata*
+     * (`resume.bytesDownloaded`) while the body was appended at
+     * `destination.length()`. A `.part` shorter than the recorded offset — power
+     * loss before the checkpoint's bytes hit the disk, or a `.part` trimmed out of
+     * band — therefore got the server's tail spliced in at the wrong position,
+     * producing a silently corrupt file (and `sha256` is optional, so nothing
+     * caught it).
+     */
+    @Test
+    fun `a partial file shorter than the recorded offset restarts from zero instead of appending`() {
+        val destination = tempFolder.newFile("out.bin")
+        destination.writeText("012") // 3 bytes on disk, metadata claims 5
+        val fullBody = "0123456789"
+        server.enqueue(MockResponse(code = 200, headers = headersOf("ETag", "\"v1\""), body = fullBody))
+
+        val resume = ResumeInfo(bytesDownloaded = 5L, etag = "\"v1\"", lastModified = null, acceptRanges = true)
+        download(destination, resume)
+
+        val sentRequest = server.takeRequest()
+        assertNull("a mismatched .part must not be resumed with a Range header", sentRequest.headers["Range"])
+        assertEquals(fullBody, destination.readText())
+    }
+
+    /** Same self-heal for a `.part` that is *longer* than the recorded offset. */
+    @Test
+    fun `a partial file longer than the recorded offset restarts from zero`() {
+        val destination = tempFolder.newFile("out.bin")
+        destination.writeText("0123456789abcdef") // 16 bytes on disk, metadata claims 5
+        server.enqueue(MockResponse(code = 200, body = "fresh"))
+
+        val resume = ResumeInfo(bytesDownloaded = 5L, etag = "\"v1\"", lastModified = null, acceptRanges = true)
+        download(destination, resume)
+
+        assertNull(server.takeRequest().headers["Range"])
+        assertEquals("fresh", destination.readText())
     }
 }

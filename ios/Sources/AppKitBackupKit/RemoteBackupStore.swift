@@ -15,7 +15,7 @@ public struct RemoteObject: Equatable, Sendable {
 
 /// A cloud/blob store for containers.
 ///
-/// Four methods, deliberately: this protocol is the entire contract a new backend has to
+/// Five methods, deliberately: this protocol is the entire contract a new backend has to
 /// satisfy. The Android module ships a SAF implementation and a Drive one as a separate
 /// vendor-backed module; on iOS the equivalent split is documented rather than implemented —
 /// see "留白" in `ios/README.md`:

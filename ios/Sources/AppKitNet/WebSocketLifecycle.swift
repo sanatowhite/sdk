@@ -172,8 +172,14 @@ public final class ManagedWebSocketConnection: WebSocketConnection {
     /// `host + path`, the label every metric event carries.
     public var endpoint: String { WebSocketMetrics.endpointLabel(for: config.url) }
 
-    /// Starts the retry loop. Idempotent: a second call while it runs does nothing, and a call
-    /// after `close()` does nothing (a closed connection is terminal — `state` is the truth).
+    /// Starts the retry loop. Idempotent: a second call while it runs does nothing, and a call after
+    /// the connection reached a terminal state (either an explicit `close()` or a loop that ended on
+    /// its own — peer close, retry budget exhausted) does nothing: a terminal state is terminal, and
+    /// the way to reconnect is a new connection from the factory.
+    ///
+    /// That last part is not pedantry. `finish()` closes the message stream, so restarting the loop
+    /// on the same object used to produce `.open` with a finished `AsyncStream`: every inbound
+    /// message silently vanished while telemetry happily reported a new `ws_opened`.
     ///
     /// The loop retains the connection while it runs, so a host that no longer wants the socket must
     /// call `close()` rather than only dropping its reference — the same contract as Android's
@@ -335,6 +341,13 @@ public final class ManagedWebSocketConnection: WebSocketConnection {
         let delayMillis = Int64(
             (retryPolicy.delaySeconds(attempt: failures, randomValue: randomValue()) * 1000).rounded()
         )
+        // Between attempts there is no live connection, so `state` must stop claiming `.open`.
+        // Leaving it at the dead session's `.open` made the public state contradict `send`
+        // (`.notConnected`) for the whole backoff, which is exactly what a screen renders as
+        // "connected, but every message fails". `WebSocketState` deliberately has no `.reconnecting`
+        // case (adding one breaks every exhaustive switch in the hosts), so `.connecting` — "the
+        // next attempt is being prepared" — is the honest neighbour.
+        setState(.connecting)
         emit(
             .reconnecting(
                 endpoint: endpoint,
@@ -423,6 +436,13 @@ public final class ManagedWebSocketConnection: WebSocketConnection {
         active = nil
         session.isActive = false
         loop = nil
+        // A terminal state is terminal: `finish` closes the message stream, so a later `connect()`
+        // would restart the loop on a *finished* `AsyncStream` — state `.open`, every inbound
+        // message silently dropped, and a fresh `ws_opened` in telemetry for a connection the host
+        // cannot receive on. Latching `userClosed` here makes `connect()` a no-op after the loop
+        // ends by itself (peer close, retry budget exhausted) exactly as it already was after an
+        // explicit `close()`. Reconnecting is a new connection from the factory.
+        userClosed = true
         lock.unlock()
         streamContinuation.finish()
     }

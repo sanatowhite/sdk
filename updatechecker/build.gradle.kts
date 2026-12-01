@@ -27,6 +27,17 @@ android {
         }
     }
 
+    // ApkDownloader.enqueue() reads R.string.updatechecker_download_title, so the
+    // Robolectric tests driving it need the real resource table loaded — same
+    // reason as :downloadkit / :backupkit. Test-only: nothing here reaches the
+    // published AAR.
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+        }
+    }
+
     // Java 11——现在是每个发布模块的统一家规（Phase 2 起 core-*/feature-* 也都
     // 是 11，不再只是这个模块的例外），因为它们都对外发布，消费方可能还在更旧的
     // AGP/JDK 上。只有不发布的 :app 保留 17。AGP 9 默认也已经是 11，这里显式
@@ -72,6 +83,12 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.13")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // Test-only. Needed to stand in for DownloadManager (an ordinary non-final
+    // framework class) so the polling loop can be driven through a cursor that
+    // has no row for the enqueued id — something Robolectric's own
+    // ShadowDownloadManager cannot express, since it always returns the row it
+    // recorded on enqueue.
+    testImplementation("io.mockk:mockk:1.14.12")
 }
 
 // apiDump / apiCheck 任务由 sanato.api.check 提供（见 build-logic 的

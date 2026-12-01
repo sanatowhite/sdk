@@ -135,6 +135,27 @@ final class URLSessionWebSocketConnection: WebSocketConnection {
     /// both `close()` and `receive`'s failure callback is counted once.
     private var terminalReported = false
 
+    /// `continuation` is touched from three different threads — the host's (`close()`), the
+    /// URLSession delegate queue (a delivered message) and the failure path on that same queue —
+    /// so it is read and written only inside `lock`, exactly like `stateStorage`. Leaving it
+    /// unguarded makes a `close()` racing a delivery two unsynchronised writes to the same ARC
+    /// reference: an over-release or a leak, both non-deterministic. the same ARC
+    /// reference.
+    private func finishContinuation() {
+        lock.lock()
+        let captured = continuation
+        continuation = nil
+        lock.unlock()
+        captured?.finish()
+    }
+
+    private func yieldToStream(_ message: WebSocketMessage) {
+        lock.lock()
+        let captured = continuation
+        lock.unlock()
+        captured?.yield(message)
+    }
+
     init(task: URLSessionWebSocketTask, metricsSink: WebSocketMetricsSink? = nil) {
         self.task = task
         self.metricsSink = metricsSink
@@ -202,8 +223,7 @@ final class URLSessionWebSocketConnection: WebSocketConnection {
                 )
             }
         )
-        continuation?.finish()
-        continuation = nil
+        finishContinuation()
         let closeCode = URLSessionWebSocketTask.CloseCode(rawValue: code) ?? .normalClosure
         task.cancel(with: closeCode, reason: reason.map { Data($0.utf8) })
         emit(event)
@@ -217,10 +237,10 @@ final class URLSessionWebSocketConnection: WebSocketConnection {
                 switch message {
                 case let .string(value):
                     self.countInbound(.text(value))
-                    self.continuation?.yield(.text(value))
+                    self.yieldToStream(.text(value))
                 case let .data(value):
                     self.countInbound(.binary(value))
-                    self.continuation?.yield(.binary(value))
+                    self.yieldToStream(.binary(value))
                 @unknown default: break
                 }
                 self.receiveNext()
@@ -241,8 +261,7 @@ final class URLSessionWebSocketConnection: WebSocketConnection {
                         )
                     }
                 )
-                self.continuation?.finish()
-                self.continuation = nil
+                self.finishContinuation()
                 self.emit(event)
             }
         }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import javax.inject.Inject
 
 private const val SPLASH_TIMEOUT_MILLIS = 1_500L
@@ -38,7 +39,22 @@ class AppEntryViewModel
         /** `null` = 还不知道(等待中);`true` = 需要走同意页;`false` = 不需要。 */
         val consentRequired: StateFlow<Boolean?> =
             flow {
-                val settings = withTimeoutOrNull(SPLASH_TIMEOUT_MILLIS) { userSettingsRepository.settings.first() }
+                // `withTimeoutOrNull` only absorbs its own timeout. A DataStore read
+                // failure (`ReadException`/`CorruptionException` are both `IOException`
+                // — a corrupt `user_settings.preferences_pb` or a disk error; there is no
+                // `ReplaceFileCorruptionHandler` installed) used to escape this flow
+                // instead: `stateIn`'s sharing coroutine failed, `viewModelScope` has no
+                // `CoroutineExceptionHandler`, so it reached `Thread.uncaughtExceptionHandler`
+                // -> `CrashRecorder` -> a process crash on *every* launch, with no
+                // self-healing path — the exact opposite of what the KDoc above promises.
+                // A failed read is the same "we don't know the answer" case as a stuck
+                // read, so it takes the same compliance-first default: show consent.
+                val settings =
+                    try {
+                        withTimeoutOrNull(SPLASH_TIMEOUT_MILLIS) { userSettingsRepository.settings.first() }
+                    } catch (e: IOException) {
+                        null
+                    }
                 emit(settings == null || settings.consentVersion < CURRENT_CONSENT_VERSION)
             }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     }

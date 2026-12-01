@@ -80,3 +80,14 @@ public interface io.sanato.appkit.auth.firebase.GoogleWebClientIdOverride {
 }
 
 
+Compiled from "IdTokenCache.kt"
+public final class io.sanato.appkit.auth.firebase.IdTokenCache {
+  public io.sanato.appkit.auth.firebase.IdTokenCache();
+  public final java.lang.String peek();
+  public final long epoch();
+  public final long beginEpoch();
+  public final void invalidate();
+  public final boolean storeIfEpochUnchanged(long, java.lang.String);
+}
+
+

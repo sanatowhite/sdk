@@ -103,7 +103,17 @@ public final class KeychainTokenStore: TokenStore {
         guard result.status == errSecSuccess, let data = result.data else {
             throw TokenStoreError.keychainFailed(status: result.status)
         }
-        return try decoder.decode(StoredAuthToken.self, from: data)
+        do {
+            return try decoder.decode(StoredAuthToken.self, from: data)
+        } catch {
+            // An item that cannot be decoded is unusable and will never become usable: leaving it
+            // in the keychain makes every cold launch fail the same way (a field rename or a
+            // stored format from an older build is enough to produce one), and returning the bare
+            // `DecodingError` would escape the error domain hosts switch on. Delete it and report
+            // the failure in `TokenStoreError`'s terms — the caller's next `load` is clean.
+            _ = backend.delete(service: service, account: account)
+            throw TokenStoreError.keychainFailed(status: errSecDecode)
+        }
     }
 
     public func delete(forAccount account: String) throws {

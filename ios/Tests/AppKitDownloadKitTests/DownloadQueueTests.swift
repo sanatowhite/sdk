@@ -53,6 +53,10 @@ final class ControlledTransport: DownloadTransport, @unchecked Sendable {
         case gated(before: Int, after: Int, gate: TestGate)
         /// Append `bytes`, report progress, throw.
         case fail(bytes: Int, error: DownloadError)
+        /// Append `bytes`, report progress, then **return normally** while the declared total is
+        /// still larger — what `URLSession` does when the connection closes early (peer died,
+        /// proxy truncated the body, the user paused mid-flight).
+        case truncated(bytes: Int)
     }
 
     private let lock = NSLock()
@@ -120,7 +124,11 @@ final class ControlledTransport: DownloadTransport, @unchecked Sendable {
             // The same byte count twice: real transports do this, and the queue must merge it.
             await report(written, total, onProgress)
             signalSettled()
-            return DownloadTransferResult(statusCode: 200, bytesOnDisk: written, totalBytes: total)
+            // A `.succeed` step means "this transfer completes", so the total it reports is the
+            // number of bytes it produced. The old fixture reported the unrelated `totalBytes`
+            // field here, which modelled a short body as a success — the very defect
+            // `testAShortTransferEndsFailedInsteadOfCompleted` now guards against.
+            return DownloadTransferResult(statusCode: 200, bytesOnDisk: written, totalBytes: written)
 
         case let .gated(before, after, gate):
             written += try append(before, at: request.destination)
@@ -130,13 +138,19 @@ final class ControlledTransport: DownloadTransport, @unchecked Sendable {
             try await gate.wait()
             written += try append(after, at: request.destination)
             await report(written, total, onProgress)
-            return DownloadTransferResult(statusCode: 200, bytesOnDisk: written, totalBytes: total)
+            return DownloadTransferResult(statusCode: 200, bytesOnDisk: written, totalBytes: written)
 
         case let .fail(bytes, error):
             written += try append(bytes, at: request.destination)
             await report(written, total, onProgress)
             signalSettled()
             throw error
+
+        case let .truncated(bytes):
+            written += try append(bytes, at: request.destination)
+            await report(written, total, onProgress)
+            signalSettled()
+            return DownloadTransferResult(statusCode: 206, bytesOnDisk: written, totalBytes: total)
         }
     }
 
@@ -242,6 +256,53 @@ final class DownloadQueueConcurrencyTests: XCTestCase {
 
     private func partURL(_ name: String) -> URL {
         directory.appendingPathComponent("\(name).part")
+    }
+
+    // MARK: - 4. A transport that returns normally with a short body
+
+    /// Regression, found by the capability-matrix demo: `URLSession` delivers
+    /// `didCompleteWithError(nil)` when the *connection* closes — which also happens when the peer
+    /// dies, a proxy truncates the body, or the user pauses mid-flight. The transport therefore
+    /// returns **normally** with fewer bytes than the total it declared. The queue used to treat
+    /// any non-throwing return as success: it renamed the truncated `.part` into the destination
+    /// and reported `.completed` with the full total, so a 12 KiB file was handed back as a
+    /// finished 1 MiB download.
+    func testAShortTransferEndsFailedInsteadOfCompleted() async throws {
+        let transport = ControlledTransport(steps: [.truncated(bytes: 10)], totalBytes: 100)
+        let downloader = makeDownloader(maxConcurrent: 1, transport: transport, maxAttempts: 1)
+
+        let task = await downloader.enqueue(request("big.bin"))
+        await downloader.startAll()
+
+        var thrown: (any Error)?
+        do {
+            _ = try await downloader.run(id: task.id)
+        } catch {
+            thrown = error
+        }
+        XCTAssertNotNil(thrown, "a 10-of-100-byte transfer must not resolve as a finished download")
+
+        let settled = await downloader.task(id: task.id)
+        guard case let .failed(error, bytes, total)? = settled?.state else {
+            return XCTFail("expected .failed, got \(String(describing: settled?.state))")
+        }
+        guard case .truncated(expected: 100, actual: 10) = error else {
+            return XCTFail("expected .truncated(expected: 100, actual: 10), got \(error)")
+        }
+        XCTAssertEqual(bytes, 10)
+        XCTAssertEqual(total, 100)
+
+        // Nothing that looks finished may be left behind: the destination must not exist, and the
+        // partial bytes stay in `.part` where the next attempt can resume from them.
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent("big.bin").path),
+            "a truncated transfer must never be renamed into the destination"
+        )
+        XCTAssertEqual(Self.size(partURL("big.bin")), 10)
+    }
+
+    private static func size(_ url: URL) -> Int64 {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil ?? -1
     }
 
     // MARK: State predicates

@@ -6,6 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
 
 /**
  * [LogWriter] 单线程直测——不起真实线程,测试线程自己扮演"唯一的写线程",
@@ -155,6 +157,36 @@ class LogWriterTest {
 
         assertTrue(diagnostics.droppedByIo.get() > 0)
         assertTrue(!writer.healthy)
+    }
+
+    @Test
+    fun `a failed file open does not poison the name, and the retry loop recovers without dropping`() {
+        val root = tempFolder.newFolder("logs")
+        var opens = 0
+        val dir =
+            FileLogDirectory(root) { file ->
+                // 第一次:文件已经 createNewFile 出来了,打开流才失败——EMFILE/ENOSPC 的真实形态。
+                if (opens++ == 0) throw IOException("simulated EMFILE")
+                FileOutputStreamSink(file)
+            }
+        val (writer, queue, diagnostics) = newWriter(dir)
+
+        queue.offer(QueueItem.Entry(record(1L)))
+        writer.loopOnceForTest()
+        writer.drainAndFlushInline()
+
+        assertEquals(
+            "a failed open must leave no 0-byte orphan behind",
+            emptyList<File>(),
+            dir.list().filter {
+                it.length() ==
+                    0L
+            },
+        )
+        // 没有退避、没有丢记录——同一个名字的第二次尝试就该成功。
+        assertEquals(0L, diagnostics.droppedByIo.get())
+        assertTrue(writer.healthy)
+        assertEquals(1, dir.list().size)
     }
 
     @Test

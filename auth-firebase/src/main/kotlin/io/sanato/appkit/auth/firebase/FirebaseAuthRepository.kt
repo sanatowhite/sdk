@@ -71,8 +71,13 @@ class FirebaseAuthRepository(
      * Kept fresh by [FirebaseAuth.AuthStateListener]/[FirebaseAuth.IdTokenListener]
      * rather than fetched on demand — this is what lets [cachedIdToken] make
      * good on its "never blocks, never calls the network" contract.
+     *
+     * Every write goes through [IdTokenCache]'s epoch guard: the fetch that fills it
+     * is asynchronous, so without the guard a result computed for a session that has
+     * already ended (sign-out, or a different user signing in) could land afterwards
+     * and keep an old token in front of `AuthInterceptor`.
      */
-    @Volatile private var cachedToken: String? = null
+    private val tokenCache = IdTokenCache()
 
     private var lastSignOutReason: SignOutReason = SignOutReason.NeverSignedIn
 
@@ -95,10 +100,18 @@ class FirebaseAuthRepository(
                 override fun onIdTokenChanged(firebaseAuth: FirebaseAuth) {
                     val user = firebaseAuth.currentUser
                     if (user == null) {
-                        cachedToken = null
+                        tokenCache.invalidate()
                     } else {
+                        // Tag the write with the session epoch *before* awaiting: if the user
+                        // signs out (or another user signs in) while getIdToken is in flight,
+                        // the epoch moves and this result is dropped instead of landing on a
+                        // cache that no longer belongs to it.
+                        val epoch = tokenCache.beginEpoch()
                         externalScope.launch {
-                            cachedToken = runCatching { user.getIdToken(false).await().token }.getOrNull()
+                            tokenCache.storeIfEpochUnchanged(
+                                epoch,
+                                runCatching { user.getIdToken(false).await().token }.getOrNull(),
+                            )
                         }
                     }
                 }
@@ -302,6 +315,10 @@ class FirebaseAuthRepository(
         runCatchingAuth {
             lastSignOutReason = SignOutReason.UserInitiated
             auth.signOut()
+            // Drop the cache synchronously instead of waiting for the (looper-posted)
+            // onIdTokenChanged(null) callback: between signOut() returning and the listener
+            // firing, AuthInterceptor would still see — and attach — the old token.
+            tokenCache.invalidate()
         }
 
     override suspend fun deleteAccount(): AppResult<Unit> =
@@ -309,6 +326,7 @@ class FirebaseAuthRepository(
             val user = auth.currentUser ?: throw AuthError.NotSignedIn()
             lastSignOutReason = SignOutReason.AccountDeleted
             user.delete().await()
+            tokenCache.invalidate()
         }
 
     override suspend fun reauthenticateWithPassword(password: String): AppResult<Unit> =
@@ -349,16 +367,20 @@ class FirebaseAuthRepository(
     // ── AuthTokenProvider ─────────────────────────────────────────────
 
     override suspend fun currentIdToken(forceRefresh: Boolean): String? =
-        auth.currentUser
-            ?.getIdToken(forceRefresh)
-            ?.await()
-            ?.token
-            ?.also { cachedToken = it }
+        auth.currentUser?.let { user ->
+            // Same epoch guard as the listener path: the (possibly networked) await below can
+            // straddle a sign-out, and the token it returns must not be written into a cache
+            // that has since been invalidated.
+            val epoch = tokenCache.epoch()
+            val token = user.getIdToken(forceRefresh).await().token
+            tokenCache.storeIfEpochUnchanged(epoch, token)
+            token
+        }
 
-    override fun cachedIdToken(): String? = cachedToken
+    override fun cachedIdToken(): String? = tokenCache.peek()
 
     override suspend fun invalidateToken() {
-        cachedToken = null
+        tokenCache.invalidate()
     }
 
     private companion object {

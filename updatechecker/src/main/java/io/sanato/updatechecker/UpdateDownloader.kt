@@ -31,6 +31,17 @@ class UpdateDownloader(
 
             while (true) {
                 val progress = queryProgress(downloadManager, downloadId)
+                if (progress == null) {
+                    // A row that is gone is *not* "still running". DownloadManager's row can
+                    // disappear (provider data cleared, DownloadManager.remove(), the download
+                    // provider's database reset) long before the task finishes. Reporting
+                    // STATUS_RUNNING for it — which is what this used to do — made the flow
+                    // emit InProgress every 500 ms forever: it never emitted Failed and never
+                    // completed, and :feature-update's Downloading dialog is modal with no
+                    // escape, so the user was stuck until they killed the app.
+                    emit(UpdateDownloadState.Failed("download already gone"))
+                    return@flow
+                }
                 when (progress.status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         val file = ApkDownloader.downloadedFile(context, info)
@@ -77,12 +88,13 @@ class UpdateDownloader(
         context.startActivity(installIntent)
     }
 
+    /** Returns `null` when DownloadManager has no row at all for [downloadId] — distinct from "the row says running". */
     private fun queryProgress(
         downloadManager: DownloadManager,
         downloadId: Long,
-    ): DownloadProgress {
+    ): DownloadProgress? {
         downloadManager.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
-            if (!cursor.moveToFirst()) return DownloadProgress(DownloadManager.STATUS_RUNNING, 0L, 0L)
+            if (!cursor.moveToFirst()) return null
             val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
             val downloaded =
                 cursor.getLong(

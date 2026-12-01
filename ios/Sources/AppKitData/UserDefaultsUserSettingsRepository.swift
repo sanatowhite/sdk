@@ -27,7 +27,25 @@ public final class UserDefaultsUserSettingsRepository: UserSettingsRepository {
     ) {
         self.defaults = defaults
         self.storageKey = storageKey
-        self.cached = Self.decode(defaults.data(forKey: storageKey)) ?? .defaults
+        // "No key" and "key present but undecodable" are different states and must not collapse
+        // into the same branch. Absent means never written → defaults. Undecodable means the schema
+        // moved under us (a renamed `ThemeMode` case, a downgrade to an older build, a truncated
+        // blob) — and falling back to defaults *while leaving the bad blob in place* is a write
+        // hazard, because the next `mutate` persists `.defaults` over it: `telemetryEnabled` flips
+        // back to true and `consentVersion` resets to 0. So the bytes are moved aside under
+        // `<key>.unreadable` first, then defaults are adopted. A later version can still attempt a
+        // recovery; nothing is silently destroyed.
+        if let data = defaults.data(forKey: storageKey) {
+            if let decoded = Self.decode(data) {
+                self.cached = decoded
+            } else {
+                defaults.set(data, forKey: storageKey + ".unreadable")
+                defaults.removeObject(forKey: storageKey)
+                self.cached = .defaults
+            }
+        } else {
+            self.cached = .defaults
+        }
     }
 
     public var current: UserSettings {

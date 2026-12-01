@@ -17,6 +17,7 @@ public final class io.sanato.appkit.backup.archive.ArchiveBuilder$BuildResult {
 Compiled from "ArchiveReader.kt"
 public final class io.sanato.appkit.backup.archive.ArchiveReader {
   public static final io.sanato.appkit.backup.archive.ArchiveReader INSTANCE;
+  public static final int MAX_MANIFEST_INFLATED_BYTES;
   public final io.sanato.appkit.backup.archive.ParsedManifest peekManifest(java.io.File, java.lang.String);
   public final io.sanato.appkit.backup.archive.ArchiveReader$ReadResult extract(java.io.File, java.io.File, java.lang.String, io.sanato.appkit.backup.core.BackupLogger);
   public static io.sanato.appkit.backup.archive.ArchiveReader$ReadResult extract$default(io.sanato.appkit.backup.archive.ArchiveReader, java.io.File, java.io.File, java.lang.String, io.sanato.appkit.backup.core.BackupLogger, int, java.lang.Object);
@@ -215,6 +216,14 @@ Compiled from "BackupFormatException.kt"
 public final class io.sanato.appkit.backup.format.BackupFormatException$HeaderCorrupted extends io.sanato.appkit.backup.format.BackupFormatException {
   public io.sanato.appkit.backup.format.BackupFormatException$HeaderCorrupted(java.lang.String);
   public final java.lang.String getPath();
+}
+
+
+Compiled from "BackupFormatException.kt"
+public final class io.sanato.appkit.backup.format.BackupFormatException$ManifestTooLarge extends io.sanato.appkit.backup.format.BackupFormatException {
+  public io.sanato.appkit.backup.format.BackupFormatException$ManifestTooLarge(java.lang.String, int);
+  public final java.lang.String getPath();
+  public final int getLimitBytes();
 }
 
 

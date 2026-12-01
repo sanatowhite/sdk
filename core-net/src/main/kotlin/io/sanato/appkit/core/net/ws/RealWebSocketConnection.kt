@@ -84,6 +84,14 @@ internal class RealWebSocketConnection(
     private var generation = 0
     private var loopJob: Job? = null
 
+    /**
+     * Set by the per-session stability timer coroutine, read (and cleared) by [runLoop]
+     * when the session ends — the `@Volatile` write/read pair is the happens-before edge
+     * that makes the "reset the retry budget" signal impossible to miss. The counters
+     * themselves ([runLoop]'s locals) are still written only by the loop.
+     */
+    @Volatile private var stableSessionElapsed: Boolean = false
+
     private sealed interface ControlEvent {
         /**
          * Socket-lifecycle events carry the generation of the attempt that
@@ -278,17 +286,33 @@ internal class RealWebSocketConnection(
                     )
                     _state.value = WebSocketState.Connected
                     val connectedAtMillis = System.currentTimeMillis()
+
+                    // A session that outlives `resetAfterConnectedFor` proves the connection was
+                    // genuinely healthy, so it earns a fresh retry budget. The timer only flips
+                    // the `@Volatile` flag; the reset itself happens below, in this loop. That
+                    // split is the fix for the old `scope.launch { delay(…); attempt = 0 }`,
+                    // which wrote `attempt`/`authRetryUsed` — plain locals this loop reads —
+                    // from a foreign coroutine with no happens-before edge: the loop could keep
+                    // observing a stale `attempt` across hours of successful sessions and then
+                    // fail permanently with "max attempts exhausted" on a connection that was
+                    // reconnecting fine. A volatile flag is the edge; the counters stay owned by
+                    // exactly one coroutine.
+                    stableSessionElapsed = false
                     val stableJob =
                         scope.launch {
                             delay(config.retry.resetAfterConnectedFor)
-                            attempt = 0
-                            authRetryUsed = false
+                            stableSessionElapsed = true
                         }
 
                     val sessionEnd = waitForSessionEnd(gen)
                     stableJob.cancel()
                     activeWebSocket = null
                     val sessionMillis = System.currentTimeMillis() - connectedAtMillis
+                    if (stableSessionElapsed) {
+                        stableSessionElapsed = false
+                        attempt = 0
+                        authRetryUsed = false
+                    }
 
                     when (sessionEnd) {
                         is SessionEndOutcome.Clean -> {

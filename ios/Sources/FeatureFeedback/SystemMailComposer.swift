@@ -38,31 +38,38 @@ public final class SystemMailComposer: NSObject, FeedbackMailComposer, MFMailCom
     public var canCompose: Bool { MFMailComposeViewController.canSendMail() }
 
     public func compose(_ mail: FeedbackMail) async -> FeedbackComposeOutcome {
-        guard canCompose else {
-            return .unavailable("This device has no mail account configured.")
-        }
-        guard let presenter = presenter() else {
-            return .unavailable("Nothing is on screen to present the composer from.")
-        }
+        // UIKit presentation is main-thread-only, and `compose` is a plain `async` function with no
+        // actor isolation, so a host calling it from `Task.detached` or from its own actor would
+        // construct the controller and present it off-main (layout assertions, or a sheet that
+        // never appears). `MailtoMailComposer` already hops to the main actor for the same reason;
+        // this one silently did not. The hop is internal so the protocol stays unchanged.
+        return await MainActor.run { [self] in
+            guard canCompose else {
+                return .unavailable("This device has no mail account configured.")
+            }
+            guard let presenter = presenter() else {
+                return .unavailable("Nothing is on screen to present the composer from.")
+            }
 
-        let controller = MFMailComposeViewController()
-        controller.mailComposeDelegate = self
-        controller.setToRecipients([mail.recipient.isEmpty ? recipient : mail.recipient])
-        controller.setSubject(mail.subject)
-        controller.setMessageBody(mail.body, isHTML: false)
-        for attachment in mail.attachments {
-            controller.addAttachmentData(
-                attachment.contents,
-                mimeType: attachment.mimeType,
-                fileName: attachment.filename
-            )
-        }
+            let controller = MFMailComposeViewController()
+            controller.mailComposeDelegate = self
+            controller.setToRecipients([mail.recipient.isEmpty ? recipient : mail.recipient])
+            controller.setSubject(mail.subject)
+            controller.setMessageBody(mail.body, isHTML: false)
+            for attachment in mail.attachments {
+                controller.addAttachmentData(
+                    attachment.contents,
+                    mimeType: attachment.mimeType,
+                    fileName: attachment.filename
+                )
+            }
 
-        // Presentation is asynchronous even though `compose` is not waiting for the user to finish: the
-        // outcome of "did the sheet appear" is known once `present` returns, and waiting for the user to
-        // tap Send would keep the caller's task alive for as long as they stare at the sheet.
-        presenter.present(controller, animated: true)
-        return .presented
+            // Presentation is asynchronous even though `compose` is not waiting for the user to finish:
+            // the outcome of "did the sheet appear" is known once `present` returns, and waiting for the
+            // user to tap Send would keep the caller's task alive for as long as they stare at the sheet.
+            presenter.present(controller, animated: true)
+            return .presented
+        }
     }
 
     // MARK: - MFMailComposeViewControllerDelegate

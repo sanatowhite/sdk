@@ -194,6 +194,39 @@ class RealWebSocketConnectionTest {
         }
 
     @Test
+    fun `repeated stable sessions never exhaust maxAttempts`() =
+        runTest {
+            val transport = FakeWebSocketTransport()
+            // maxAttempts=2: if a stable session's reset were not observed by the loop (the old
+            // implementation reset `attempt` from a foreign coroutine with no happens-before edge),
+            // the second failure would already trip "max attempts exhausted".
+            val connection = newConnection(transport, wsConfig = config(maxAttempts = 2))
+
+            connection.state.test {
+                awaitItem() // Idle
+                connection.connect()
+                awaitItem() // Connecting
+                runCurrent()
+
+                repeat(3) {
+                    transport.completeOpen()
+                    assertEquals(WebSocketState.Connected, awaitItem())
+
+                    advanceTimeBy(600.milliseconds) // outlive resetAfterConnectedFor (500ms)
+                    runCurrent()
+
+                    transport.failTransport()
+                    val reconnecting = awaitItem() as WebSocketState.Reconnecting
+                    assertEquals("attempt #${it + 1} must start a fresh budget", 1, reconnecting.attempt)
+
+                    advanceTimeBy(101.milliseconds)
+                    runCurrent()
+                    assertEquals(WebSocketState.Connecting, awaitItem())
+                }
+            }
+        }
+
+    @Test
     fun `401 triggers exactly one forced token refresh then gives up`() =
         runTest {
             val transport = FakeWebSocketTransport()

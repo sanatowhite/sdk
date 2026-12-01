@@ -2,6 +2,7 @@ package io.sanato.appkit.backup.archive
 
 import io.sanato.appkit.backup.core.BackupLogger
 import io.sanato.appkit.backup.format.BackupFormatException
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -26,6 +27,14 @@ internal object ArchiveReader {
     private const val MAX_INFLATED_BYTES = 8L * 1024 * 1024 * 1024 // 8 GiB
     private const val BUFFER_SIZE = 64 * 1024
 
+    /**
+     * manifest 自己的解压上限。媒体字节有 [MAX_INFLATED_BYTES] 兜着,manifest 以前却用
+     * 无界的 `readText()` 读第一个 entry——deflate 压缩比轻易能上 1000:1,一个几百 MiB
+     * 的 manifest 就在 `restore()`/`auditRemote()` 里先 OOM 掉。manifest 只是 JSON 元数据,
+     * 4 MiB 已经极宽。
+     */
+    internal const val MAX_MANIFEST_INFLATED_BYTES = 4 * 1024 * 1024
+
     class ReadResult(
         val manifest: ParsedManifest,
         /** name → 落盘后的文件，仅本次实际解出的媒体。 */
@@ -42,8 +51,7 @@ internal object ArchiveReader {
             if (entry == null || entry.name != ArchiveBuilder.MANIFEST_ENTRY) {
                 throw BackupFormatException.NotABackupFile(zipFile.path)
             }
-            val text = zis.bufferedReader(Charsets.UTF_8).readText()
-            return ManifestCodec.decode(text, expectedSchema, zipFile.path)
+            return ManifestCodec.decode(readManifest(zis, zipFile.path), expectedSchema, zipFile.path)
         }
     }
 
@@ -75,8 +83,7 @@ internal object ArchiveReader {
 
                 when {
                     entry.name == ArchiveBuilder.MANIFEST_ENTRY -> {
-                        val text = zis.bufferedReader(Charsets.UTF_8).readText()
-                        manifest = ManifestCodec.decode(text, expectedSchema, zipFile.path)
+                        manifest = ManifestCodec.decode(readManifest(zis, zipFile.path), expectedSchema, zipFile.path)
                     }
 
                     entry.name.startsWith(ArchiveBuilder.MEDIA_DIR) && !entry.isDirectory -> {
@@ -111,6 +118,28 @@ internal object ArchiveReader {
         }
         val finalManifest = manifest ?: throw BackupFormatException.NotABackupFile(zipFile.path)
         return ReadResult(finalManifest, extracted)
+    }
+
+    /**
+     * 有界读取 manifest entry。原来的 `bufferedReader().readText()` 没有上限:manifest 是
+     * zip 的第一个 entry、读取发生在任何媒体校验之前,一个 deflate 比极高的构造包能把
+     * 进程直接读死(OOM),而不是报一个可处理的格式错误。
+     */
+    private fun readManifest(
+        zis: ZipInputStream,
+        path: String,
+    ): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(BUFFER_SIZE)
+        while (true) {
+            val n = zis.read(buf)
+            if (n <= 0) break
+            if (out.size() + n > MAX_MANIFEST_INFLATED_BYTES) {
+                throw BackupFormatException.ManifestTooLarge(path, MAX_MANIFEST_INFLATED_BYTES)
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     private fun isAcceptableMediaEntry(

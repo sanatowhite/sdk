@@ -58,6 +58,7 @@ public final class io.sanato.logkit.FileKeys {
 Compiled from "LogDirectory.kt"
 public final class io.sanato.logkit.FileLogDirectory implements io.sanato.logkit.LogDirectory {
   public io.sanato.logkit.FileLogDirectory(java.io.File);
+  public io.sanato.logkit.FileLogDirectory(java.io.File, kotlin.jvm.functions.Function1<? super java.io.File, ? extends io.sanato.logkit.FileSink>);
   public java.io.File root();
   public void ensureExists();
   public java.util.List<java.io.File> list();
@@ -460,6 +461,7 @@ public final class io.sanato.logkit.format.RecordCodec {
   public static final io.sanato.logkit.format.RecordCodec INSTANCE;
   public static final int MAX_TAG_BYTES;
   public static final int MAX_THREAD_NAME_BYTES;
+  public static final int MIN_ENCODED_BYTES;
   public final byte[] encode(io.sanato.logkit.format.LogRecordData, int);
   public final io.sanato.logkit.format.DecodedRecord decode(byte[], int);
   public final java.util.List<io.sanato.logkit.format.LogRecordData> decodeAll(byte[], int);

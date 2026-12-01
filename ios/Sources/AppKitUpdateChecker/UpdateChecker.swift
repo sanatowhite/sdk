@@ -69,7 +69,13 @@ public final class UpdateChecker {
 
     /// Suppresses the prompt for `versionCode` and anything not newer. A later `check()` whose
     /// remote build is strictly newer prompts again.
+    ///
+    /// A non-positive value is ignored rather than stored: `0` is what "this build has no usable
+    /// number" looks like everywhere else in this module (`BundleCurrentVersionReader` returns it for
+    /// a dotted `CFBundleVersion`), and persisting it would suppress **every** future prompt — see
+    /// `isSkipped(info:)`. There is no "unskip" API for a host to recover with.
     public func skipVersion(_ versionCode: Int) {
+        guard versionCode > 0 else { return }
         skippedVersionStore.skippedVersionCode = versionCode
     }
 
@@ -78,7 +84,11 @@ public final class UpdateChecker {
     }
 
     private func isSkipped(info: UpdateInfo) -> Bool {
-        guard let skipped = skippedVersionStore.skippedVersionCode else { return false }
+        // A non-positive stored value is "no usable skip", not "skip everything":
+        // `isNewer(remote:current:)` answers `false` for an unusable number, and negating that would
+        // turn a single bad persisted value into "never prompt again". It is also how a value written
+        // by an older build of the host (or a migrated legacy key) is survived.
+        guard let skipped = skippedVersionStore.skippedVersionCode, skipped > 0 else { return false }
         return !VersionCompare.isNewer(remoteVersionCode: info.versionCode, currentVersionCode: skipped)
     }
 }

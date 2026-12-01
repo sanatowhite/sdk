@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -72,6 +73,70 @@ class RetryInterceptorTest {
 
         assertEquals(200, response.code)
         assertEquals(2, server.requestCount)
+    }
+
+    private fun clientWithDelayCap(maxDelayMillis: Long) =
+        OkHttpClient
+            .Builder()
+            .addInterceptor(RetryInterceptor(maxRetries = 3, baseDelayMillis = 1, maxDelayMillis = maxDelayMillis))
+            .build()
+
+    /**
+     * Regression: `Retry-After` used to bypass `maxDelayMillis` entirely, so an
+     * honest `Retry-After: 3600` blocked the (non-cancellable) dispatcher thread
+     * for an hour per attempt. Also asserts a non-zero wait, i.e. the header is
+     * still honoured — just clamped — rather than silently dropped.
+     */
+    @Test
+    fun `an hour-long Retry-After is capped at maxDelayMillis`() {
+        server.enqueue(MockResponse(code = 429, headers = headersOf("Retry-After", "3600")))
+        server.enqueue(MockResponse(code = 200, body = "ok"))
+        val cappedClient = clientWithDelayCap(maxDelayMillis = 200)
+
+        val startedAt = System.nanoTime()
+        val response = cappedClient.newCall(Request.Builder().url(server.url("/")).build()).execute()
+        val elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000
+
+        assertEquals(200, response.code)
+        assertEquals(2, server.requestCount)
+        assertTrue("the cap must still wait, got ${elapsedMillis}ms", elapsedMillis >= 150)
+        assertTrue("the cap must not wait an hour, got ${elapsedMillis}ms", elapsedMillis < 5_000)
+    }
+
+    /**
+     * Regression: `Retry-After: 9999999999999999` used to overflow `seconds * 1000`
+     * into a negative Long; `Thread.sleep(negative)` throws IllegalArgumentException,
+     * which is not an IOException and so propagated out of `chain.proceed()` as an
+     * unchecked exception.
+     */
+    @Test
+    fun `an overflowing Retry-After is clamped instead of throwing`() {
+        server.enqueue(MockResponse(code = 429, headers = headersOf("Retry-After", "9999999999999999")))
+        server.enqueue(MockResponse(code = 200, body = "ok"))
+        val cappedClient = clientWithDelayCap(maxDelayMillis = 200)
+
+        val startedAt = System.nanoTime()
+        val response = cappedClient.newCall(Request.Builder().url(server.url("/")).build()).execute()
+        val elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000
+
+        assertEquals(200, response.code)
+        assertEquals(2, server.requestCount)
+        assertTrue("the cap must not wait absurdly long, got ${elapsedMillis}ms", elapsedMillis < 5_000)
+    }
+
+    /** The 5xx path never read `Retry-After` and still must not — it stays on local backoff. */
+    @Test
+    fun `a 503 carrying Retry-After still uses the local exponential backoff`() {
+        server.enqueue(MockResponse(code = 503, headers = headersOf("Retry-After", "3600")))
+        server.enqueue(MockResponse(code = 200, body = "ok"))
+
+        val startedAt = System.nanoTime()
+        val response = client.newCall(Request.Builder().url(server.url("/")).build()).execute()
+        val elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000
+
+        assertEquals(200, response.code)
+        assertEquals(2, server.requestCount)
+        assertTrue("a 503 must not honour Retry-After, got ${elapsedMillis}ms", elapsedMillis < 2_000)
     }
 
     @Test

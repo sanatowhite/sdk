@@ -42,7 +42,26 @@ internal class OkHttpDownloadEngine(
             // limited retry attempts on a purely mechanical case. Bounded to
             // one retry: a *second* 416 on a fresh (offset-0) request is a
             // real server problem, not something restarting again will fix.
-            var effectiveResume = resume
+            //
+            // The same self-heal is applied *before* the first request when the
+            // recorded offset disagrees with the bytes actually on disk. Nothing
+            // guaranteed they agreed: `resume.bytesDownloaded` comes from the
+            // persisted `.meta`, which is checkpointed through a RandomAccessFile
+            // with no `fd.sync()`, so a power loss / hard reboot / unsafe unmount
+            // can leave the `.part` short of what the metadata claims (and the
+            // `.part` can also be removed out of band). The request used to be
+            // validated against the *metadata* offset while `streamBody` appended
+            // at `destination.length()` — the *file* offset — so a short file got
+            // the server's tail spliced in at the wrong place, and since
+            // `DownloadRequest.sha256` is optional that silently corrupted file
+            // was delivered as `Phase.COMPLETED`.
+            val persistedOffset = resume.bytesDownloaded
+            var effectiveResume =
+                if (persistedOffset > 0L && persistedOffset != destination.length()) {
+                    ResumeInfo(bytesDownloaded = 0L, etag = null, lastModified = null, acceptRanges = true)
+                } else {
+                    resume
+                }
             repeat(2) { attempt ->
                 val outcome = executeOnce(url, headers, destination, effectiveResume, onHeaders, onProgress)
                 if (outcome != RestartSignal) return@withContext

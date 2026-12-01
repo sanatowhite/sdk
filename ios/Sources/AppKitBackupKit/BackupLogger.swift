@@ -76,9 +76,17 @@ public final class StaticPassphraseProvider: PassphraseProvider {
 /// per-archive salt.
 ///
 /// Provided because "just SHA-256 the password" is the mistake every first implementation makes
-/// and a published SDK should not leave it to the reader. Uses PBKDF2 from CommonCrypto-free
-/// SHA-256 iterations — deliberately not Argon2, which would be a third-party dependency
-/// (this module's zero-dependency rule applies to crypto too).
+/// and a published SDK should not leave it to the reader.
+///
+/// ⚠️ **This is not PBKDF2.** It is an iterated `SHA-256(password ‖ salt)` chain, which
+/// CryptoKit can do without CommonCrypto. That means: (a) it is **not** byte-compatible with
+/// Android's PBKDF2 derivation, and (b) it does not have PBKDF2's memory-hardness tuning — its
+/// cost is purely the iteration count. Both are consequences of the zero-dependency rule (this
+/// module's crypto cannot pull in a real KDF), and both are why the container format is versioned:
+/// if the container is ever aligned with Android's `SBK1`, this type has to become PBKDF2 at the
+/// same time. Do not describe it as PBKDF2 anywhere else, and do not reuse it for anything whose
+/// security claim depends on PBKDF2's properties.
+/// Deliberately not Argon2 either, for the same dependency reason.
 public struct PasswordPassphraseDerivation: Sendable {
     public let iterations: Int
 

@@ -51,4 +51,14 @@ public sealed class BackupFormatException(
         public val found: Int,
         public val supportedRange: IntRange,
     ) : BackupFormatException("Unsupported manifestVersion=$found (supported: $supportedRange)")
+
+    /**
+     * manifest 解压后超过读取上限。manifest 只是 JSON 元数据,上限 [limitBytes](4 MiB)
+     * 对它是极宽的量;超限只可能是像 zip 炸弹那样被构造出来的包,所以必须在读的过程中
+     * 就失败,而不是一路读到 OOM。
+     */
+    public class ManifestTooLarge(
+        public val path: String,
+        public val limitBytes: Int,
+    ) : BackupFormatException("Manifest exceeds $limitBytes bytes (zip-bomb style archive?): $path")
 }

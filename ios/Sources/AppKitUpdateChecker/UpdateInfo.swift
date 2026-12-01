@@ -41,8 +41,25 @@ public struct UpdateInfo: Equatable, Sendable {
     /// The country-less form deliberately redirects to the user's own storefront, which is
     /// what you want from an in-app prompt; pinning a storefront would send some users to a
     /// page that cannot install the app.
+    ///
+    /// `nil` when `appStoreID` is not a usable id (see `isUsableAppStoreID(_:)`). An id of `0` or
+    /// `"abc"` still builds a perfectly valid `URL` that opens a page where the app cannot be
+    /// installed, so returning `nil` is the only honest answer — and for a `force: true` release that
+    /// prompt is the user's only way forward.
     public var storeURL: URL? {
-        URL(string: "https://apps.apple.com/app/id\(appStoreID)")
+        guard UpdateInfo.isUsableAppStoreID(appStoreID) else { return nil }
+        return URL(string: "https://apps.apple.com/app/id\(appStoreID)")
+    }
+
+    /// Digits only, and greater than zero.
+    ///
+    /// Not just `Int(raw).map { $0 > 0 }`: `Int("+1234567890")` and `Int("-1")` both succeed, and an
+    /// over-long id overflows to `nil` — so the digit check has to be explicit. Both the parser and
+    /// `storeURL` use this, so the wire contract and the URL builder cannot disagree about "usable".
+    static func isUsableAppStoreID(_ raw: String) -> Bool {
+        guard !raw.isEmpty, raw.allSatisfy({ $0.isASCII && $0.isNumber }) else { return false }
+        guard let value = Int(raw) else { return false }
+        return value > 0
     }
 }
 
@@ -77,8 +94,11 @@ struct UpdateConfig: Decodable {
 enum UpdateConfigParser {
     static func parse(_ data: Data) throws -> UpdateInfo {
         let config = try JSONDecoder().decode(UpdateConfig.self, from: data)
-        guard !config.appStoreID.isEmpty else {
-            throw UpdateCheckerError.malformedConfig("app_store_id is empty")
+        guard UpdateInfo.isUsableAppStoreID(config.appStoreID) else {
+            // Empty, `0`, `abc`, `+123…`, `123…/evil` … all of them would build a URL that opens a
+            // page where the app cannot be installed. Rejecting the document turns that into the
+            // row's "couldn't check" state instead of a prompt with a dead primary action.
+            throw UpdateCheckerError.malformedConfig("app_store_id is not a usable App Store id")
         }
         guard !config.versionName.isEmpty else {
             throw UpdateCheckerError.malformedConfig("version_name is empty")

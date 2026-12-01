@@ -43,11 +43,21 @@ public final class LogKit: @unchecked Sendable {
     private let writerQueue = DispatchQueue(label: "io.sanato.appkit.logkit.writer")
     private let seams: LogWriterSeams
 
+    /// Marks `writerQueue` so a call made *from* it can recognise itself. `stats()`/`flushBlocking()`
+    /// need that: `sync`ing onto the queue you are already running on deadlocks, and queueing a block
+    /// behind yourself burns the whole timeout and reports a durability failure that never happened.
+    /// Android's `LogKitCore.flushBlocking` has the same writer-thread branch (`drainAndFlushInline`).
+    private static let writerQueueKey = DispatchSpecificKey<UInt8>()
+
     private var store: LogStore?
     private var config: LogKitConfig = LogKitConfig()
     private var pending: [LogRecord] = []
     private var droppedRecords: Int = 0
     private var isDraining = false
+    /// Only ever touched on `writerQueue`. A re-entrant drain (a caller inside the queue) must not
+    /// start a second one: `LogStore.append` is not re-entrant — an inner call would open a second
+    /// file while the outer one has not assigned `active` yet.
+    private var isDrainInProgress = false
     private var installed = false
     /// The record sequence — the format's only total order. Assigned under `stateLock` together
     /// with the queue append, so `seq` order == acceptance order even under concurrency.
@@ -59,12 +69,25 @@ public final class LogKit: @unchecked Sendable {
 
     public init() {
         self.seams = .production
+        writerQueue.setSpecific(key: Self.writerQueueKey, value: 1)
     }
 
     /// Determinism seam for tests and the golden-vector writer. Internal on purpose: a published
     /// initializer taking a clock and a RNG would freeze that shape into the API forever.
     internal init(seams: LogWriterSeams) {
         self.seams = seams
+        writerQueue.setSpecific(key: Self.writerQueueKey, value: 1)
+    }
+
+    /// `true` when the caller is running on `writerQueue` itself.
+    private var isOnWriterQueue: Bool {
+        DispatchQueue.getSpecific(key: Self.writerQueueKey) != nil
+    }
+
+    private var storeSnapshot: LogStore? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return store
     }
 
     // MARK: - Lifecycle
@@ -180,6 +203,15 @@ public final class LogKit: @unchecked Sendable {
     public func flushBlocking(timeout: TimeInterval) -> Bool {
         guard installedSnapshot else { return true } // vacuously true, matching Android
 
+        if isOnWriterQueue {
+            // Already inside the queue: draining inline is the only correct answer. Going through the
+            // queue would either deadlock (`sync`) or time out and report "not durable" to a caller
+            // that is, at that moment, the only writer alive.
+            drainSynchronously()
+            storeSnapshot?.flush()
+            return storeSnapshot?.lastWriteFailed == false
+        }
+
         let semaphore = DispatchSemaphore(value: 0)
         writerQueue.async { [weak self] in
             guard let self else {
@@ -187,10 +219,13 @@ public final class LogKit: @unchecked Sendable {
                 return
             }
             self.drainSynchronously()
-            self.store?.flush()
+            self.storeSnapshot?.flush()
             semaphore.signal()
         }
-        return semaphore.wait(timeout: .now() + timeout) == .success
+        guard semaphore.wait(timeout: .now() + timeout) == .success else { return false }
+        // Drained and fsynced — but a write that failed since the last successful one means some of
+        // those records never made it, so reporting `true` here would be a lie about durability.
+        return storeSnapshot?.lastWriteFailed == false
     }
 
     /// Async variant of `flushBlocking` for ordinary call sites.
@@ -205,8 +240,8 @@ public final class LogKit: @unchecked Sendable {
                     return
                 }
                 self.drainSynchronously()
-                self.store?.flush()
-                continuation.resume(returning: self.store?.lastWriteFailed == false)
+                self.storeSnapshot?.flush()
+                continuation.resume(returning: self.storeSnapshot?.lastWriteFailed == false)
             }
         }
     }
@@ -233,6 +268,11 @@ public final class LogKit: @unchecked Sendable {
                 keyID: 0,
                 formatVersion: LogFormat.formatVersion
             )
+        }
+        // `store.stats` touches the file handle, so it belongs on the writer queue — unless we already
+        // are the writer queue, where `sync` would deadlock and freeze every later record with it.
+        if isOnWriterQueue {
+            return store.stats(queuedRecords: queued, droppedRecords: dropped)
         }
         return writerQueue.sync { store.stats(queuedRecords: queued, droppedRecords: dropped) }
     }
@@ -286,8 +326,12 @@ public final class LogKit: @unchecked Sendable {
 
     // MARK: - Internals
 
-    /// Must only ever run on `writerQueue`.
+    /// Must only ever run on `writerQueue`. Re-entrant calls (a caller that reached the queue and
+    /// called back into the kit) return immediately: `LogStore.append` is not re-entrant.
     private func drainSynchronously() {
+        if isDrainInProgress { return }
+        isDrainInProgress = true
+        defer { isDrainInProgress = false }
         while true {
             stateLock.lock()
             guard !pending.isEmpty else {

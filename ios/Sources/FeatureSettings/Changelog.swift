@@ -43,8 +43,15 @@ public enum ChangelogCatalog {
     /// and the user has no expectations to update. Mirrors Android's
     /// `lastSeenVersionCode in 1 until currentVersionCode` exactly, including the two edge cases that
     /// expression is easy to get wrong: `0` → `false`, and `current > lastSeen` → `true`.
+    ///
+    /// The `guard` is not defensive noise: Kotlin's `1 until 0` is an empty range, Swift's `1..<0` is
+    /// a **fatal trap**. `currentVersionCode` comes from the host's `CFBundleVersion`, and
+    /// `BundleCurrentVersionReader` (this SDK's own reader) returns `0` for a dotted build number like
+    /// `"1.2.3"` — so `(1..<currentVersionCode)` would crash the settings screen at launch for exactly
+    /// the build-number mistake the rest of the module is written to tolerate.
     public static func shouldShowWhatsNew(lastSeenVersionCode: Int, currentVersionCode: Int) -> Bool {
-        (1..<currentVersionCode).contains(lastSeenVersionCode)
+        guard currentVersionCode > 1 else { return false }
+        return (1..<currentVersionCode).contains(lastSeenVersionCode)
     }
 
     /// The entry describing *this* build. Other entries are history for the About page and must not be

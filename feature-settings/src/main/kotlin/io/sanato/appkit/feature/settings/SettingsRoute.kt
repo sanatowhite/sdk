@@ -21,6 +21,7 @@ fun SettingsRoute(
     onCheckForUpdates: (() -> Unit)? = null,
     onNavigateToAccount: (() -> Unit)? = null,
     accountSubtitle: String? = null,
+    onClearCache: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -44,5 +45,6 @@ fun SettingsRoute(
         onCheckForUpdates = onCheckForUpdates,
         onNavigateToAccount = onNavigateToAccount,
         accountSubtitle = accountSubtitle,
+        onClearCache = onClearCache,
     )
 }

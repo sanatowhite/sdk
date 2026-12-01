@@ -12,7 +12,12 @@ public struct SafeModeConfig {
     /// Loaded by the decoy page. `https`/`http` only — same restriction as the Android config,
     /// because a non-web scheme would let a URL decide to open arbitrary app content.
     public var decoyURL: URL
-    /// How long the pull-down gesture must be held. Defaults to the Android default.
+    /// How long the pull-down gesture must be held.
+    ///
+    /// ⚠️ **1500 ms here vs 800 ms on Android** (`SafeModeConfig`'s Android default). The two
+    /// halves are deliberately not identical: on iOS the same gesture area also drives the
+    /// scroll view, so a shorter hold fires on ordinary scrolling. If cross-platform muscle memory
+    /// matters more than that, pass 800 explicitly.
     public var holdDurationMillis: Int
     /// Grace period before returning from the background re-locks. `0` = lock immediately.
     public var gracePeriodMillis: Int
@@ -43,7 +48,11 @@ public struct SafeModeConfig {
 public enum SafeModeDefaults {
     public static let holdDurationMillis = 1_500
     public static let gracePeriodMillis = 0
-    /// The choice list a settings screen should offer, matching Android's
+    /// The choice list a settings screen should offer.
+    ///
+    /// ⚠️ **Not identical to Android's `HOLD_DURATION_OPTIONS_MS`** (`[300, 500, 800, 1200, 1500,
+    /// 2000, 3000]`): iOS drops the two shortest steps for the reason above, so a settings screen
+    /// ported from Android will show a different list.
     /// `HOLD_DURATION_OPTIONS_MS`.
     public static let holdDurationOptionsMillis = [500, 1_000, 1_500, 2_000, 3_000]
     public static let gracePeriodOptionsMillis = [0, 15_000, 30_000, 60_000, 300_000]

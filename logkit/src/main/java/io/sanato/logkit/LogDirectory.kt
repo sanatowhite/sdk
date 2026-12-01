@@ -38,6 +38,22 @@ internal interface FileSink {
 internal class FileLogDirectory(
     private val root: File,
 ) : LogDirectory {
+    /**
+     * "打开写句柄"这一层的接缝。生产路径永远是 [FileOutputStreamSink];注入点存在的
+     * 唯一理由,是让"文件建出来了、但打开流失败(EMFILE/ENOSPC)"这条路径可以被测试
+     * 确定性触发——见 [create] 里的注释。
+     */
+    private var openSink: (File) -> FileSink = { FileOutputStreamSink(it) }
+
+    /** 测试用:换掉 [openSink]。写成二级构造器而不是给主构造器加默认参数,是因为后者会
+     *  把现有的 `FileLogDirectory(File)` 构造器从字节码里删掉(API 快照里等于一次移除)。 */
+    internal constructor(
+        root: File,
+        openSink: (File) -> FileSink,
+    ) : this(root) {
+        this.openSink = openSink
+    }
+
     override fun root(): File = root
 
     override fun ensureExists() {
@@ -48,10 +64,15 @@ internal class FileLogDirectory(
 
     override fun create(name: String): FileSink? {
         val file = File(root, name)
+        if (!file.createNewFile()) return null
         return try {
-            if (!file.createNewFile()) return null
-            FileOutputStreamSink(file)
+            openSink(file)
         } catch (e: IOException) {
+            // `createNewFile()`(O_CREAT|O_EXCL)先成功了、打开流才失败——这时必须把这个
+            // 0 字节文件删掉。旧实现直接吞掉异常返回 null,文件却留在目录里,于是
+            // LogWriter 的 MAX_CREATE_ATTEMPTS 循环用同一个名字重试时全都撞在
+            // `createNewFile() == false` 上,一次也走不出去;那个名字也被永久占用。
+            file.delete()
             null
         }
     }

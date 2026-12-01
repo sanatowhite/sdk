@@ -56,7 +56,12 @@ fun UpdateDialog(
 
         is UpdateUiState.Downloading -> {
             AlertDialog(
-                onDismissRequest = {},
+                // An empty onDismissRequest plus an empty confirmButton made this the one
+                // modal a user could not leave: with the polling loop fixed to end on a
+                // missing DownloadManager row this is no longer *reachable* forever, but a
+                // 500 ms poll against a stalled transfer still deserves a way out. Wired to
+                // the existing onDismiss seam, so the screens stay stateless.
+                onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.appkit_update_downloading)) },
                 text = {
                     if (state.totalBytes > 0) {
@@ -67,7 +72,11 @@ fun UpdateDialog(
                         CircularProgressIndicator()
                     }
                 },
-                confirmButton = {},
+                confirmButton = {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.appkit_update_action_close))
+                    }
+                },
             )
         }
 

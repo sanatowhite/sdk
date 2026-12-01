@@ -86,6 +86,16 @@ internal object FrameCodec {
         if (plaintextLen < 0 || plaintextLen > MAX_PLAINTEXT_BYTES) {
             throw LogFormatException("plaintextLen out of range: $plaintextLen")
         }
+        // recordCount 必须和明文长度自洽:一条记录编码后至少有
+        // [RecordCodec.MIN_ENCODED_BYTES] 字节,所以明文塞不下更多的记录。CRC 只证明
+        // "这段头没被意外损坏",挡不住有人用随 APK 分发的公钥造一份认证完全合法的文件
+        // ——recordCount=-1 / Int.MAX_VALUE 会一路传到 RecordCodec.decodeAll 的
+        // `ArrayList(recordCount)`,分别炸成 IllegalArgumentException 和
+        // OutOfMemoryError(两个都不是 LogFormatException,解密工具拦不住)。
+        // 乘法用 Long,不然 recordCount 乘以最小记录长度本身就会溢出。
+        if (recordCount < 0 || recordCount.toLong() * RecordCodec.MIN_ENCODED_BYTES > plaintextLen.toLong()) {
+            throw LogFormatException("recordCount out of range for $plaintextLen plaintext bytes: $recordCount")
+        }
         return FrameHeader(flags, frameIndex, firstRecordSeq, recordCount, plaintextLen, payloadLen)
     }
 

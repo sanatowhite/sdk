@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +68,12 @@ fun SettingsScreen(
     // 消费方从自己的 AuthState 里派生,这个模块不知道 AuthState 长什么样。
     onNavigateToAccount: (() -> Unit)? = null,
     accountSubtitle: String? = null,
+    // 尾部追加,同上:null ⇒ 用内置实现(在 Dispatchers.IO 上清掉 cacheDir 的内容,
+    // 见 clearCacheAsync)。传了回调就完全交给消费方,内置实现不再执行。
+    onClearCache: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showLanguageDialog by remember { mutableStateOf(false) }
 
     AppScaffold(
@@ -171,7 +176,13 @@ fun SettingsScreen(
             item {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.appkit_settings_clear_cache)) },
-                    modifier = Modifier.clickable { context.cacheDir.deleteRecursively() },
+                    // 以前这里是 `Modifier.clickable { context.cacheDir.deleteRecursively() }`:
+                    // 整棵缓存树的递归删除跑在主线程上(缓存一大就是 ANR),而且还把 cacheDir
+                    // 目录本身删掉了。现在只把"清缓存"这个动作派发到工作线程上。
+                    modifier =
+                        Modifier.clickable {
+                            if (onClearCache != null) onClearCache() else clearCacheAsync(scope, context.cacheDir)
+                        },
                 )
             }
             if (onCheckForUpdates != null) {

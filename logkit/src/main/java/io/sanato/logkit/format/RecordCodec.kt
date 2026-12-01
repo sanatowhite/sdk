@@ -33,6 +33,13 @@ internal object RecordCodec {
     const val MAX_TAG_BYTES = 255
     const val MAX_THREAD_NAME_BYTES = 65535
 
+    /**
+     * 一条记录编码后的最小字节数:`recordLen` 前缀(4)+ [FIXED_LEN],变长字段全为空时
+     * 就是这么多。读方拿它把帧头里的 `recordCount` 反推上界——见
+     * [FrameCodec.decodeHeader] 的同名检查。
+     */
+    const val MIN_ENCODED_BYTES = 4 + FIXED_LEN
+
     fun encode(
         record: LogRecordData,
         maxMessageBytes: Int,
@@ -63,10 +70,14 @@ internal object RecordCodec {
         bytes: ByteArray,
         offset: Int,
     ): DecodedRecord {
-        if (offset + 4 > bytes.size) throw LogFormatException("truncated record length field")
+        if (bytes.size - offset < 4) throw LogFormatException("truncated record length field")
         val buffer = ByteBuffer.wrap(bytes, offset, bytes.size - offset).order(ByteOrder.BIG_ENDIAN)
         val recordLen = buffer.int
-        if (recordLen < FIXED_LEN || offset + 4 + recordLen > bytes.size) {
+        // 写成减法而不是 `offset + 4 + recordLen > bytes.size`:后者在 recordLen 接近
+        // Int.MAX_VALUE 时整数溢出,比较结果反过来成立,构造过的记录于是穿过这里,
+        // 死在后面 String(bytes, ...) 上抛 StringIndexOutOfBoundsException——不是
+        // LogFormatException,解密工具只 catch 后者的那两个 catch 都拦不住。
+        if (recordLen < FIXED_LEN || recordLen > bytes.size - offset - 4) {
             throw LogFormatException("record length out of range: $recordLen")
         }
         val seq = buffer.long
@@ -77,8 +88,15 @@ internal object RecordCodec {
         val tagLen = buffer.get().toInt() and 0xFF
         val threadNameLen = buffer.short.toInt() and 0xFFFF
         val msgLen = buffer.int
-        val expectedVariable = tagLen + threadNameLen + msgLen
-        if (FIXED_LEN + expectedVariable != recordLen) throw LogFormatException("record length mismatch")
+        // msgLen 是带符号 int:负数(比如 -1)在下面的加和校验里能被凑成"长度相等",
+        // 然后在 String(bytes, offset, -1) 上抛 StringIndexOutOfBoundsException。
+        if (msgLen < 0) throw LogFormatException("negative message length: $msgLen")
+        // 用 Long 比较:tagLen+threadNameLen+msgLen 本身可以在 Int 上溢出(三者都来自
+        // 攻击者可构造的数据),那样长度校验会恒假、后面的定长读取就踩着越界走了。
+        val expectedVariable = tagLen.toLong() + threadNameLen.toLong() + msgLen.toLong()
+        if (FIXED_LEN.toLong() + expectedVariable != recordLen.toLong()) {
+            throw LogFormatException("record length mismatch")
+        }
 
         var varOffset = offset + 4 + FIXED_LEN
         val tag = String(bytes, varOffset, tagLen, StandardCharsets.UTF_8)
@@ -91,11 +109,22 @@ internal object RecordCodec {
         return DecodedRecord(record, bytesConsumed = 4 + recordLen)
     }
 
-    /** 解出一段明文里从 0 开始、恰好 [recordCount] 条的记录。 */
+    /**
+     * 解出一段明文里从 0 开始、恰好 [recordCount] 条的记录。
+     *
+     * [recordCount] 来自帧头,而公钥随 APK 分发、任何人都能造出认证通过的文件,所以
+     * 这里不能直接拿它去分配:[FrameCodec.decodeHeader] 已经按明文长度卡过一遍,这
+     * 一层是给其它调用方兜底——`ArrayList(-1)` 抛 IllegalArgumentException、
+     * `ArrayList(2_000_000_000)` 抛 OutOfMemoryError,两个都不是 [LogFormatException],
+     * 解密工具只 catch 后者的那两个 catch 都拦不住。
+     */
     fun decodeAll(
         bytes: ByteArray,
         recordCount: Int,
     ): List<LogRecordData> {
+        if (recordCount < 0 || recordCount > bytes.size / MIN_ENCODED_BYTES) {
+            throw LogFormatException("record count out of range for ${bytes.size} plaintext bytes: $recordCount")
+        }
         val out = ArrayList<LogRecordData>(recordCount)
         var offset = 0
         repeat(recordCount) {

@@ -274,6 +274,10 @@ internal class LogWriter(
         val name = LogFileNaming.buildName(fileSeq, wallMillis, processTag)
         var sink: FileSink? = null
         var attempt = 0
+        // 同一个名字重试——成立的前提是 [LogDirectory.create] 在"建了文件但没打开流"时
+        // 会把那个 0 字节文件删掉。不删的话这里会空转:第一次失败留下的空文件让后续
+        // 每一次 `createNewFile()` 都返回 false,8 次尝试注定全败,只能等退避之后
+        // nextFileSeq() 换个名字才有救。
         while (sink == null && attempt < MAX_CREATE_ATTEMPTS) {
             sink = directory.create(name)
             attempt++

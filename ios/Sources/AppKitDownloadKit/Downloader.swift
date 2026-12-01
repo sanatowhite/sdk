@@ -410,13 +410,43 @@ public actor Downloader {
                     }
                 }
 
+                // A cancelled transfer can also come back *without throwing* — `URLSession`
+                // completes with `didCompleteWithError(nil)` when the task is cancelled — so the
+                // cancellation check has to run before the completeness check below, otherwise a
+                // user's `pause()` would be reported as a truncated (failed) download instead of a
+                // paused one.
+                if Task.isCancelled {
+                    await abandonWorker(id: id, generation: generation)
+                    return
+                }
+
+                // A transport returning *without throwing* is not proof of a complete body:
+                // `URLSessionDownloadTransport` calls completion with `didCompleteWithError(nil)`
+                // whenever the connection closes, and that includes a peer that died, a proxy that
+                // truncated the response, and a transfer cancelled mid-flight. The only thing that
+                // proves completeness is the byte count. Without this check the queue renamed a
+                // 12 KiB `.part` into the destination and reported `.completed(totalBytes: 1 MiB)`
+                // — the demo matrix caught it, a unit test would have too if it had existed first.
+                if result.totalBytes >= 0, result.bytesOnDisk != result.totalBytes {
+                    await finishFailed(
+                        id: id,
+                        generation: generation,
+                        request: request,
+                        error: .truncated(expected: result.totalBytes, actual: result.bytesOnDisk),
+                        bytes: result.bytesOnDisk,
+                        total: result.totalBytes,
+                        startedAt: startedAt
+                    )
+                    return
+                }
+
                 await finishCompleted(
                     id: id,
                     generation: generation,
                     request: request,
                     destination: destination,
                     partURL: partURL,
-                    totalBytes: max(result.totalBytes, result.bytesOnDisk),
+                    totalBytes: result.totalBytes >= 0 ? result.totalBytes : result.bytesOnDisk,
                     startedAt: startedAt
                 )
                 return

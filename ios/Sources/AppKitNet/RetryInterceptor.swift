@@ -65,7 +65,12 @@ public struct RetryInterceptor {
         guard policy.idempotentMethods.contains(method) else { return .stop }
         if status == 429 {
             if let seconds = Self.retryAfterSeconds(retryAfterHeader) {
-                return .retry(afterSeconds: seconds)
+                // Same ceiling as the local backoff, and the same rule Android's interceptor
+                // applies. The header is attacker-controlled: honouring it unbounded parks a
+                // request for as long as the server feels like (a "Retry-After: 3600" is an hour
+                // of silence), and past ~1.8e10 seconds the conversion to sleep units traps.
+                // A host that genuinely wants to wait longer raises `maxDelaySeconds`.
+                return .retry(afterSeconds: min(seconds, policy.maxDelaySeconds))
             }
             return .retry(afterSeconds: exponentialBackoff(attempt: attempt))
         }
@@ -81,14 +86,16 @@ public struct RetryInterceptor {
         return min(policy.baseDelaySeconds * exponent, policy.maxDelaySeconds)
     }
 
-    /// `Retry-After` may be a delay in seconds or an HTTP date. Only the integer form is
-    /// honoured — same restriction as the Android interceptor, so both platforms make the
-    /// same decision against the same server.
+    /// `Retry-After` may be a delay in seconds or an HTTP date. Only the **integer** seconds form
+    /// is honoured (and `decide` clamps the result to `maxDelaySeconds`) — same restriction as the Android interceptor (`toLongOrNull`), so both
+    /// platforms make the same decision against the same server. The HTTP-date form, a fractional
+    /// value (`12.5`) and anything else fall through to the local backoff rather than being
+    /// guessed at.
     public static func retryAfterSeconds(_ raw: String?) -> Double? {
         guard let raw = raw?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else {
             return nil
         }
-        guard let seconds = Double(raw), seconds >= 0 else { return nil }
-        return seconds
+        guard let seconds = Int(raw), seconds >= 0 else { return nil }
+        return Double(seconds)
     }
 }

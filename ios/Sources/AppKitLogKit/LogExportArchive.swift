@@ -123,7 +123,10 @@ enum LogExportArchive {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        let year = max(1980, parts.year ?? 1980)
+        // The zip format gives the year 7 bits from 1980, so 2107 is a hard ceiling — not a
+        // sanity check. A device clock set past 2107 (or a restore that moves it into the future)
+        // used to trap inside `UInt16(...)` while exporting logs.
+        let year = min(max(1980, parts.year ?? 1980), 2107)
         let month = min(max(1, parts.month ?? 1), 12)
         let day = min(max(1, parts.day ?? 1), 31)
         let hour = min(max(0, parts.hour ?? 0), 23)

@@ -174,6 +174,31 @@ public enum BackupMediaPlanner {
 public protocol BackupMediaBytesSealer: AnyObject {
     func sealChunk(_ plaintext: Data, name: String, offset: Int64, isLast: Bool) throws -> Data
     func openChunk(_ sealed: Data, name: String, offset: Int64, isLast: Bool) throws -> Data
+
+    /// How many bytes `sealChunk` will produce for `count` plaintext bytes.
+    ///
+    /// The channel needs this because the object on the server is a sequence of **sealed** chunks,
+    /// while `offset`/`isLast` (the AAD) are expressed in **plaintext** offsets. A real AEAD adds
+    /// a tag per chunk, so ciphertext offsets and plaintext offsets drift apart — without this
+    /// method the second chunk onward would be written/read at the wrong place and the AAD would
+    /// not match on restore. The default implementation returns `count`, i.e. "my sealing is
+    /// length-preserving" (true for `PassthroughMediaBytesSealer`; **not** true for AEAD, which
+    /// must override it).
+    func sealedLength(ofPlaintextCount count: Int) throws -> Int
+
+    /// The inverse: how many **plaintext** bytes `count` sealed bytes hold.
+    ///
+    /// Needed on the resume path, where the store reports how many *sealed* bytes it already
+    /// holds and the planner thinks in plaintext offsets. Same default as above: identity means
+    /// "sealing is length-preserving". An AEAD sealer with a fixed per-chunk tag must override
+    /// both and keep them consistent — `plaintextLength(ofSealedCount: sealedLength(ofPlaintextCount: n))`
+    /// has to be `>= n` and never negative.
+    func plaintextLength(ofSealedCount count: Int) throws -> Int
+}
+
+extension BackupMediaBytesSealer {
+    public func sealedLength(ofPlaintextCount count: Int) throws -> Int { count }
+    public func plaintextLength(ofSealedCount count: Int) throws -> Int { count }
 }
 
 /// **No encryption.** Only correct when the transport itself provides confidentiality (a blob
@@ -192,7 +217,7 @@ public final class PassthroughMediaBytesSealer: BackupMediaBytesSealer {
 
 /// The independent, resumable channel for media bytes.
 ///
-/// Four methods, and the split is deliberate: the channel decides *what* to send, the transport
+/// Five methods, and the split is deliberate: the channel decides *what* to send, the transport
 /// decides *how* bytes reach the store. A store with a real resumable/ranged upload implements
 /// `uploadedBytes` finely and resumes mid-file; a plain whole-object store reports `0` or the
 /// full size and resumes per object (see `RemoteBackupStoreMediaTransport`).
@@ -356,14 +381,20 @@ public final class BackupMediaChannel {
         _ = FileManager.default.createFile(atPath: destination.path, contents: nil)
         let handle = try FileHandle(forWritingTo: destination)
         do {
-            var offset: Int64 = 0
-            while offset < total {
-                let length = Int(min(Int64(chunkSize), total - offset))
-                let isLast = offset + Int64(length) == total
-                let sealed = try await transport.readChunk(name: objectName, offset: offset, length: length)
-                let plain = try sealer.openChunk(sealed, name: name, offset: offset, isLast: isLast)
+            // `total` is the size of the *sealed* object; chunks were sealed from plaintext
+            // chunks of `chunkSize`, so walk the object in sealed units and keep a plaintext
+            // offset separately for the AAD.
+            let sealedFullChunk = Int64(try sealer.sealedLength(ofPlaintextCount: chunkSize))
+            var sealedOffset: Int64 = 0
+            var plainOffset: Int64 = 0
+            while sealedOffset < total {
+                let length = Int(min(sealedFullChunk, total - sealedOffset))
+                let isLast = sealedOffset + Int64(length) == total
+                let sealed = try await transport.readChunk(name: objectName, offset: sealedOffset, length: length)
+                let plain = try sealer.openChunk(sealed, name: name, offset: plainOffset, isLast: isLast)
                 try handle.write(contentsOf: plain)
-                offset += Int64(length)
+                sealedOffset += Int64(length)
+                plainOffset += Int64(plain.count)
             }
             try handle.close()
         } catch {
@@ -391,8 +422,12 @@ public final class BackupMediaChannel {
 
     private func uploadOne(_ request: MediaUploadRequest, objectName: String) async throws -> Int64 {
         let total = request.fingerprint.sizeBytes
-        // Resume point for *this* run: whatever an earlier run left behind.
-        let alreadyThere = try await transport.uploadedBytes(name: objectName)
+        // Resume point for *this* run: whatever an earlier run left behind. The store counts
+        // **sealed** bytes; the planner and the AAD offsets speak plaintext, so translate first —
+        // with an AEAD sealer the two differ by one tag per chunk, and feeding the sealed number
+        // straight in makes the planner believe a partial upload is complete.
+        let alreadyThereSealed = try await transport.uploadedBytes(name: objectName)
+        let alreadyThere = try plaintextBytes(forSealedCount: alreadyThereSealed)
         let plan = BackupMediaPlanner.plan(
             name: request.name,
             totalBytes: total,
@@ -402,6 +437,9 @@ public final class BackupMediaChannel {
         guard !plan.isComplete else { return 0 }
 
         var sent: Int64 = 0
+        // Ciphertext write position. It equals the plaintext offset only when the sealer is
+        // length-preserving; with AEAD every chunk adds a tag and the two drift apart.
+        var sealedOffset = try sealedBytes(beforePlaintextOffset: plan.chunks.first?.offset ?? 0)
         for chunk in plan.chunks {
             let plain = try readChunk(at: request.fileURL, chunk: chunk, name: request.name)
             let isLast = chunk.offset + Int64(chunk.length) == total
@@ -411,29 +449,55 @@ public final class BackupMediaChannel {
                 offset: chunk.offset,
                 isLast: isLast
             )
-            try await putWithRetry(objectName: objectName, chunk: chunk, data: sealed)
+            try await putWithRetry(objectName: objectName, offset: sealedOffset, data: sealed)
+            sealedOffset += Int64(sealed.count)
             sent += Int64(chunk.length)
         }
-        try await transport.finishUpload(name: objectName, totalBytes: total)
+        try await transport.finishUpload(name: objectName, totalBytes: sealedOffset)
         return sent
     }
 
-    private func putWithRetry(objectName: String, chunk: MediaChunk, data: Data) async throws {
+    /// Maps a plaintext offset to the ciphertext offset it corresponds to, by replaying the
+    /// chunk layout the planner produced. Chunks are uniform except the last, so this is
+    /// `fullChunks * sealedLength(chunkSize)` plus the sealed length of the partial tail.
+    private func sealedBytes(beforePlaintextOffset offset: Int64) throws -> Int64 {
+        guard offset > 0 else { return 0 }
+        let fullChunks = offset / Int64(chunkSize)
+        let remainder = offset % Int64(chunkSize)
+        let sealedFull = Int64(try sealer.sealedLength(ofPlaintextCount: chunkSize))
+        guard remainder > 0 else { return fullChunks * sealedFull }
+        return fullChunks * sealedFull + Int64(try sealer.sealedLength(ofPlaintextCount: Int(remainder)))
+    }
+
+    /// The inverse of `sealedBytes(beforePlaintextOffset:)`: turn "bytes the store already holds"
+    /// into the plaintext offset the planner expects.
+    private func plaintextBytes(forSealedCount sealed: Int64) throws -> Int64 {
+        guard sealed > 0 else { return 0 }
+        let sealedFull = Int64(try sealer.sealedLength(ofPlaintextCount: chunkSize))
+        guard sealedFull > 0 else { return 0 }
+        let fullChunks = sealed / sealedFull
+        let remainder = sealed % sealedFull
+        guard remainder > 0 else { return fullChunks * Int64(chunkSize) }
+        let tail = Int64(try sealer.plaintextLength(ofSealedCount: Int(remainder)))
+        return fullChunks * Int64(chunkSize) + max(0, tail)
+    }
+
+    private func putWithRetry(objectName: String, offset: Int64, data: Data) async throws {
         var attempt = 1
         while true {
             do {
-                try await transport.putChunk(name: objectName, offset: chunk.offset, data: data)
+                try await transport.putChunk(name: objectName, offset: offset, data: data)
                 return
             } catch {
                 if attempt >= maxAttemptsPerChunk {
                     logger.warn(
-                        "media chunk \(chunk.index) of \(objectName) gave up after \(attempt) attempts",
+                        "media chunk at offset \(offset) of \(objectName) gave up after \(attempt) attempts",
                         error: error
                     )
                     throw error
                 }
                 logger.warn(
-                    "media chunk \(chunk.index) of \(objectName) failed (try \(attempt)"
+                    "media chunk at offset \(offset) of \(objectName) failed (try \(attempt)"
                         + "/\(maxAttemptsPerChunk)) — retrying",
                     error: error
                 )

@@ -39,7 +39,7 @@ public enum BackupOrchestratorError: Error, LocalizedError {
 ///
 /// | unit | name | contents | written by |
 /// |---|---|---|---|
-/// | entry | `entry-<recordId>.sbki` | one record, manifest only | `writeEntry(recordId:)` / `writeChangedEntries()` |
+/// | entry | `entry-<percent-encoded recordId>.sbki` | one record, manifest only | `writeEntry(recordId:)` / `writeChangedEntries()` |
 /// | snapshot | `backup-<createdAtMillis:013d>.sbki` | all records, manifest only | `writeSnapshot()` |
 /// | media | `media-<name>.sbki` | one media object, chunked | the media channel, driven by the two above |
 ///
