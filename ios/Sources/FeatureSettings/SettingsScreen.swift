@@ -17,6 +17,7 @@ public struct SettingsRow: Identifiable, Equatable {
         case termsOfService
         case licenses
         case feedback
+        case checkForUpdates
         case about
     }
 
@@ -35,7 +36,8 @@ public struct SettingsRow: Identifiable, Equatable {
     public var isToggle: Bool {
         switch kind {
         case .dynamicColor, .notifications, .telemetry: return true
-        case .theme, .privacyPolicy, .termsOfService, .licenses, .feedback, .about: return false
+        case .theme, .privacyPolicy, .termsOfService, .licenses, .feedback, .checkForUpdates, .about:
+            return false
         }
     }
 }
@@ -43,32 +45,47 @@ public struct SettingsRow: Identifiable, Equatable {
 public enum SettingsCatalog {
     /// Canonical row order. Mirrors the Android `:feature-settings` grouping: preference toggles
     /// first, legal second, then the cross-feature entry points.
-    public static let rows: [SettingsRow] = [
-        SettingsRow(kind: .theme, title: "Appearance"),
-        SettingsRow(kind: .dynamicColor, title: "Follow system tint"),
-        SettingsRow(kind: .notifications, title: "Notifications"),
-        SettingsRow(kind: .telemetry, title: "Share usage data", subtitle: "Anonymous diagnostics"),
-        SettingsRow(kind: .privacyPolicy, title: "Privacy policy"),
-        SettingsRow(kind: .termsOfService, title: "Terms of service"),
-        SettingsRow(kind: .licenses, title: "Open-source licenses"),
-        SettingsRow(kind: .feedback, title: "Send feedback"),
-        SettingsRow(kind: .about, title: "About"),
-    ]
+    ///
+    /// Titles for the two legal rows and the update row come from `SettingsTexts` because they are the
+    /// labels of documents/behaviour the host owns; hardcoding them here would force an override to
+    /// patch the catalog.
+    public static let rows: [SettingsRow] = makeRows(texts: .default)
 
     /// Rows a host actually has a destination for. Cross-feature rows are **optional** — the same
     /// rule the Android module encodes with nullable callbacks, so a consumer can take this module
-    /// without also taking `:feature-licenses`.
+    /// without also taking `:feature-licenses` or `:feature-feedback`.
+    ///
+    /// `showsUpdateCheck` follows the same rule: the update row needs an `UpdateChecker`, which lives in
+    /// another module, so a host without one passes `false` and the row simply is not there.
     public static func rows(
         showsLicenses: Bool = true,
-        showsFeedback: Bool = true
+        showsFeedback: Bool = true,
+        showsUpdateCheck: Bool = true,
+        texts: SettingsTexts = .default
     ) -> [SettingsRow] {
-        rows.filter { row in
+        makeRows(texts: texts).filter { row in
             switch row.kind {
             case .licenses: return showsLicenses
             case .feedback: return showsFeedback
+            case .checkForUpdates: return showsUpdateCheck
             default: return true
             }
         }
+    }
+
+    private static func makeRows(texts: SettingsTexts) -> [SettingsRow] {
+        [
+            SettingsRow(kind: .theme, title: "Appearance"),
+            SettingsRow(kind: .dynamicColor, title: "Follow system tint"),
+            SettingsRow(kind: .notifications, title: "Notifications"),
+            SettingsRow(kind: .telemetry, title: "Share usage data", subtitle: "Anonymous diagnostics"),
+            SettingsRow(kind: .privacyPolicy, title: texts.privacyPolicyTitle),
+            SettingsRow(kind: .termsOfService, title: texts.termsOfServiceTitle),
+            SettingsRow(kind: .licenses, title: "Open-source licenses"),
+            SettingsRow(kind: .feedback, title: "Send feedback"),
+            SettingsRow(kind: .checkForUpdates, title: texts.checkForUpdatesTitle),
+            SettingsRow(kind: .about, title: "About"),
+        ]
     }
 }
 
@@ -82,25 +99,44 @@ public struct SettingsScreen: View {
 
     private let settings: UserSettings
     private let buildInfo: AppBuildInfo?
+    private let changelog: [ChangelogEntry]
+    private let updateCheck: UpdateCheckState
+    private let texts: SettingsTexts
+    private let rows: [SettingsRow]
     private let onThemeChange: (ThemeMode) -> Void
     private let onToggle: (SettingsRow.Kind, Bool) -> Void
     private let onNavigate: ((SettingsRow.Kind) -> Void)?
-    private let rows: [SettingsRow]
+    private let onCheckForUpdates: (() -> Void)?
 
     public init(
         settings: UserSettings,
         buildInfo: AppBuildInfo? = nil,
-        rows: [SettingsRow] = SettingsCatalog.rows(),
+        rows: [SettingsRow]? = nil,
+        texts: SettingsTexts = .default,
+        changelog: [ChangelogEntry] = [],
+        updateCheck: UpdateCheckState = .idle,
         onThemeChange: @escaping (ThemeMode) -> Void,
         onToggle: @escaping (SettingsRow.Kind, Bool) -> Void,
-        onNavigate: ((SettingsRow.Kind) -> Void)? = nil
+        onNavigate: ((SettingsRow.Kind) -> Void)? = nil,
+        onCheckForUpdates: (() -> Void)? = nil
     ) {
         self.settings = settings
         self.buildInfo = buildInfo
-        self.rows = rows
+        self.texts = texts
+        self.changelog = changelog
+        self.updateCheck = updateCheck
+        self.rows = rows ?? SettingsCatalog.rows(
+            showsUpdateCheck: onCheckForUpdates != nil,
+            texts: texts
+        )
         self.onThemeChange = onThemeChange
         self.onToggle = onToggle
         self.onNavigate = onNavigate
+        self.onCheckForUpdates = onCheckForUpdates
+    }
+
+    private var updateRowModel: UpdateCheckRowModel {
+        UpdateCheckRowModel(state: updateCheck, texts: texts)
     }
 
     public var body: some View {
@@ -139,6 +175,9 @@ public struct SettingsScreen: View {
                 ForEach(rows.filter { [.licenses, .feedback, .about].contains($0.kind) }) { row in
                     navigationRow(row)
                 }
+                if rows.contains(where: { $0.kind == .checkForUpdates }) {
+                    updateCheckRow
+                }
             }
 
             if let buildInfo {
@@ -147,10 +186,50 @@ public struct SettingsScreen: View {
                     LabeledContent("Build", value: buildInfo.formattedBuildTime())
                 }
             }
+
+            if !changelog.isEmpty {
+                Section(texts.whatsNewTitle) {
+                    ForEach(ChangelogCatalog.entries(newerThan: -1, in: changelog)) { entry in
+                        VStack(alignment: .leading, spacing: AppSpacing.xxs.value) {
+                            Text("\(entry.versionName) · \(entry.date)")
+                                .font(.subheadline)
+                            ForEach(Array(entry.highlights.enumerated()), id: \.offset) { _, highlight in
+                                Text("• \(highlight)")
+                                    .font(.footnote)
+                                    .foregroundStyle(theme.onSurfaceMuted)
+                            }
+                        }
+                    }
+                }
+            }
         }
         .scrollContentBackground(.hidden)
         .background(theme.surface)
         .navigationTitle("Settings")
+    }
+
+    /// The row is a **manual** check (`UpdateCheckTrigger.manual`), so the host must call
+    /// `UpdateChecker.check()` directly here — never through `shouldAutoCheck()`. See
+    /// `UpdateCheckTrigger` for why wiring it the automatic way turns the button into a no-op.
+    private var updateCheckRow: some View {
+        let model = updateRowModel
+        return Button {
+            onCheckForUpdates?()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: AppSpacing.xxs.value) {
+                    Text(model.title)
+                    if let subtitle = model.subtitle {
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(model.isFailure ? theme.danger : theme.onSurfaceMuted)
+                    }
+                }
+                Spacer(minLength: 0)
+                if model.isBusy { ProgressView().controlSize(.small) }
+            }
+        }
+        .disabled(!model.isEnabled || onCheckForUpdates == nil)
     }
 
     private func toggleBinding(_ kind: SettingsRow.Kind, _ value: Bool) -> Binding<Bool> {

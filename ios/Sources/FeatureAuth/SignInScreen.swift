@@ -3,103 +3,129 @@ import AppKitCommon
 import AppKitUI
 import SwiftUI
 
-/// The sign-in form's local validation.
+/// The sign-in page — stateless, like every screen in this package.
 ///
-/// Client-side validation only — it never substitutes for the backend's answer, it just stops an
-/// obviously-invalid request from being sent. Kept as a value type so the rules are testable; the
-/// Android module keeps the same logic in its ViewModel, where it needs an instrumentation test to
-/// reach.
-public struct SignInForm: Equatable {
-    public enum Mode: String, CaseIterable, Sendable {
-        case signIn
-        case signUp
-    }
-
-    public var mode: Mode
-    public var email: String
-    public var password: String
-
-    public init(mode: Mode = .signIn, email: String = "", password: String = "") {
-        self.mode = mode
-        self.email = email
-        self.password = password
-    }
-
-    /// `nil` when the form may be submitted.
-    public var validationMessage: String? {
-        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "Enter your email address." }
-        // Deliberately loose: the only reliable check is the backend's, and an aggressive regex
-        // rejects valid addresses (plus-addressing, new TLDs).
-        guard trimmed.contains("@"), trimmed.contains("."), !trimmed.hasPrefix("@"), !trimmed.hasSuffix(".") else {
-            return "That email address doesn't look right."
-        }
-        if password.isEmpty { return "Enter your password." }
-        if mode == .signUp, password.count < 8 { return "Use at least 8 characters." }
-        return nil
-    }
-
-    public var canSubmit: Bool { validationMessage == nil }
-}
-
-/// The sign-in page.
+/// `@State` is unusable under a Command Line Tools toolchain (the SwiftUI macros ship only with full
+/// Xcode), so the host owns `form` / `passwordVisible` / `inProgress` / `errorMessage` and passes
+/// them in. This is the same Screen/Route split Android's `:feature-auth` uses, minus Hilt.
 ///
-/// **Stateless** — `@State` is unusable under a Command Line Tools toolchain (the SwiftUI macros
-/// ship only with full Xcode), so the host owns `form` / `isSubmitting` / `errorMessage` and passes
-/// them in. This is the single entry view rather than the Android module's six screens + nav graph;
-/// the differences list in `ios/README.md` says so explicitly.
+/// `providers` is the **already intersected** result of `AuthPageConfig.enabledProviders(from:)` and
+/// `AuthRepository.availableProviders()`: this view must not know whether Google is configured or
+/// whether Apple sign-in is entitled. It renders the email/password block only when `.password` is
+/// present, the two federated buttons only when `.google`/`.apple` are, and the phone link only when
+/// `.phone` is — which is what makes "the host turned Apple off" a data change, not a code change.
+///
+/// Navigation is expressed as closures (`onNavigateToSignUp`, `onNavigateToForgotPassword`,
+/// `onNavigateToPhone`); the screen never holds a router. `AuthFlow`'s actions map onto them 1:1.
 public struct SignInScreen: View {
     @Environment(\.appTheme) private var theme
 
     private let form: SignInForm
+    private let passwordVisible: Bool
+    private let providers: [AuthProvider]
     private let isSubmitting: Bool
+    private let inProgress: AuthProvider?
     private let errorMessage: String?
     private let onFormChange: (SignInForm) -> Void
-    private let onSubmit: () -> Void
     private let onSwitchMode: (SignInForm.Mode) -> Void
+    private let onTogglePasswordVisibility: () -> Void
+    private let onProviderTap: (AuthProvider) -> Void
+    private let onNavigateToForgotPassword: () -> Void
+    private let onNavigateToPhone: () -> Void
+    private let onSubmit: () -> Void
 
     public init(
         form: SignInForm = SignInForm(),
         isSubmitting: Bool = false,
         errorMessage: String? = nil,
+        providers: [AuthProvider] = [.password],
+        passwordVisible: Bool = false,
+        inProgress: AuthProvider? = nil,
         onFormChange: @escaping (SignInForm) -> Void = { _ in },
         onSwitchMode: @escaping (SignInForm.Mode) -> Void = { _ in },
+        onTogglePasswordVisibility: @escaping () -> Void = {},
+        onProviderTap: @escaping (AuthProvider) -> Void = { _ in },
+        onNavigateToForgotPassword: @escaping () -> Void = {},
+        onNavigateToPhone: @escaping () -> Void = {},
         onSubmit: @escaping () -> Void
     ) {
         self.form = form
         self.isSubmitting = isSubmitting
         self.errorMessage = errorMessage
+        self.providers = providers
+        self.passwordVisible = passwordVisible
+        self.inProgress = inProgress
         self.onFormChange = onFormChange
         self.onSwitchMode = onSwitchMode
+        self.onTogglePasswordVisibility = onTogglePasswordVisibility
+        self.onProviderTap = onProviderTap
+        self.onNavigateToForgotPassword = onNavigateToForgotPassword
+        self.onNavigateToPhone = onNavigateToPhone
         self.onSubmit = onSubmit
     }
 
+    /// One spinner at a time: a provider button spinning means everything else is inert.
+    private var isBusy: Bool { inProgress != nil || isSubmitting }
+
+    private var showsEmailPassword: Bool { providers.contains(.password) }
+    private var federatedProviders: [AuthProvider] { providers.filter { $0 == .google || $0 == .apple } }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.m.value) {
-            Picker(
-                "Mode",
-                selection: Binding(get: { form.mode }, set: onSwitchMode)
-            ) {
-                Text("Sign in").tag(SignInForm.Mode.signIn)
-                Text("Create account").tag(SignInForm.Mode.signUp)
+            Text("Sign in")
+                .font(.title3.weight(.semibold))
+
+            if showsEmailPassword {
+                emailField
+                passwordField
+
+                AuthMessageText(
+                    message: authVisibleMessage(
+                        validation: form.validationMessage,
+                        hasInput: !form.email.isEmpty || !form.password.isEmpty,
+                        error: errorMessage
+                    )
+                )
+
+                AuthSubmitButton(
+                    title: form.mode == .signIn ? "Sign in" : "Create account",
+                    busyTitle: "Signing in…",
+                    isBusy: isSubmitting || inProgress == .password,
+                    isEnabled: form.canSubmit,
+                    action: onSubmit
+                )
+
+                HStack(spacing: AppSpacing.s.value) {
+                    Button("Create account") { onSwitchMode(.signUp) }
+                        .disabled(isBusy)
+                    Spacer(minLength: 0)
+                    Button("Forgot password?") { onNavigateToForgotPassword() }
+                        .disabled(isBusy)
+                }
+                .font(.footnote)
+            } else {
+                // No email/password provider: the failure is the only thing that can appear here
+                // (e.g. the last federated attempt failed), so it must not be swallowed.
+                AuthMessageText(message: errorMessage)
             }
-            .pickerStyle(.segmented)
 
-            emailField
-            passwordField
+            if !federatedProviders.isEmpty {
+                Divider()
+                ForEach(federatedProviders, id: \.self) { provider in
+                    AuthSecondaryButton(
+                        title: AuthProviderLabel.text(for: provider),
+                        isBusy: inProgress == provider,
+                        isEnabled: !isBusy || inProgress == provider,
+                        action: { onProviderTap(provider) }
+                    )
+                }
+            }
 
-            if let message = form.validationMessage ?? errorMessage {
-                Text(message)
+            if providers.contains(.phone) {
+                Button("Use my phone number") { onNavigateToPhone() }
                     .font(.footnote)
-                    .foregroundStyle(theme.danger)
+                    .disabled(isBusy)
             }
-
-            Button(action: onSubmit) {
-                Text(isSubmitting ? "Please wait…" : (form.mode == .signIn ? "Sign in" : "Create account"))
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!form.canSubmit || isSubmitting)
 
             Spacer()
         }
@@ -107,8 +133,8 @@ public struct SignInScreen: View {
         .navigationTitle("Account")
     }
 
-    // `textContentType` is a UIKit-only autofill hint; on macOS the initializer is macOS 14+, which
-    // is above this package's floor. The `#if` keeps the hint where it actually helps (iOS) without
+    // `textContentType` is a UIKit-only autofill hint; on macOS the initializer is macOS 14+, which is
+    // above this package's floor. The `#if` keeps the hint where it actually helps (iOS) without
     // raising the macOS deployment target for a cosmetic affordance.
     @ViewBuilder
     private var emailField: some View {
@@ -120,66 +146,43 @@ public struct SignInScreen: View {
     }
 
     private var emailFieldBase: some View {
-        TextField(
-            "Email",
-            text: Binding(
-                get: { form.email },
-                set: { value in
-                    var updated = form
-                    updated.email = value
-                    onFormChange(updated)
-                }
-            )
-        )
+        TextField("Email", text: Binding(get: { form.email }, set: { value in
+            var updated = form
+            updated.email = value
+            onFormChange(updated)
+        }))
         .autocorrectionDisabled()
-        .padding(AppSpacing.s.value)
-        .background(theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius))
+        .authFieldChrome(theme)
+        .disabled(isBusy)
     }
 
     @ViewBuilder
     private var passwordField: some View {
-        #if canImport(UIKit)
-        passwordFieldBase.textContentType(form.mode == .signUp ? .newPassword : .password)
-        #else
-        passwordFieldBase
-        #endif
-    }
-
-    private var passwordFieldBase: some View {
-        SecureField(
-            "Password",
-            text: Binding(
-                get: { form.password },
-                set: { value in
-                    var updated = form
-                    updated.password = value
-                    onFormChange(updated)
+        VStack(alignment: .leading, spacing: AppSpacing.xs.value) {
+            Group {
+                if passwordVisible {
+                    TextField("Password", text: passwordBinding)
+                        .autocorrectionDisabled()
+                } else {
+                    SecureField("Password", text: passwordBinding)
                 }
-            )
-        )
-        .padding(AppSpacing.s.value)
-        .background(theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius))
-    }
-}
-
-/// Applies a repository result to the form's error surface.
-///
-/// Extracted so a host's thin wrapper (and this module's own tests) don't each re-derive how an
-/// `AuthError` becomes a string.
-public enum SignInResultMapper {
-    public static func message(for result: AppResult<AuthUser>) -> String? {
-        switch result {
-        case .success:
-            return nil
-        case let .failure(error):
-            if let authError = error as? AuthError {
-                // A cancelled sheet is not an error the user needs to read.
-                if authError.kind == .cancelled { return nil }
-                return authError.localizedDescription
             }
-            return error.localizedDescription
+            .authFieldChrome(theme)
+            .disabled(isBusy)
+
+            // A text toggle rather than an eye icon: the icon set is an extra dependency for one
+            // glyph, and a label is also what VoiceOver reads out.
+            Button(passwordVisible ? "Hide password" : "Show password", action: onTogglePasswordVisibility)
+                .font(.caption)
+                .disabled(isBusy)
         }
+    }
+
+    private var passwordBinding: Binding<String> {
+        Binding(get: { form.password }, set: { value in
+            var updated = form
+            updated.password = value
+            onFormChange(updated)
+        })
     }
 }

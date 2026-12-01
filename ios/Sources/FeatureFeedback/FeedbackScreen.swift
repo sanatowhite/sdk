@@ -49,6 +49,9 @@ public struct FeedbackScreen: View {
 
     private let draft: FeedbackDraft
     private let isSubmitting: Bool
+    private let errorMessage: String?
+    private let canComposeMail: Bool
+    private let attachmentCount: Int
     private let onDraftChange: (FeedbackDraft) -> Void
     private let onSubmit: (FeedbackDraft) -> Void
     private let onAttachLogs: (() -> Void)?
@@ -57,6 +60,9 @@ public struct FeedbackScreen: View {
     public init(
         draft: FeedbackDraft = FeedbackDraft(),
         isSubmitting: Bool = false,
+        errorMessage: String? = nil,
+        canComposeMail: Bool = true,
+        attachmentCount: Int = 0,
         telemetry: any Telemetry = NoOpTelemetry.shared,
         onDraftChange: @escaping (FeedbackDraft) -> Void = { _ in },
         onAttachLogs: (() -> Void)? = nil,
@@ -64,6 +70,9 @@ public struct FeedbackScreen: View {
     ) {
         self.draft = draft
         self.isSubmitting = isSubmitting
+        self.errorMessage = errorMessage
+        self.canComposeMail = canComposeMail
+        self.attachmentCount = attachmentCount
         self.telemetry = telemetry
         self.onDraftChange = onDraftChange
         self.onAttachLogs = onAttachLogs
@@ -99,8 +108,23 @@ public struct FeedbackScreen: View {
             )
 
             if let onAttachLogs, draft.includeDiagnostics {
-                Button("Review attached logs", action: onAttachLogs)
+                Button(attachmentLabel, action: onAttachLogs)
                     .font(.footnote)
+            }
+
+            // "No mail account configured" is a dead end the user must learn about *before* typing a
+            // report, not after pressing Send.
+            if !canComposeMail {
+                Text("No mail client is available on this device, so this can't be sent.")
+                    .font(.footnote)
+                    .foregroundStyle(theme.danger)
+            }
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
@@ -114,11 +138,18 @@ public struct FeedbackScreen: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(!draft.isSubmittable || isSubmitting)
+            .disabled(!draft.isSubmittable || isSubmitting || !canComposeMail)
 
             Spacer()
         }
         .padding(AppSpacing.m.value)
         .navigationTitle("Feedback")
+    }
+
+    /// The button says how many files are attached, because "Review attached logs" with nothing attached
+    /// is the kind of detail a user reads as a lie.
+    private var attachmentLabel: String {
+        if attachmentCount <= 0 { return "No logs attached yet" }
+        return attachmentCount == 1 ? "Review 1 attached file" : "Review \(attachmentCount) attached files"
     }
 }
