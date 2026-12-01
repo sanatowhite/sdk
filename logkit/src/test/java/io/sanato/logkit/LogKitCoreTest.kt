@@ -1,6 +1,7 @@
 package io.sanato.logkit
 
 import android.app.Application
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.sanato.logkit.format.Envelope
 import org.junit.Assert.assertEquals
@@ -146,6 +147,30 @@ class LogKitCoreTest {
         val config2 = testConfig { setMaxFileBytes(1) }
         assertEquals(false, LogKit.install(application, config2))
         LogKit.resetForTest()
+    }
+
+    /**
+     * 回归测试：宿主在 `Application.attachBaseContext`（`onPreDiSetup`）里调 install 时，
+     * `applicationContext` 仍是 null（ContextImpl 走 LoadedApk.getApplication()，而它由
+     * makeApplicationInner 在 attach() 返回后才赋值）。老实现 `context.applicationContext
+     * as Application` 在这里抛 NPE、被自己的 catch 吞成 "logging disabled"——日志静默全丢。
+     */
+    @Test
+    fun `install works when called before applicationContext is available`() {
+        LogKit.resetForTest()
+        val probe =
+            ProbeApplication().apply { attachForTest(application) }
+
+        assertTrue(LogKit.install(probe, testConfig()))
+        assertTrue(LogKit.isInstalled())
+        LogKit.resetForTest()
+    }
+
+    /** `getApplicationContext()` 恒为 null 的 Application，模拟 attach 早期的真实状态。 */
+    private class ProbeApplication : Application() {
+        override fun getApplicationContext(): Context? = null
+
+        fun attachForTest(base: Context) = attachBaseContext(base)
     }
 
     @Test

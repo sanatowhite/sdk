@@ -38,6 +38,11 @@ object LogKit {
 语义契约(这段文字本身就是 API 的一部分):
 
 - `install()` 已安装过返回 `false`,否则 `true`。**永不抛异常。**
+- `install()` **可以在 `Application.attachBaseContext`(`onPreDiSetup`)阶段调用**——
+  那时 `applicationContext` 还是 `null`(ContextImpl 走 `LoadedApk.getApplication()`,
+  它由 `makeApplicationInner` 在 `attach()` 返回之后才赋值),所以实现会回落到传入的
+  `context` 本身。**早期安装是正确的用法**,崩溃现场要能落盘,就必须早于
+  `CrashRecorder.install()`。
 - `install()` 之前调用任何 `v/d/i/w/e` 都是静默 no-op——不崩溃、不分配。
 - `flushBlocking(t)` 返回 `true` 当且仅当调用之前被接受的每一条记录都已经落盘并 `fsync`。超时或 SDK 处于降级状态返回 `false`。`install()` 之前调用返回 `true`(空真)。与调用【同时】发生的 enqueue 可能被包含,也可能不被包含。
 - `fatal()` = 以 ERROR 级别写入 + 自动 `flushBlocking`;返回 flush 的结果。

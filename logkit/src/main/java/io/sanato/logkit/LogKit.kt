@@ -37,7 +37,16 @@ public object LogKit {
                 return false
             }
             return try {
-                val application = context.applicationContext as Application
+                // ⚠️ 早期调用（Application.attachBaseContext / onPreDiSetup 阶段）时
+                // `applicationContext` 还是 null：ContextImpl.getApplicationContext()
+                // 走的是 LoadedApk.getApplication()，而它由 makeApplicationInner 在
+                // attach() **返回之后**才赋值。API 37 实测为 null，结果就是 install()
+                // 静默失败、日志全丢（它只打一行 "install() failed, logging disabled"）。
+                // 因此这里必须回落到 context 本身（宿主传进来的通常就是 Application）。
+                val application =
+                    (context.applicationContext as? Application)
+                        ?: (context as? Application)
+                        ?: error("LogKit.install() requires an Application-backed context")
                 val newCore = LogKitCore(application, config)
                 core = newCore
                 newCore.start()
