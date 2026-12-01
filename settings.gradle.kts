@@ -75,6 +75,14 @@ include(
     ":core-telemetry-hilt",
     ":net-telemetry-hilt",
     ":core-auth",
+    // 本地文件仓库：原子写、目录版本迁移、路径安全。零平台依赖，纯 Kotlin/IO。
+    ":core-files",
+    // 特性开关 + 远程配置缓存。优先级 LocalOverride(debug) > Remote > Cache > Default。
+    ":core-flags",
+    // 应用内语言：BCP-47 解析、回退链、RTL 判定、显式 Locale 的格式化。
+    ":core-i18n",
+    // 权限门面：状态机是纯逻辑，平台调用走可注入的 seam。零内部依赖（Tier 0）。
+    ":permissionkit",
     ":auth-firebase",
     ":auth-net-hilt",
     ":debug-tools",

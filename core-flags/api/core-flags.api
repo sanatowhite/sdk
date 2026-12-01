@@ -1,0 +1,264 @@
+Compiled from "Flag.kt"
+public final class io.sanato.appkit.core.flags.BoolFlag extends io.sanato.appkit.core.flags.Flag<java.lang.Boolean> {
+  public io.sanato.appkit.core.flags.BoolFlag(java.lang.String, boolean, java.lang.String);
+  public io.sanato.appkit.core.flags.BoolFlag(java.lang.String, boolean, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.flags.Decoded<java.lang.Boolean> decode$core_flags(io.sanato.appkit.core.flags.FlagValue);
+}
+
+
+Compiled from "Flag.kt"
+public interface io.sanato.appkit.core.flags.Decoded<T> {
+}
+
+
+Compiled from "Flag.kt"
+public final class io.sanato.appkit.core.flags.Decoded$UnknownEnumValue implements io.sanato.appkit.core.flags.Decoded {
+  public static final io.sanato.appkit.core.flags.Decoded$UnknownEnumValue INSTANCE;
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "Flag.kt"
+public final class io.sanato.appkit.core.flags.Decoded$Value<T> implements io.sanato.appkit.core.flags.Decoded<T> {
+  public io.sanato.appkit.core.flags.Decoded$Value(T);
+  public final T getValue();
+}
+
+
+Compiled from "Flag.kt"
+public final class io.sanato.appkit.core.flags.Decoded$WrongType implements io.sanato.appkit.core.flags.Decoded {
+  public static final io.sanato.appkit.core.flags.Decoded$WrongType INSTANCE;
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "Flag.kt"
+public final class io.sanato.appkit.core.flags.EnumFlag<E extends java.lang.Enum<E>> extends io.sanato.appkit.core.flags.Flag<E> {
+  public io.sanato.appkit.core.flags.EnumFlag(java.lang.String, E, java.lang.String);
+  public io.sanato.appkit.core.flags.EnumFlag(java.lang.String, java.lang.Enum, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.flags.Decoded<E> decode$core_flags(io.sanato.appkit.core.flags.FlagValue);
+}
+
+
+Compiled from "Flag.kt"
+public abstract class io.sanato.appkit.core.flags.Flag<T> {
+  public final java.lang.String getId();
+  public final T getDefaultValue();
+  public final java.lang.String getDescription();
+  public abstract io.sanato.appkit.core.flags.Decoded<T> decode$core_flags(io.sanato.appkit.core.flags.FlagValue);
+  public io.sanato.appkit.core.flags.Flag(java.lang.String, java.lang.Object, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FlagCache.kt"
+public interface io.sanato.appkit.core.flags.FlagCache {
+  public abstract java.lang.Object read(kotlin.coroutines.Continuation<? super java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>>);
+  public abstract java.lang.Object write(java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "FlagDiagnostic.kt"
+public final class io.sanato.appkit.core.flags.FlagDiagnostic {
+  public io.sanato.appkit.core.flags.FlagDiagnostic(java.lang.String, io.sanato.appkit.core.flags.Layer, io.sanato.appkit.core.flags.FlagDiagnosticReason, io.sanato.appkit.core.flags.FlagValue);
+  public final java.lang.String getFlagId();
+  public final io.sanato.appkit.core.flags.Layer getLayer();
+  public final io.sanato.appkit.core.flags.FlagDiagnosticReason getReason();
+  public final io.sanato.appkit.core.flags.FlagValue getRawValue();
+  public final java.lang.String component1();
+  public final io.sanato.appkit.core.flags.Layer component2();
+  public final io.sanato.appkit.core.flags.FlagDiagnosticReason component3();
+  public final io.sanato.appkit.core.flags.FlagValue component4();
+  public final io.sanato.appkit.core.flags.FlagDiagnostic copy(java.lang.String, io.sanato.appkit.core.flags.Layer, io.sanato.appkit.core.flags.FlagDiagnosticReason, io.sanato.appkit.core.flags.FlagValue);
+  public static io.sanato.appkit.core.flags.FlagDiagnostic copy$default(io.sanato.appkit.core.flags.FlagDiagnostic, java.lang.String, io.sanato.appkit.core.flags.Layer, io.sanato.appkit.core.flags.FlagDiagnosticReason, io.sanato.appkit.core.flags.FlagValue, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "FlagDiagnostic.kt"
+public final class io.sanato.appkit.core.flags.FlagDiagnosticReason extends java.lang.Enum<io.sanato.appkit.core.flags.FlagDiagnosticReason> {
+  public static final io.sanato.appkit.core.flags.FlagDiagnosticReason WrongType;
+  public static final io.sanato.appkit.core.flags.FlagDiagnosticReason UnknownEnumValue;
+  public static io.sanato.appkit.core.flags.FlagDiagnosticReason[] values();
+  public static io.sanato.appkit.core.flags.FlagDiagnosticReason valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.flags.FlagDiagnosticReason> getEntries();
+}
+
+
+Compiled from "FlagSource.kt"
+public interface io.sanato.appkit.core.flags.FlagSource {
+  public abstract java.lang.Object fetch(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>>>);
+}
+
+
+Compiled from "FlagValue.kt"
+public interface io.sanato.appkit.core.flags.FlagValue {
+}
+
+
+Compiled from "FlagValue.kt"
+public final class io.sanato.appkit.core.flags.FlagValue$Bool implements io.sanato.appkit.core.flags.FlagValue {
+  public io.sanato.appkit.core.flags.FlagValue$Bool(boolean);
+  public final boolean getValue();
+  public java.lang.String toString();
+  public final boolean component1();
+  public final io.sanato.appkit.core.flags.FlagValue$Bool copy(boolean);
+  public static io.sanato.appkit.core.flags.FlagValue$Bool copy$default(io.sanato.appkit.core.flags.FlagValue$Bool, boolean, int, java.lang.Object);
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "FlagValue.kt"
+public final class io.sanato.appkit.core.flags.FlagValue$Int implements io.sanato.appkit.core.flags.FlagValue {
+  public io.sanato.appkit.core.flags.FlagValue$Int(int);
+  public final int getValue();
+  public java.lang.String toString();
+  public final int component1();
+  public final io.sanato.appkit.core.flags.FlagValue$Int copy(int);
+  public static io.sanato.appkit.core.flags.FlagValue$Int copy$default(io.sanato.appkit.core.flags.FlagValue$Int, int, int, java.lang.Object);
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "FlagValue.kt"
+public final class io.sanato.appkit.core.flags.FlagValue$String implements io.sanato.appkit.core.flags.FlagValue {
+  public io.sanato.appkit.core.flags.FlagValue$String(java.lang.String);
+  public final java.lang.String getValue();
+  public java.lang.String toString();
+  public final java.lang.String component1();
+  public final io.sanato.appkit.core.flags.FlagValue$String copy(java.lang.String);
+  public static io.sanato.appkit.core.flags.FlagValue$String copy$default(io.sanato.appkit.core.flags.FlagValue$String, java.lang.String, int, java.lang.Object);
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "Flags.kt"
+public final class io.sanato.appkit.core.flags.Flags {
+  public io.sanato.appkit.core.flags.Flags(java.util.List<? extends io.sanato.appkit.core.flags.FlagSource>, io.sanato.appkit.core.flags.FlagCache, io.sanato.appkit.core.flags.FlagsConfig, kotlin.jvm.functions.Function0<java.lang.Long>);
+  public io.sanato.appkit.core.flags.Flags(java.util.List, io.sanato.appkit.core.flags.FlagCache, io.sanato.appkit.core.flags.FlagsConfig, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.flags.Flags(io.sanato.appkit.core.flags.FlagSource, io.sanato.appkit.core.flags.FlagCache, io.sanato.appkit.core.flags.FlagsConfig, kotlin.jvm.functions.Function0<java.lang.Long>);
+  public io.sanato.appkit.core.flags.Flags(io.sanato.appkit.core.flags.FlagSource, io.sanato.appkit.core.flags.FlagCache, io.sanato.appkit.core.flags.FlagsConfig, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final kotlinx.coroutines.flow.StateFlow<java.util.List<io.sanato.appkit.core.flags.FlagDiagnostic>> getDiagnostics();
+  public final <T> T get(io.sanato.appkit.core.flags.Flag<T>);
+  public final kotlinx.coroutines.flow.StateFlow<java.util.Map<java.lang.String, io.sanato.appkit.core.flags.FlagValue>> observe();
+  public final java.lang.Object refresh(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.flags.RefreshOutcome>>);
+  public final java.lang.Object refreshIfStale(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.flags.RefreshOutcome>>);
+  public final io.sanato.appkit.core.common.AppResult<kotlin.Unit> setLocalOverride(java.lang.String, io.sanato.appkit.core.flags.FlagValue);
+  public final io.sanato.appkit.core.common.AppResult<kotlin.Unit> clearLocalOverride(java.lang.String);
+  public final io.sanato.appkit.core.common.AppResult<kotlin.Unit> clearAllLocalOverrides();
+  public final java.util.Map<java.lang.String, io.sanato.appkit.core.flags.FlagValue> describeOverrides();
+  public io.sanato.appkit.core.flags.Flags();
+}
+
+
+Compiled from "FlagsConfig.kt"
+public final class io.sanato.appkit.core.flags.FlagsConfig {
+  public io.sanato.appkit.core.flags.FlagsConfig(boolean, long);
+  public io.sanato.appkit.core.flags.FlagsConfig(boolean, long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final boolean getDebugOverridesEnabled();
+  public final long getMinimumRefreshIntervalMillis();
+  public final boolean component1();
+  public final long component2();
+  public final io.sanato.appkit.core.flags.FlagsConfig copy(boolean, long);
+  public static io.sanato.appkit.core.flags.FlagsConfig copy$default(io.sanato.appkit.core.flags.FlagsConfig, boolean, long, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  public io.sanato.appkit.core.flags.FlagsConfig();
+}
+
+
+Compiled from "FlagsError.kt"
+public abstract class io.sanato.appkit.core.flags.FlagsError extends java.lang.Exception {
+  public io.sanato.appkit.core.flags.FlagsError(java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FlagsError.kt"
+public final class io.sanato.appkit.core.flags.FlagsError$LocalOverridesDisabled extends io.sanato.appkit.core.flags.FlagsError {
+  public io.sanato.appkit.core.flags.FlagsError$LocalOverridesDisabled();
+}
+
+
+Compiled from "FlagsError.kt"
+public final class io.sanato.appkit.core.flags.FlagsError$NoSource extends io.sanato.appkit.core.flags.FlagsError {
+  public io.sanato.appkit.core.flags.FlagsError$NoSource();
+}
+
+
+Compiled from "Flags.kt"
+public final class io.sanato.appkit.core.flags.FlagsKt {
+}
+
+
+Compiled from "FlagCache.kt"
+public final class io.sanato.appkit.core.flags.InMemoryFlagCache implements io.sanato.appkit.core.flags.FlagCache {
+  public io.sanato.appkit.core.flags.InMemoryFlagCache(java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>);
+  public io.sanato.appkit.core.flags.InMemoryFlagCache(java.util.Map, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.Object read(kotlin.coroutines.Continuation<? super java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>>);
+  public java.lang.Object write(java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public io.sanato.appkit.core.flags.InMemoryFlagCache();
+}
+
+
+Compiled from "Flag.kt"
+public final class io.sanato.appkit.core.flags.IntFlag extends io.sanato.appkit.core.flags.Flag<java.lang.Integer> {
+  public io.sanato.appkit.core.flags.IntFlag(java.lang.String, int, java.lang.String);
+  public io.sanato.appkit.core.flags.IntFlag(java.lang.String, int, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.flags.Decoded<java.lang.Integer> decode$core_flags(io.sanato.appkit.core.flags.FlagValue);
+}
+
+
+Compiled from "RefreshOutcome.kt"
+public final class io.sanato.appkit.core.flags.Layer extends java.lang.Enum<io.sanato.appkit.core.flags.Layer> {
+  public static final io.sanato.appkit.core.flags.Layer LocalOverride;
+  public static final io.sanato.appkit.core.flags.Layer Remote;
+  public static final io.sanato.appkit.core.flags.Layer Cache;
+  public static final io.sanato.appkit.core.flags.Layer Defaults;
+  public static io.sanato.appkit.core.flags.Layer[] values();
+  public static io.sanato.appkit.core.flags.Layer valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.flags.Layer> getEntries();
+}
+
+
+Compiled from "FlagCache.kt"
+public final class io.sanato.appkit.core.flags.NoFlagCache implements io.sanato.appkit.core.flags.FlagCache {
+  public io.sanato.appkit.core.flags.NoFlagCache();
+  public java.lang.Object read(kotlin.coroutines.Continuation<? super java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>>);
+  public java.lang.Object write(java.util.Map<java.lang.String, ? extends io.sanato.appkit.core.flags.FlagValue>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "RefreshOutcome.kt"
+public final class io.sanato.appkit.core.flags.RefreshOutcome {
+  public io.sanato.appkit.core.flags.RefreshOutcome(boolean, io.sanato.appkit.core.flags.Layer, long);
+  public final boolean getUpdated();
+  public final io.sanato.appkit.core.flags.Layer getLayer();
+  public final long getFetchedAtMillis();
+  public final boolean component1();
+  public final io.sanato.appkit.core.flags.Layer component2();
+  public final long component3();
+  public final io.sanato.appkit.core.flags.RefreshOutcome copy(boolean, io.sanato.appkit.core.flags.Layer, long);
+  public static io.sanato.appkit.core.flags.RefreshOutcome copy$default(io.sanato.appkit.core.flags.RefreshOutcome, boolean, io.sanato.appkit.core.flags.Layer, long, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "Flag.kt"
+public final class io.sanato.appkit.core.flags.StringFlag extends io.sanato.appkit.core.flags.Flag<java.lang.String> {
+  public io.sanato.appkit.core.flags.StringFlag(java.lang.String, java.lang.String, java.lang.String);
+  public io.sanato.appkit.core.flags.StringFlag(java.lang.String, java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.flags.Decoded<java.lang.String> decode$core_flags(io.sanato.appkit.core.flags.FlagValue);
+}
+
+

@@ -1,0 +1,200 @@
+Compiled from "DirectoryMigrator.kt"
+public final class io.sanato.appkit.core.files.DirectoryMigrator {
+  public static final io.sanato.appkit.core.files.DirectoryMigrator$Companion Companion;
+  public static final java.lang.String VERSION_FILE_NAME;
+  public io.sanato.appkit.core.files.DirectoryMigrator(java.io.File, java.util.List<io.sanato.appkit.core.files.Migration>, kotlinx.coroutines.CoroutineDispatcher);
+  public io.sanato.appkit.core.files.DirectoryMigrator(java.io.File, java.util.List, kotlinx.coroutines.CoroutineDispatcher, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.Object run(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.Integer>>);
+}
+
+
+Compiled from "DirectoryMigrator.kt"
+public final class io.sanato.appkit.core.files.DirectoryMigrator$Companion {
+  public io.sanato.appkit.core.files.DirectoryMigrator$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FileStore.kt"
+public final class io.sanato.appkit.core.files.FileStore {
+  public io.sanato.appkit.core.files.FileStore(io.sanato.appkit.core.files.FileStoreConfig, kotlinx.coroutines.CoroutineDispatcher);
+  public io.sanato.appkit.core.files.FileStore(io.sanato.appkit.core.files.FileStoreConfig, kotlinx.coroutines.CoroutineDispatcher, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.Object write(java.lang.String, byte[], kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public final java.lang.Object read(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<byte[]>>);
+  public final java.lang.Object exists(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.Boolean>);
+  public final java.lang.Object delete(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public final java.lang.Object list(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends java.util.List<io.sanato.appkit.core.files.StoredObject>>>);
+  public static java.lang.Object list$default(io.sanato.appkit.core.files.FileStore, java.lang.String, kotlin.coroutines.Continuation, int, java.lang.Object);
+  public final java.lang.Object move(java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public final java.lang.Object purgeStaleTemporaries(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.Integer>>);
+  public final java.lang.Object writeReserved$core_files(java.lang.String, byte[], kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public final java.lang.Object readReserved$core_files(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<byte[]>>);
+}
+
+
+Compiled from "FileStoreConfig.kt"
+public final class io.sanato.appkit.core.files.FileStoreConfig {
+  public static final io.sanato.appkit.core.files.FileStoreConfig$Companion Companion;
+  public static final java.lang.String DEFAULT_TEMPORARY_SUFFIX;
+  public io.sanato.appkit.core.files.FileStoreConfig(java.io.File, java.lang.String, boolean, java.lang.Long);
+  public io.sanato.appkit.core.files.FileStoreConfig(java.io.File, java.lang.String, boolean, java.lang.Long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.io.File getRootDirectory();
+  public final java.lang.String getTemporarySuffix();
+  public final boolean getFsyncOnWrite();
+  public final java.lang.Long getMaxObjectBytes();
+  public final java.io.File component1();
+  public final java.lang.String component2();
+  public final boolean component3();
+  public final java.lang.Long component4();
+  public final io.sanato.appkit.core.files.FileStoreConfig copy(java.io.File, java.lang.String, boolean, java.lang.Long);
+  public static io.sanato.appkit.core.files.FileStoreConfig copy$default(io.sanato.appkit.core.files.FileStoreConfig, java.io.File, java.lang.String, boolean, java.lang.Long, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "FileStoreConfig.kt"
+public final class io.sanato.appkit.core.files.FileStoreConfig$Companion {
+  public io.sanato.appkit.core.files.FileStoreConfig$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FileStoreError.kt"
+public abstract class io.sanato.appkit.core.files.FileStoreError extends java.lang.Exception {
+  public io.sanato.appkit.core.files.FileStoreError(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.files.FileStoreError(java.lang.String, java.lang.Throwable, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$Corrupt extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$Corrupt(java.lang.String, java.lang.Throwable);
+  public io.sanato.appkit.core.files.FileStoreError$Corrupt(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getKey();
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$InvalidKey extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$InvalidKey(java.lang.String, java.lang.String);
+  public final java.lang.String getKey();
+  public final java.lang.String getReason();
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$Io extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$Io(java.lang.Throwable);
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$MigrationFailed extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$MigrationFailed(int, java.lang.Throwable);
+  public io.sanato.appkit.core.files.FileStoreError$MigrationFailed(int, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final int getStep();
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$NewerSchema extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$NewerSchema(int, int);
+  public final int getFound();
+  public final int getSupported();
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$NotFound extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$NotFound(java.lang.String);
+  public final java.lang.String getKey();
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$SchemaMismatch extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$SchemaMismatch(int, int);
+  public final int getFound();
+  public final int getExpected();
+}
+
+
+Compiled from "FileStoreError.kt"
+public final class io.sanato.appkit.core.files.FileStoreError$TooLarge extends io.sanato.appkit.core.files.FileStoreError {
+  public io.sanato.appkit.core.files.FileStoreError$TooLarge(java.lang.String, long, long);
+  public final java.lang.String getKey();
+  public final long getLimit();
+  public final long getActual();
+}
+
+
+Compiled from "KeyPolicy.kt"
+public final class io.sanato.appkit.core.files.KeyPolicy {
+  public static final io.sanato.appkit.core.files.KeyPolicy INSTANCE;
+  public static final int MAX_SEGMENT_LENGTH;
+  public static final int MAX_SEGMENT_BYTES;
+  public final java.lang.String invalidReason(java.lang.String, java.lang.String);
+  public static java.lang.String invalidReason$default(io.sanato.appkit.core.files.KeyPolicy, java.lang.String, java.lang.String, int, java.lang.Object);
+  public final boolean isValid(java.lang.String, java.lang.String);
+  public static boolean isValid$default(io.sanato.appkit.core.files.KeyPolicy, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+
+
+Compiled from "DirectoryMigrator.kt"
+public final class io.sanato.appkit.core.files.Migration {
+  public io.sanato.appkit.core.files.Migration(int, int, kotlin.jvm.functions.Function1<? super kotlin.coroutines.Continuation<? super kotlin.Unit>, ? extends java.lang.Object>);
+  public final int getFromVersion();
+  public final int getToVersion();
+  public final kotlin.jvm.functions.Function1<kotlin.coroutines.Continuation<? super kotlin.Unit>, java.lang.Object> getBlock();
+  public final int component1();
+  public final int component2();
+  public final kotlin.jvm.functions.Function1<kotlin.coroutines.Continuation<? super kotlin.Unit>, java.lang.Object> component3();
+  public final io.sanato.appkit.core.files.Migration copy(int, int, kotlin.jvm.functions.Function1<? super kotlin.coroutines.Continuation<? super kotlin.Unit>, ? extends java.lang.Object>);
+  public static io.sanato.appkit.core.files.Migration copy$default(io.sanato.appkit.core.files.Migration, int, int, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ObjectStore.kt"
+public final class io.sanato.appkit.core.files.ObjectStore<T> {
+  public static final io.sanato.appkit.core.files.ObjectStore$Companion Companion;
+  public io.sanato.appkit.core.files.ObjectStore(io.sanato.appkit.core.files.FileStore, kotlinx.serialization.KSerializer<T>, kotlinx.serialization.json.Json, int, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super java.lang.String, java.lang.String>);
+  public io.sanato.appkit.core.files.ObjectStore(io.sanato.appkit.core.files.FileStore, kotlinx.serialization.KSerializer, kotlinx.serialization.json.Json, int, kotlin.jvm.functions.Function2, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.Object read(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends T>>);
+  public final java.lang.Object write(java.lang.String, T, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public final java.lang.Object delete(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+}
+
+
+Compiled from "ObjectStore.kt"
+public final class io.sanato.appkit.core.files.ObjectStore$Companion {
+  public final <T> io.sanato.appkit.core.files.ObjectStore<T> create(io.sanato.appkit.core.files.FileStore, kotlinx.serialization.json.Json, int, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super java.lang.String, java.lang.String>);
+  public static io.sanato.appkit.core.files.ObjectStore create$default(io.sanato.appkit.core.files.ObjectStore$Companion, io.sanato.appkit.core.files.FileStore, kotlinx.serialization.json.Json, int, kotlin.jvm.functions.Function2, int, java.lang.Object);
+  public io.sanato.appkit.core.files.ObjectStore$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ObjectStore.kt"
+public final class io.sanato.appkit.core.files.ObjectStoreKt {
+}
+
+
+Compiled from "FileStore.kt"
+public final class io.sanato.appkit.core.files.StoredObject {
+  public io.sanato.appkit.core.files.StoredObject(java.lang.String, long, long);
+  public final java.lang.String getKey();
+  public final long getSizeBytes();
+  public final long getModifiedAtMillis();
+  public final java.lang.String component1();
+  public final long component2();
+  public final long component3();
+  public final io.sanato.appkit.core.files.StoredObject copy(java.lang.String, long, long);
+  public static io.sanato.appkit.core.files.StoredObject copy$default(io.sanato.appkit.core.files.StoredObject, java.lang.String, long, long, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+

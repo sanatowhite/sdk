@@ -45,6 +45,9 @@ dependencies {
             "core-telemetry-hilt",
             "net-telemetry-hilt",
             "core-auth",
+            "core-files",
+            "core-flags",
+            "core-i18n",
             "auth-firebase",
             "auth-net-hilt",
             "debug-tools",
@@ -57,6 +60,7 @@ dependencies {
             "downloadkit",
             "downloadkit-hilt",
             "safemodekit",
+            "permissionkit",
         ).forEach { module -> api("$group:$module:$version") }
     }
 }

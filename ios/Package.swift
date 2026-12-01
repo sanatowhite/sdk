@@ -32,6 +32,9 @@ let package = Package(
         .library(name: "AppKitData", targets: ["AppKitData"]),
         .library(name: "AppKitTelemetry", targets: ["AppKitTelemetry"]),
         .library(name: "AppKitAuth", targets: ["AppKitAuth"]),
+        .library(name: "AppKitFiles", targets: ["AppKitFiles"]),
+        .library(name: "AppKitFlags", targets: ["AppKitFlags"]),
+        .library(name: "AppKitI18n", targets: ["AppKitI18n"]),
         // Tier 0 — standalone `*Kit` SDKs. Zero internal dependencies (except
         // AppKitDownloadKit, the one reviewed exception — see ADR 0013).
         .library(name: "AppKitUpdateChecker", targets: ["AppKitUpdateChecker"]),
@@ -39,6 +42,7 @@ let package = Package(
         .library(name: "AppKitBackupKit", targets: ["AppKitBackupKit"]),
         .library(name: "AppKitDownloadKit", targets: ["AppKitDownloadKit"]),
         .library(name: "AppKitSafeModeKit", targets: ["AppKitSafeModeKit"]),
+        .library(name: "AppKitPermissionKit", targets: ["AppKitPermissionKit"]),
         // Tier 2 — standard pages.
         .library(name: "FeatureSettings", targets: ["FeatureSettings"]),
         .library(name: "FeatureFeedback", targets: ["FeatureFeedback"]),
@@ -62,6 +66,9 @@ let package = Package(
         .target(name: "AppKitData", dependencies: ["AppKitCommon"]),
         .target(name: "AppKitTelemetry", dependencies: ["AppKitCommon", "AppKitInit"]),
         .target(name: "AppKitAuth", dependencies: ["AppKitCommon"]),
+        .target(name: "AppKitFiles", dependencies: ["AppKitCommon"]),
+        .target(name: "AppKitFlags", dependencies: ["AppKitCommon"]),
+        .target(name: "AppKitI18n", dependencies: ["AppKitCommon"]),
 
         // ── Tier 0: standalone kits ──────────────────────────────────────────
         .target(name: "AppKitUpdateChecker"),
@@ -73,6 +80,7 @@ let package = Package(
         // need the edge.
         .target(name: "AppKitDownloadKit", dependencies: ["AppKitCommon", "AppKitNet"]),
         .target(name: "AppKitSafeModeKit"),
+        .target(name: "AppKitPermissionKit"),
 
         // ── Tier 2: standard pages ───────────────────────────────────────────
         .target(
@@ -120,11 +128,15 @@ let package = Package(
         .testTarget(name: "AppKitDataTests", dependencies: ["AppKitData"]),
         .testTarget(name: "AppKitTelemetryTests", dependencies: ["AppKitTelemetry"]),
         .testTarget(name: "AppKitAuthTests", dependencies: ["AppKitAuth"]),
+        .testTarget(name: "AppKitFilesTests", dependencies: ["AppKitFiles"]),
+        .testTarget(name: "AppKitFlagsTests", dependencies: ["AppKitFlags"]),
+        .testTarget(name: "AppKitI18nTests", dependencies: ["AppKitI18n"]),
         .testTarget(name: "AppKitUpdateCheckerTests", dependencies: ["AppKitUpdateChecker"]),
         .testTarget(name: "AppKitLogKitTests", dependencies: ["AppKitLogKit"]),
         .testTarget(name: "AppKitBackupKitTests", dependencies: ["AppKitBackupKit"]),
         .testTarget(name: "AppKitDownloadKitTests", dependencies: ["AppKitDownloadKit"]),
         .testTarget(name: "AppKitSafeModeKitTests", dependencies: ["AppKitSafeModeKit"]),
+        .testTarget(name: "AppKitPermissionKitTests", dependencies: ["AppKitPermissionKit"]),
         .testTarget(name: "FeatureSettingsTests", dependencies: ["FeatureSettings", "AppKitCommon", "AppKitData"]),
         .testTarget(name: "FeatureFeedbackTests", dependencies: ["FeatureFeedback", "AppKitTelemetry"]),
         .testTarget(name: "FeatureLicensesTests", dependencies: ["FeatureLicenses"]),

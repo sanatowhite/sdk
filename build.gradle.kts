@@ -85,6 +85,10 @@ val sdkModules =
         ":core-telemetry-hilt",
         ":net-telemetry-hilt",
         ":core-auth",
+        ":core-files",
+        ":core-flags",
+        ":core-i18n",
+        ":permissionkit",
         ":auth-firebase",
         ":auth-net-hilt",
         ":debug-tools",
@@ -214,6 +218,14 @@ tasks.register("verifyModuleGraph") {
                 // "-hilt" companion — see core-auth/README.md for why there is no
                 // :core-auth-hilt.
                 ":core-auth" to setOf(":core-common"),
+                // 本地文件仓库与特性开关都是 Tier 1：只认 AppResult，不认识任何兄弟能力模块。
+                // 两者刻意互不依赖——flags 的缓存由宿主传给 files，而不是让 flags 直接写盘，
+                // 否则一个"读一个开关"的动作会拖上整个文件仓库。
+                ":core-files" to setOf(":core-common"),
+                ":core-flags" to setOf(":core-common"),
+                // 语言同样只认 :core-common：语言**持久化**由宿主注入（同 :core-flags 的缓存），
+                // 否则一个"读语言标签"的动作会把整个存储层拖进来。
+                ":core-i18n" to setOf(":core-common"),
                 // ── Tier 3：装配层，唯一允许跨 Tier-1 边界粘合的地方 ──
                 ":core-common-hilt" to setOf(":core-common"),
                 ":core-init-hilt" to setOf(":core-init"),
@@ -256,6 +268,9 @@ tasks.register("verifyModuleGraph") {
                 // :safemodekit 零内部依赖：伪装页/门禁/验证全部自包含，只用 AndroidX，
                 // 见 docs/adr/0015。
                 ":safemodekit" to emptySet<String>(),
+                // 权限门面同样是 Tier 0：不认 AppResult、不认任何兄弟模块，
+                // 状态机自带结果类型，平台调用通过注入的 seam 进来。
+                ":permissionkit" to emptySet<String>(),
                 // 和 :updatechecker 同一条铁律,但理由不同::logkit 还不在 sdkModules
                 // 发布清单里(见 CLAUDE.md ":logkit 五条铁律" #1),依赖数必须恒为
                 // 0,不是"现在恰好没依赖"——见 docs/adr/0010。

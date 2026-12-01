@@ -1,0 +1,120 @@
+Compiled from "AndroidPermissionGateway.kt"
+public final class io.sanato.appkit.permissionkit.AndroidPermissionGateway implements io.sanato.appkit.permissionkit.PermissionGateway {
+  public io.sanato.appkit.permissionkit.AndroidPermissionGateway(android.content.Context, io.sanato.appkit.permissionkit.PermissionRequester, int);
+  public io.sanato.appkit.permissionkit.AndroidPermissionGateway(android.content.Context, io.sanato.appkit.permissionkit.PermissionRequester, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.permissionkit.PermissionStatus status(io.sanato.appkit.permissionkit.PermissionKind);
+  public boolean canAskAgain(io.sanato.appkit.permissionkit.PermissionKind);
+  public java.lang.Object request(io.sanato.appkit.permissionkit.PermissionKind, kotlin.coroutines.Continuation<? super io.sanato.appkit.permissionkit.PermissionStatus>);
+  public java.lang.Object openSettings(kotlin.coroutines.Continuation<? super java.lang.Boolean>);
+}
+
+
+Compiled from "AndroidPermissionRules.kt"
+public final class io.sanato.appkit.permissionkit.AndroidPermissionRules {
+  public static final io.sanato.appkit.permissionkit.AndroidPermissionRules INSTANCE;
+  public final io.sanato.appkit.permissionkit.PermissionStatus statusFromGrants(io.sanato.appkit.permissionkit.PermissionKind, int, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.Boolean>, boolean);
+  public final io.sanato.appkit.permissionkit.PermissionStatus statusAfterRequest(io.sanato.appkit.permissionkit.PermissionKind, int, java.util.Map<java.lang.String, java.lang.Boolean>, boolean, boolean);
+}
+
+
+Compiled from "LauncherPermissionRequester.kt"
+public final class io.sanato.appkit.permissionkit.LauncherPermissionRequester implements io.sanato.appkit.permissionkit.PermissionRequester {
+  public io.sanato.appkit.permissionkit.LauncherPermissionRequester(androidx.activity.compose.ManagedActivityResultLauncher<java.lang.String[], java.util.Map<java.lang.String, java.lang.Boolean>>);
+  public java.lang.Object request(java.util.List<java.lang.String>, kotlin.coroutines.Continuation<? super java.util.Map<java.lang.String, java.lang.Boolean>>);
+  public final void onResult(java.util.Map<java.lang.String, java.lang.Boolean>);
+}
+
+
+Compiled from "PermissionAction.kt"
+public final class io.sanato.appkit.permissionkit.PermissionAction extends java.lang.Enum<io.sanato.appkit.permissionkit.PermissionAction> {
+  public static final io.sanato.appkit.permissionkit.PermissionAction Request;
+  public static final io.sanato.appkit.permissionkit.PermissionAction ShowRationaleThenRequest;
+  public static final io.sanato.appkit.permissionkit.PermissionAction OpenSettings;
+  public static final io.sanato.appkit.permissionkit.PermissionAction DoNothing;
+  public static io.sanato.appkit.permissionkit.PermissionAction[] values();
+  public static io.sanato.appkit.permissionkit.PermissionAction valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.permissionkit.PermissionAction> getEntries();
+}
+
+
+Compiled from "PermissionCoordinator.kt"
+public final class io.sanato.appkit.permissionkit.PermissionCoordinator {
+  public io.sanato.appkit.permissionkit.PermissionCoordinator(io.sanato.appkit.permissionkit.PermissionGateway);
+  public final io.sanato.appkit.permissionkit.PermissionAction decision(io.sanato.appkit.permissionkit.PermissionKind);
+  public final java.lang.Object openSettings(kotlin.coroutines.Continuation<? super java.lang.Boolean>);
+  public final java.lang.Object ensure(io.sanato.appkit.permissionkit.PermissionKind, kotlin.coroutines.Continuation<? super io.sanato.appkit.permissionkit.PermissionOutcome>);
+  public final java.lang.Object ensure(java.util.List<? extends io.sanato.appkit.permissionkit.PermissionKind>, kotlin.coroutines.Continuation<? super io.sanato.appkit.permissionkit.PermissionOutcome>);
+}
+
+
+Compiled from "PermissionDecision.kt"
+public final class io.sanato.appkit.permissionkit.PermissionDecision {
+  public static final io.sanato.appkit.permissionkit.PermissionDecision INSTANCE;
+  public final io.sanato.appkit.permissionkit.PermissionAction decide(io.sanato.appkit.permissionkit.PermissionKind, io.sanato.appkit.permissionkit.PermissionStatus, boolean);
+  public final io.sanato.appkit.permissionkit.PermissionAction plan(java.util.List<? extends io.sanato.appkit.permissionkit.PermissionKind>, java.util.Map<io.sanato.appkit.permissionkit.PermissionKind, ? extends io.sanato.appkit.permissionkit.PermissionStatus>, kotlin.jvm.functions.Function1<? super io.sanato.appkit.permissionkit.PermissionKind, java.lang.Boolean>);
+}
+
+
+Compiled from "PermissionGateway.kt"
+public interface io.sanato.appkit.permissionkit.PermissionGateway {
+  public abstract io.sanato.appkit.permissionkit.PermissionStatus status(io.sanato.appkit.permissionkit.PermissionKind);
+  public abstract java.lang.Object request(io.sanato.appkit.permissionkit.PermissionKind, kotlin.coroutines.Continuation<? super io.sanato.appkit.permissionkit.PermissionStatus>);
+  public abstract java.lang.Object openSettings(kotlin.coroutines.Continuation<? super java.lang.Boolean>);
+  public abstract boolean canAskAgain(io.sanato.appkit.permissionkit.PermissionKind);
+}
+
+
+Compiled from "PermissionKind.kt"
+public final class io.sanato.appkit.permissionkit.PermissionKind extends java.lang.Enum<io.sanato.appkit.permissionkit.PermissionKind> {
+  public static final io.sanato.appkit.permissionkit.PermissionKind Camera;
+  public static final io.sanato.appkit.permissionkit.PermissionKind Microphone;
+  public static final io.sanato.appkit.permissionkit.PermissionKind Photos;
+  public static final io.sanato.appkit.permissionkit.PermissionKind Notifications;
+  public static final io.sanato.appkit.permissionkit.PermissionKind Tracking;
+  public final java.lang.String getManifestPermission();
+  public final int getMinApiLevel();
+  public final java.util.List<java.lang.String> permissionsFor(int);
+  public final java.lang.String manifestPermissionFor(int);
+  public final java.lang.String partialAccessPermissionFor(int);
+  public static io.sanato.appkit.permissionkit.PermissionKind[] values();
+  public static io.sanato.appkit.permissionkit.PermissionKind valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.permissionkit.PermissionKind> getEntries();
+}
+
+
+Compiled from "PermissionOutcome.kt"
+public final class io.sanato.appkit.permissionkit.PermissionOutcome extends java.lang.Enum<io.sanato.appkit.permissionkit.PermissionOutcome> {
+  public static final io.sanato.appkit.permissionkit.PermissionOutcome Granted;
+  public static final io.sanato.appkit.permissionkit.PermissionOutcome Limited;
+  public static final io.sanato.appkit.permissionkit.PermissionOutcome Denied;
+  public static final io.sanato.appkit.permissionkit.PermissionOutcome PermanentlyDenied;
+  public static final io.sanato.appkit.permissionkit.PermissionOutcome Restricted;
+  public static final io.sanato.appkit.permissionkit.PermissionOutcome Unsupported;
+  public static final io.sanato.appkit.permissionkit.PermissionOutcome OpenedSettings;
+  public static io.sanato.appkit.permissionkit.PermissionOutcome[] values();
+  public static io.sanato.appkit.permissionkit.PermissionOutcome valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.permissionkit.PermissionOutcome> getEntries();
+}
+
+
+Compiled from "PermissionRequester.kt"
+public interface io.sanato.appkit.permissionkit.PermissionRequester {
+  public abstract java.lang.Object request(java.util.List<java.lang.String>, kotlin.coroutines.Continuation<? super java.util.Map<java.lang.String, java.lang.Boolean>>);
+}
+
+
+Compiled from "PermissionStatus.kt"
+public final class io.sanato.appkit.permissionkit.PermissionStatus extends java.lang.Enum<io.sanato.appkit.permissionkit.PermissionStatus> {
+  public static final io.sanato.appkit.permissionkit.PermissionStatus NotDetermined;
+  public static final io.sanato.appkit.permissionkit.PermissionStatus Granted;
+  public static final io.sanato.appkit.permissionkit.PermissionStatus Limited;
+  public static final io.sanato.appkit.permissionkit.PermissionStatus Denied;
+  public static final io.sanato.appkit.permissionkit.PermissionStatus DeniedPermanently;
+  public static final io.sanato.appkit.permissionkit.PermissionStatus Restricted;
+  public static final io.sanato.appkit.permissionkit.PermissionStatus Unsupported;
+  public static io.sanato.appkit.permissionkit.PermissionStatus[] values();
+  public static io.sanato.appkit.permissionkit.PermissionStatus valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.permissionkit.PermissionStatus> getEntries();
+}
+
+

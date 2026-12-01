@@ -25,9 +25,10 @@ let requiredLibraryTargets = [
     // Tier 1 — capability
     "AppKitCommon", "AppKitInit", "AppKitUI", "AppKitNet",
     "AppKitData", "AppKitTelemetry", "AppKitAuth",
+    "AppKitFiles", "AppKitFlags", "AppKitI18n",
     // Tier 0 — standalone kits
     "AppKitUpdateChecker", "AppKitLogKit", "AppKitBackupKit",
-    "AppKitDownloadKit", "AppKitSafeModeKit",
+    "AppKitDownloadKit", "AppKitSafeModeKit", "AppKitPermissionKit",
     // Tier 2 — standard pages
     "FeatureSettings", "FeatureFeedback", "FeatureLicenses",
     "FeatureUpdate", "FeatureAuth",
@@ -40,7 +41,7 @@ let requiredLibraryTargets = [
 /// by the generic "nothing depends on a bridge" rule, not by a per-module allow-list entry.
 let tier1Targets: Set<String> = [
     "AppKitCommon", "AppKitInit", "AppKitUI", "AppKitNet", "AppKitData",
-    "AppKitTelemetry", "AppKitAuth",
+    "AppKitTelemetry", "AppKitAuth", "AppKitFiles", "AppKitFlags", "AppKitI18n",
 ]
 
 /// Tier 3 bridges: name → the two Tier-1 modules it is allowed to bridge.
@@ -74,12 +75,16 @@ let allowedDependencies: [String: Set<String>] = [
     "AppKitData": ["AppKitCommon"],
     "AppKitTelemetry": ["AppKitCommon", "AppKitInit"],
     "AppKitAuth": ["AppKitCommon"],
+    "AppKitFiles": ["AppKitCommon"],
+    "AppKitFlags": ["AppKitCommon"],
+    "AppKitI18n": ["AppKitCommon"],
 
     // Tier 0 — the zero-dependency `*Kit` rule (ADR 0008 / ADR 0013).
     "AppKitUpdateChecker": [],
     "AppKitLogKit": [],
     "AppKitBackupKit": [],
     "AppKitSafeModeKit": [],
+    "AppKitPermissionKit": [],
     // The single reviewed exception: `:downloadkit → :core-net` (ADR 0013), mirrored so the
     // Android↔iOS module mapping stays 1:1. Any *other* `*Kit` gaining a dependency is a failure.
     "AppKitDownloadKit": ["AppKitCommon", "AppKitNet"],
@@ -328,6 +333,37 @@ for (name, allowed) in executableTargets.sorted(by: { $0.key < $1.key }) {
     for library in libraryTargets where library.dependencyNames.contains(name) {
         violations.append("forbidden edge: \(library.name) → \(name) — an executable tool must never become a link-time dependency of the SDK")
     }
+}
+
+// 8. Every library target and executable tool must have a module doc, and every module doc must
+// belong to a real target.
+//
+// This is the one rule that keeps `ios/Docs/` from silently rotting: the docs are the AI entry
+// point for this package, so "I added a target and forgot to document it" is indistinguishable
+// from "I documented it and the doc is now lying". The Android half has the same rule written
+// down as a convention (a per-module `CLAUDE.md` + README) but no mechanical check; here it is
+// cheap, so it is enforced.
+//
+// The path is resolved from this file, not from the current working directory, so the script
+// works no matter where it is invoked from.
+let iosRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()   // Tools/
+    .deletingLastPathComponent()   // ios/
+let docsDirectory = iosRoot.appendingPathComponent("Docs/modules", isDirectory: true)
+let documentedTargets = (try? FileManager.default.contentsOfDirectory(atPath: docsDirectory.path))?
+    .filter { $0.hasSuffix(".md") }
+    .map { String($0.dropLast(3)) } ?? []
+let documented = Set(documentedTargets)
+
+for name in requiredLibraryTargets where !documented.contains(name) {
+    violations.append("missing module doc: `Docs/modules/\(name).md` — every library target must have one (`Docs/README.md` routes to it, so without it the target is undocumented for both humans and AI)")
+}
+for name in executableTargets.keys where !documented.contains(name) {
+    violations.append("missing module doc: `Docs/modules/\(name).md` — executable tools need a doc too (arguments, exit codes, and what the tool may not be depended on by)")
+}
+let knownTargets = Set(requiredLibraryTargets).union(executableTargets.keys)
+for name in documented.subtracting(knownTargets).sorted() {
+    violations.append("stale module doc: `Docs/modules/\(name).md` has no matching library target or executable tool — either the target was renamed/removed without updating its doc, or the doc was written from a template and never wired up")
 }
 
 // MARK: - Report

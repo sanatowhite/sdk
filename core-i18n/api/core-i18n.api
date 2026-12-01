@@ -1,0 +1,248 @@
+Compiled from "LocaleFormatter.kt"
+public final class io.sanato.appkit.core.i18n.DatePattern extends java.lang.Enum<io.sanato.appkit.core.i18n.DatePattern> {
+  public static final io.sanato.appkit.core.i18n.DatePattern ShortDate;
+  public static final io.sanato.appkit.core.i18n.DatePattern LongDate;
+  public static final io.sanato.appkit.core.i18n.DatePattern ShortDateTime;
+  public static final io.sanato.appkit.core.i18n.DatePattern TimeOnly;
+  public static io.sanato.appkit.core.i18n.DatePattern[] values();
+  public static io.sanato.appkit.core.i18n.DatePattern valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.i18n.DatePattern> getEntries();
+}
+
+
+Compiled from "FrameworkLocaleApplier.kt"
+public final class io.sanato.appkit.core.i18n.FrameworkLocaleApplier implements io.sanato.appkit.core.i18n.LanguageApplier {
+  public static final io.sanato.appkit.core.i18n.FrameworkLocaleApplier$Companion Companion;
+  public static final int MIN_API_LEVEL;
+  public io.sanato.appkit.core.i18n.FrameworkLocaleApplier(android.content.Context);
+  public java.lang.Object apply(io.sanato.appkit.core.i18n.LanguageTag, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+}
+
+
+Compiled from "FrameworkLocaleApplier.kt"
+public final class io.sanato.appkit.core.i18n.FrameworkLocaleApplier$Companion {
+  public io.sanato.appkit.core.i18n.FrameworkLocaleApplier$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FrameworkLocaleApplier.kt"
+final class io.sanato.appkit.core.i18n.FrameworkLocaleApplier$FrameworkLocale {
+  public static final io.sanato.appkit.core.i18n.FrameworkLocaleApplier$FrameworkLocale INSTANCE;
+  public final io.sanato.appkit.core.common.AppResult<kotlin.Unit> apply(android.content.Context, io.sanato.appkit.core.i18n.LanguageTag);
+}
+
+
+Compiled from "LanguageStore.kt"
+public final class io.sanato.appkit.core.i18n.InMemoryLanguageStore implements io.sanato.appkit.core.i18n.LanguageStore {
+  public io.sanato.appkit.core.i18n.InMemoryLanguageStore(java.lang.String);
+  public io.sanato.appkit.core.i18n.InMemoryLanguageStore(java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getStored();
+  public java.lang.Object readOverride(kotlin.coroutines.Continuation<? super java.lang.String>);
+  public java.lang.Object writeOverride(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public io.sanato.appkit.core.i18n.InMemoryLanguageStore();
+}
+
+
+Compiled from "LanguageApplier.kt"
+public interface io.sanato.appkit.core.i18n.LanguageApplier {
+  public abstract java.lang.Object apply(io.sanato.appkit.core.i18n.LanguageTag, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+}
+
+
+Compiled from "LanguageApplier.kt"
+public abstract class io.sanato.appkit.core.i18n.LanguageApplierError extends java.lang.Exception {
+  public io.sanato.appkit.core.i18n.LanguageApplierError(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.i18n.LanguageApplierError(java.lang.String, java.lang.Throwable, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "LanguageApplier.kt"
+public final class io.sanato.appkit.core.i18n.LanguageApplierError$PlatformRejected extends io.sanato.appkit.core.i18n.LanguageApplierError {
+  public io.sanato.appkit.core.i18n.LanguageApplierError$PlatformRejected(java.lang.Throwable);
+}
+
+
+Compiled from "LanguageApplier.kt"
+public final class io.sanato.appkit.core.i18n.LanguageApplierError$UnsupportedApi extends io.sanato.appkit.core.i18n.LanguageApplierError {
+  public io.sanato.appkit.core.i18n.LanguageApplierError$UnsupportedApi(int);
+  public final int getRequiredApiLevel();
+}
+
+
+Compiled from "LanguageResolver.kt"
+public final class io.sanato.appkit.core.i18n.LanguageCandidate {
+  public io.sanato.appkit.core.i18n.LanguageCandidate(java.util.List<java.lang.String>, java.lang.String);
+  public io.sanato.appkit.core.i18n.LanguageCandidate(java.util.List, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.util.List<java.lang.String> getSystemPreferences();
+  public final java.lang.String getOverride();
+  public final java.util.List<java.lang.String> component1();
+  public final java.lang.String component2();
+  public final io.sanato.appkit.core.i18n.LanguageCandidate copy(java.util.List<java.lang.String>, java.lang.String);
+  public static io.sanato.appkit.core.i18n.LanguageCandidate copy$default(io.sanato.appkit.core.i18n.LanguageCandidate, java.util.List, java.lang.String, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  public io.sanato.appkit.core.i18n.LanguageCandidate();
+}
+
+
+Compiled from "LanguageError.kt"
+public abstract class io.sanato.appkit.core.i18n.LanguageError extends java.lang.Exception {
+  public io.sanato.appkit.core.i18n.LanguageError(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.i18n.LanguageError(java.lang.String, java.lang.Throwable, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "LanguageError.kt"
+public final class io.sanato.appkit.core.i18n.LanguageError$InvalidTag extends io.sanato.appkit.core.i18n.LanguageError {
+  public io.sanato.appkit.core.i18n.LanguageError$InvalidTag(java.lang.String);
+  public final java.lang.String getRaw();
+}
+
+
+Compiled from "LanguageError.kt"
+public final class io.sanato.appkit.core.i18n.LanguageError$StoreWriteFailed extends io.sanato.appkit.core.i18n.LanguageError {
+  public io.sanato.appkit.core.i18n.LanguageError$StoreWriteFailed(java.lang.String, java.lang.Throwable);
+  public final java.lang.String getTag();
+}
+
+
+Compiled from "LanguageError.kt"
+public final class io.sanato.appkit.core.i18n.LanguageError$UnsupportedLanguage extends io.sanato.appkit.core.i18n.LanguageError {
+  public io.sanato.appkit.core.i18n.LanguageError$UnsupportedLanguage(java.lang.String);
+  public final java.lang.String getRaw();
+}
+
+
+Compiled from "LanguagePreference.kt"
+public final class io.sanato.appkit.core.i18n.LanguagePreference {
+  public io.sanato.appkit.core.i18n.LanguagePreference(io.sanato.appkit.core.i18n.LanguageResolver, io.sanato.appkit.core.i18n.LanguageStore, io.sanato.appkit.core.i18n.LanguageApplier, kotlin.jvm.functions.Function0<? extends java.util.List<java.lang.String>>);
+  public io.sanato.appkit.core.i18n.LanguagePreference(io.sanato.appkit.core.i18n.LanguageResolver, io.sanato.appkit.core.i18n.LanguageStore, io.sanato.appkit.core.i18n.LanguageApplier, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.i18n.ResolvedLanguage> getCurrent();
+  public final java.lang.Object load(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.i18n.ResolvedLanguage>);
+  public final java.lang.Object setOverride(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+}
+
+
+Compiled from "LanguageResolver.kt"
+public final class io.sanato.appkit.core.i18n.LanguageResolver {
+  public io.sanato.appkit.core.i18n.LanguageResolver(java.util.List<java.lang.String>, java.lang.String);
+  public final java.util.List<java.lang.String> getSupportedTags();
+  public final io.sanato.appkit.core.i18n.LanguageTag getDefaultTag();
+  public final io.sanato.appkit.core.i18n.ResolvedLanguage resolve(io.sanato.appkit.core.i18n.LanguageCandidate);
+  public final io.sanato.appkit.core.i18n.ResolvedLanguage resolve(java.util.List<java.lang.String>, java.lang.String);
+  public final java.util.List<java.lang.String> fallbackChain(java.util.List<java.lang.String>, java.lang.String);
+  public final java.util.List<java.lang.String> fallbackChain(io.sanato.appkit.core.i18n.LanguageCandidate);
+  public final boolean isSupported(io.sanato.appkit.core.i18n.LanguageTag);
+}
+
+
+Compiled from "LanguageResolver.kt"
+public final class io.sanato.appkit.core.i18n.LanguageResolverKt {
+}
+
+
+Compiled from "LanguageStore.kt"
+public interface io.sanato.appkit.core.i18n.LanguageStore {
+  public abstract java.lang.Object readOverride(kotlin.coroutines.Continuation<? super java.lang.String>);
+  public abstract java.lang.Object writeOverride(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "LanguageTag.kt"
+public final class io.sanato.appkit.core.i18n.LanguageTag {
+  public static final io.sanato.appkit.core.i18n.LanguageTag$Companion Companion;
+  public static final int MAX_LENGTH;
+  public final java.lang.String getRaw();
+  public final java.lang.String getLanguage();
+  public final java.lang.String getScript();
+  public final java.lang.String getRegion();
+  public final boolean matches(io.sanato.appkit.core.i18n.LanguageTag);
+  public final boolean isScriptCompatibleWith$core_i18n(io.sanato.appkit.core.i18n.LanguageTag);
+  public java.lang.String toString();
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public io.sanato.appkit.core.i18n.LanguageTag(java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "LanguageTag.kt"
+public final class io.sanato.appkit.core.i18n.LanguageTag$Companion {
+  public final io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.i18n.LanguageTag> parse(java.lang.String);
+  public io.sanato.appkit.core.i18n.LanguageTag$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "LanguageTag.kt"
+public final class io.sanato.appkit.core.i18n.LanguageTagKt {
+  public static final boolean isAsciiAlphanumeric(java.lang.String);
+  public static final boolean isAsciiAlpha(java.lang.String);
+  public static final boolean isAsciiAlphaChar(char);
+  public static final boolean isAsciiAlphanumericChar(char);
+}
+
+
+Compiled from "LocaleFormatter.kt"
+public final class io.sanato.appkit.core.i18n.LocaleFormatter {
+  public static final io.sanato.appkit.core.i18n.LocaleFormatter INSTANCE;
+  public final java.lang.String formatDecimal(double, io.sanato.appkit.core.i18n.LanguageTag);
+  public final java.lang.String formatPercent(double, io.sanato.appkit.core.i18n.LanguageTag);
+  public final java.lang.String formatDate(long, io.sanato.appkit.core.i18n.LanguageTag, io.sanato.appkit.core.i18n.DatePattern);
+}
+
+
+Compiled from "LocaleFormatter.kt"
+public final class io.sanato.appkit.core.i18n.LocaleFormatterKt {
+  public static final java.util.Locale toLocale(io.sanato.appkit.core.i18n.LanguageTag);
+}
+
+
+Compiled from "LanguageStore.kt"
+public final class io.sanato.appkit.core.i18n.NoLanguageStore implements io.sanato.appkit.core.i18n.LanguageStore {
+  public io.sanato.appkit.core.i18n.NoLanguageStore();
+  public java.lang.Object readOverride(kotlin.coroutines.Continuation<? super java.lang.String>);
+  public java.lang.Object writeOverride(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "LanguageApplier.kt"
+public final class io.sanato.appkit.core.i18n.NoOpLanguageApplier implements io.sanato.appkit.core.i18n.LanguageApplier {
+  public io.sanato.appkit.core.i18n.NoOpLanguageApplier();
+  public java.lang.Object apply(io.sanato.appkit.core.i18n.LanguageTag, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+}
+
+
+Compiled from "LanguageResolver.kt"
+public final class io.sanato.appkit.core.i18n.ResolvedLanguage {
+  public io.sanato.appkit.core.i18n.ResolvedLanguage(io.sanato.appkit.core.i18n.LanguageTag, io.sanato.appkit.core.i18n.ResolvedLanguage$Source);
+  public final io.sanato.appkit.core.i18n.LanguageTag getTag();
+  public final io.sanato.appkit.core.i18n.ResolvedLanguage$Source getSource();
+  public final io.sanato.appkit.core.i18n.LanguageTag component1();
+  public final io.sanato.appkit.core.i18n.ResolvedLanguage$Source component2();
+  public final io.sanato.appkit.core.i18n.ResolvedLanguage copy(io.sanato.appkit.core.i18n.LanguageTag, io.sanato.appkit.core.i18n.ResolvedLanguage$Source);
+  public static io.sanato.appkit.core.i18n.ResolvedLanguage copy$default(io.sanato.appkit.core.i18n.ResolvedLanguage, io.sanato.appkit.core.i18n.LanguageTag, io.sanato.appkit.core.i18n.ResolvedLanguage$Source, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "LanguageResolver.kt"
+public final class io.sanato.appkit.core.i18n.ResolvedLanguage$Source extends java.lang.Enum<io.sanato.appkit.core.i18n.ResolvedLanguage$Source> {
+  public static final io.sanato.appkit.core.i18n.ResolvedLanguage$Source UserOverride;
+  public static final io.sanato.appkit.core.i18n.ResolvedLanguage$Source SystemExact;
+  public static final io.sanato.appkit.core.i18n.ResolvedLanguage$Source SystemDegraded;
+  public static final io.sanato.appkit.core.i18n.ResolvedLanguage$Source AppDefault;
+  public static io.sanato.appkit.core.i18n.ResolvedLanguage$Source[] values();
+  public static io.sanato.appkit.core.i18n.ResolvedLanguage$Source valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.i18n.ResolvedLanguage$Source> getEntries();
+}
+
+
+Compiled from "RightToLeft.kt"
+public final class io.sanato.appkit.core.i18n.RightToLeft {
+  public static final io.sanato.appkit.core.i18n.RightToLeft INSTANCE;
+  public final boolean isRightToLeft(io.sanato.appkit.core.i18n.LanguageTag);
+}
+
+
