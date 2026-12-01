@@ -17,4 +17,6 @@ Lightweight ADRs (context / decision / consequences) for the choices made while 
 - [0013 — `:downloadkit` depends on `:core-net`, breaking the zero-dependency `*kit` pattern](0013-downloadkit-depends-on-core-net.md)
 - [0014 — Device-bound request signing (`:core-security`/`:security-net-hilt`), design only — implementation not started](0014-request-signing-and-device-enrollment.md)
 - [0015 — `:safemodekit`: app disguise as a zero-dependency `*kit` module](0015-safemodekit.md)
+- [0016 — Android 17 (API 37) 升级：compileSdk 37.1 + targetSdk 37，以及行为变更审计](0016-android-17-api-37-upgrade.md)
+- [0017 — iOS 侧镜像：`ios/` 里的 Swift Package 复刻同一套模块图](0017-ios-scaffold-mirroring-the-android-module-graph.md)
 - [spike 0000 — Hilt library-module `@Module` aggregation (empirical spike behind 0008)](spike-0000-hilt-library-module-aggregation.md)

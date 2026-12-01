@@ -226,3 +226,19 @@ jobs:
             **/build/reports/detekt/**
             build/reports/kover/**
           retention-days: 14
+
+  ios-guard:
+    name: ios-guard (ios/ Swift package)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Swift toolchain
+        run: swift --version
+      - name: Build + test + module graph
+        # 三个 gate 一条命令（见 ios/Tools/build-test.sh）。CI 上的 runner 自带完整 Xcode，
+        # 所以脚本里那段"CLT 没有 XCTest 就临时借 Xcode"的逻辑在这里不会触发——它存在的
+        # 意义是让本地只装了 Command Line Tools 的开发机也能跑同一条命令。
+        working-directory: ios
+        run: ./Tools/build-test.sh

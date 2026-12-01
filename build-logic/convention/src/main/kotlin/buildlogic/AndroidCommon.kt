@@ -22,4 +22,9 @@ import org.gradle.api.Project
  */
 internal fun Project.configureAndroidCommon(extension: CommonExtension) {
     extension.compileSdk = libs.ver("compileSdk").toInt()
+    // Android 17 起 SDK 有小版本（37.0/37.1/37.2），androidx 按小版本抬 floor。
+    // 单独声明，别把 compileSdk 写成字符串 "37.1"——那是 AGP 9 之前的写法。
+    libs.findVersion("compileSdkMinor").orElse(null)?.requiredVersion?.toIntOrNull()?.let {
+        extension.compileSdkMinor = it
+    }
 }

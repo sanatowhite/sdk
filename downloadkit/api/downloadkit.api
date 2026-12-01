@@ -130,6 +130,7 @@ public final class io.sanato.appkit.download.DownloadRetryPolicy {
   public java.lang.String toString();
   public int hashCode();
   public boolean equals(java.lang.Object);
+  public io.sanato.appkit.download.DownloadRetryPolicy();
   public io.sanato.appkit.download.DownloadRetryPolicy(int, long, long, double, double, kotlin.jvm.internal.DefaultConstructorMarker);
 }
 

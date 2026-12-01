@@ -103,3 +103,20 @@ connection.connect()
 - **不要**手写 `client.newWebSocket(request, listener)`——那样拿不到自动重连、退避、token 刷新、背压这些能力,等于重新发明这个子包。
 - **不要**在没有收集 `messages` 的情况下发大量消息并指望它们被缓存——`SharedFlow(replay=0)` 是热流,零收集者时消息按设计丢弃。
 - **不要**给 `WebSocketOverflowPolicy.SUSPEND_READER` 配一个可能长时间不消费的收集者——它会阻塞 OkHttp 的 reader 线程,连 pong/close 帧都处理不了。
+
+## Android 17（API 37）消费方注意事项
+
+targetSdk 升到 37 后有两处行为变更**不需要改本模块代码**，但会改变调用方的网络行为，
+必须由宿主自己处理（库不替宿主声明权限，也不替宿主关安全开关）：
+
+1. **本地网络访问需要权限**。target 37 后，访问局域网地址（`192.168.*`、`.local`、
+   自建开发服务器、内网设备）要么由用户经系统选择器授权，要么宿主在 manifest 里声明
+   `android.permission.ACCESS_LOCAL_NETWORK`。公网 HTTP/WS 不受影响。`NetworkMonitor`
+   仍然只反映"有没有网"，它不会告诉你"局域网被拦了"——这类失败会表现为
+   `AppError` 里的连接错误。
+2. **证书透明度（CT）默认开启**。对接自签证书或企业内部 CA 的服务端，target 37 后会
+   直接握手失败。宿主需要配 `network-security-config` 的信任锚或 CT 例外；本模块不提供
+   任何全局 SSRF/证书校验关闭开关，也不应该加。
+
+Android 17 的"无锁 `MessageQueue`"和"`static final` 字段不可修改"对源码零影响：
+本模块不反射任何框架私有字段。

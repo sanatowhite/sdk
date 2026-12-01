@@ -1,28 +1,33 @@
 [versions]
 # ── 构建工具 ──
-agp = "9.3.1"
-kotlin = "2.4.10"
-ksp = "2.3.11"
+agp = "9.5.3"
+kotlin = "2.4.21"
+ksp = "2.3.14"
 compileSdk = "37"
-targetSdk = "36"
+# Android 17 之后 SDK 进入"小版本"模型（37.0 / 37.1 / 37.2），androidx 会按
+# 小版本抬 floor：compose 1.13.0 起硬要求 37.1。这里取 1 而不是 2 —— 小版本会
+# 写进 AAR metadata 的 minCompileMinorSdk，是消费方的硬门槛，能低就低。
+compileSdkMinor = "1"
+targetSdk = "37"
 minSdk = "24"
-buildTools = "36.0.0"
+# buildTools 不再声明：AGP 9 自己按 AGP 版本挑默认 build-tools，手写一个
+# 没人读的版本号只会静默漂移（原 `buildTools = "36.0.0"` 全仓零引用）。
 
 # ── AndroidX / Compose ──
-androidxCore = "1.19.0"
+androidxCore = "1.19.1"
 androidxSplashscreen = "1.2.0"
-androidxAppcompat = "1.7.1"
+androidxAppcompat = "1.8.0"
 activityCompose = "1.13.0"
-lifecycle = "2.11.0"
-navigationCompose = "2.9.8"
-composeBom = "2026.06.01"
-datastore = "1.2.1"
-work = "2.11.2"
+lifecycle = "2.11.1"
+navigationCompose = "2.10.2"
+composeBom = "2026.11.01"
+datastore = "1.3.0"
+work = "2.12.0"
 metricsPerformance = "1.0.0"
 profileinstaller = "1.4.1"
-benchmark = "1.4.1"
-baselineprofilePlugin = "1.5.0-beta01" # ⚠️ 不是 1.4.1，见 Phase 0.5 实测记录
-uiautomator = "2.3.0"
+benchmark = "1.5.0"
+baselineprofilePlugin = "1.5.0" # ⚠️ 不是 1.4.1，见 Phase 0.5 实测记录
+uiautomator = "2.4.1"
 desugarJdkLibs = "2.1.5"
 
 # ── DI / 异步 / 网络 / 序列化 ──
@@ -30,39 +35,39 @@ hilt = "2.60.1"
 hiltNavigationCompose = "1.4.0"
 javaxInject = "1"
 coroutines = "1.11.0"
-kotlinxSerialization = "1.11.0"
-okhttp = "5.4.0"
+kotlinxSerialization = "1.13.0"
+okhttp = "5.5.1"
 retrofit = "3.0.0"
-coil = "3.5.0"
+coil = "3.6.3"
 timber = "5.0.1"
 
 # ── 遥测 ──
-firebaseBom = "34.17.0"
-googleServices = "4.5.0"
-crashlyticsPlugin = "3.0.7"
+firebaseBom = "35.2.0"
+googleServices = "4.6.0"
+crashlyticsPlugin = "3.0.8"
 playReview = "2.0.2"
 
 # ── 登录(Firebase Auth 全托管,见 :core-auth / :auth-firebase) ──
 androidxCredentials = "1.6.0"
-googleid = "1.1.1"
+googleid = "1.2.1"
 
 # ── 测试 ──
 junit4 = "4.13.2"
-androidxTestCore = "1.6.1"
-androidxTestJunit = "1.2.1"
-espresso = "3.6.1"
-robolectric = "4.16.1"
-roborazzi = "1.70.0"
+androidxTestCore = "1.7.0"
+androidxTestJunit = "1.3.0"
+espresso = "3.7.0"
+robolectric = "4.18.1"
+roborazzi = "1.80.0"
 turbine = "1.2.1"
-mockk = "1.14.11"
-orgJson = "20231013"
+mockk = "1.14.12"
+orgJson = "20260814"
 
 # ── 质量 ──
 detekt = "1.23.8"
-spotless = "8.9.0"
+spotless = "8.12.0"
 ktlint = "1.8.0"
-kover = "0.9.9"
-aboutlibraries = "15.0.4"
+kover = "0.9.11"
+aboutlibraries = "15.3.0"
 
 [libraries]
 # 供 build-logic 用的插件 marker（precompiled script plugin 里作 compileOnly 依赖）

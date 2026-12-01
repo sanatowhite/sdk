@@ -89,6 +89,7 @@ android-app-template/
 ├── logkit/                 -- second standalone SDK (encrypted rolling logs), not published yet
 ├── tools/logkit-decrypt/   -- pure-JVM offline decrypt CLI for :logkit's archive format
 ├── checks/consumer-smoke/  -- independent Gradle build verifying published coordinates actually work
+├── ios/                    -- the iOS mirror (SPM package `SanatoAppKit`): same 4-tier module graph in Swift
 ├── benchmark/ baselineprofile/
 ├── build-logic/convention/ -- precompiled Gradle script plugins
 ├── scripts/                -- bootstrap.sh, new-module.sh, dep-graph.sh, logkit-keygen.sh
@@ -109,6 +110,15 @@ JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=probe   # SDK-only build
 ```
 
 JDK 17 required. See `CLAUDE.md` for the full command reference and `gradle/gradle-daemon-jvm.properties` if your local daemon can't find it.
+
+iOS side (`ios/`, source-only SPM package — nothing is published):
+
+```bash
+cd ios && ./Tools/build-test.sh          # swift build + swift test + module-graph check, one command
+swift Tools/check-module-graph.swift     # the 4-tier rule check on its own (mirrors verifyModuleGraph)
+```
+
+`swift test` needs XCTest, which ships with Xcode and not with Command Line Tools; `Tools/build-test.sh` picks an installed Xcode for that run. See `ios/README.md` for the Android↔iOS module mapping.
 
 ## License
 

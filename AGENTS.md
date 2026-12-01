@@ -56,6 +56,8 @@ find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the 
 
 JDK must be **17** (not 21, not the system default). If `./gradlew` can't find it locally, `gradle/gradle-daemon-jvm.properties` pins the daemon toolchain; for ad-hoc shell use, `export JAVA_HOME=".../Android Studio.app/Contents/jbr/Contents/Home"` (do not commit this).
 
+SDK levels live in `gradle/libs.versions.toml` only: `compileSdk = 37` **plus `compileSdkMinor = 1`** (Android 17 moved to minor SDK versions — 37.0/37.1/37.2 — and androidx raises that floor; compose 1.13 needs 37.1). `compileSdkMinor` is applied in `buildlogic/AndroidCommon.kt` and is *not* cosmetic: it becomes `minCompileMinorSdk` in every published AAR's `aar-metadata.properties`, i.e. a hard floor for consumers. Raise it only when a dependency forces it. `targetSdk = 37` is app-side only (`:app`/`:benchmark`/`:baselineprofile`/consumer-smoke); library modules deliberately don't set it (AGP 9 deprecates it there and it follows compileSdk). Rationale and the full API 37 behavior-change audit: `docs/adr/0016-android-17-api-37-upgrade.md`.
+
 ## Architecture
 
 ### Module graph (enforced by `verifyModuleGraph`, not just convention)
@@ -112,6 +114,15 @@ Not part of the published sdkModules set (see "The five :logkit rules" below):
 `:core-ui` never depends on `:core-net`/`:core-data` — a UI component library that can pull in the network stack would slow down every screenshot test and blur where wiring happens. `verifyModuleGraph` also enforces a publish-correctness rule: **a publishable module must not depend on a non-publishable one** (would put an unresolvable coordinate in a published POM). Run `./gradlew verifyModuleGraph` after changing any module's dependencies; it inspects the actual `implementation`/`api` configurations, not just this diagram — and this diagram has to be kept in sync with the map in `build.gradle.kts` by hand (see ADR 0003).
 
 Two sibling drift-checks guard the other hand-written lists this graph depends on: `verifySdkModuleList` (the `sdkModules` array in `build.gradle.kts` vs. which subprojects actually apply `maven-publish`) and `verifySdkBomConstraints` (`sdk-bom`'s constraint list vs. `sdkModules`).
+
+### The iOS half (`ios/`) mirrors the same graph in Swift
+
+`ios/` is a second, **independent** Swift Package (`SanatoAppKit`, `swift-tools-version:5.9`) repeating this module graph 1:1 — `core-common` → `AppKitCommon`, `feature-settings` → `FeatureSettings`, and so on, 17 library targets + 17 XCTest targets. It shares *rules*, not code: `:core-ui`'s "never depends on net/data", the zero-internal-dependency `*kit` set, "base layers never depend on `Feature*`", and "only additive public API" all carry over; Kotlin/Compose/Hilt become Swift/SwiftUI/protocol-plus-composition-root. Nothing in `ios/` is published (no tag, no registry, no `.podspec`) and it has no dependency edge in either direction with the Gradle build — the two halves only share `docs/adr/`.
+
+- **`ios/Tools/check-module-graph.swift` is the iOS `verifyModuleGraph`.** It reads `Package.swift` through `swift package dump-package` (not regex over the text — the regex version silently passes after someone reorders the file) and fails on illegal edges. Run it after touching `ios/Package.swift`.
+- **`ios/Tools/build-test.sh` runs all three iOS gates** (`swift build`, `swift test`, graph check). `swift test` alone fails on a machine whose `xcode-select -p` points at Command Line Tools (XCTest ships with Xcode only); the script borrows an installed Xcode for that run without changing the machine's selection.
+- **Two documented deviations from the Android shape, don't "fix" them**: there are no `-hilt` companions (no DI framework — protocols + a composition root in `ios/Examples/Composition/`), and `AppKitDownloadKit → AppKitNet` is kept even though iOS's `URLSession` does not need it (kept so the Android↔iOS mapping stays 1:1). See `docs/adr/0017-ios-scaffold-mirroring-the-android-module-graph.md`.
+- **iOS work does not need any of the Gradle gates, and Gradle work does not need the Swift gates** — but a change that touches both halves (e.g. a new capability module) needs both, and the ADR plus `ios/README.md`'s mapping table updated.
 
 ### Every new module ships with its own `CLAUDE.md` + an AI-executable README
 

@@ -21,11 +21,14 @@ val smokeVersion: String =
 android {
     namespace = "io.sanato.appkit.smoke"
     compileSdk = 37
+    // 与根 catalog 的 compileSdkMinor 对齐：published AAR 的 minCompileMinorSdk
+    // 就是这个值，消费方低于它会被 AGP 直接拒绝。
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "io.sanato.appkit.smoke"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
     }

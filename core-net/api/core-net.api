@@ -726,6 +726,7 @@ public final class io.sanato.appkit.core.net.ws.WebSocketRetryPolicy {
   public java.lang.String toString();
   public int hashCode();
   public boolean equals(java.lang.Object);
+  public io.sanato.appkit.core.net.ws.WebSocketRetryPolicy();
   public io.sanato.appkit.core.net.ws.WebSocketRetryPolicy(int, long, long, double, double, long, kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
