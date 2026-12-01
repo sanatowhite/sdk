@@ -3,6 +3,15 @@
 > 仓库根 `AGENTS.md` 里的 JDK 17、Gradle 命令、spotless、`verifyModuleGraph`、发版 tag 之类**全部只适用于 Android 侧**，这里不重复。本文件只讲 `ios/` 子树自己的规矩。
 > 人类向的说明（映射表、执行步骤、成功判据、差异清单）在 [README.md](README.md)，本文件只写"改这个目录时必须知道、否则会悄悄搞坏"的部分。
 
+## 先读哪份文档（顺序别调）
+
+1. 本文件（铁律、命令、工具链陷阱）——你已经在这里了。
+2. [`Docs/README.md`](Docs/README.md)：**任务路由表**（"我要改 X → 读哪几份模块文档"）。
+3. `Docs/modules/<Target>.md`：要动的那个 target 的契约。**没读就改 = 靠猜。**
+4. 宿主视角/写示例时读 [`Docs/USAGE.md`](Docs/USAGE.md)。
+
+模块文档是机检的：新增 library target 或工具却不写 `Docs/modules/<Target>.md`，`check-module-graph.swift` 会红。
+
 ## 一句话定位
 
 `ios/` 是 Android SDK 的**刻意镜像**：同一个 4 层模块图、同一批铁律，语言换成了 Swift/SwiftUI。任何"顺手改进"如果让 iOS 的模块形状偏离 Android，先停下——偏离要么写进 README 的差异清单并说明理由，要么不做。
@@ -11,7 +20,9 @@
 
 ```bash
 cd ios && ./Tools/build-test.sh            # build + test + 模块图，一条命令全过
-swift test --filter LogKitTests            # 只想跑一个模块（--filter 匹配类名，不是 target 名）
+swift test 2>&1 | grep -A2 "Test Suite 'AppKitLogKitTests'"   # 只想看一个模块：全量跑再 grep
+# ⚠️ 不要用 --filter：本机工具链上它匹配不到任何 XCTest 用例，会打 "Executed 0 tests" 并以 0 退出——
+#    看起来像通过，实际什么都没跑。
 swift build --target AppKitLogKit          # 验证某个 target 真的零内部依赖
 swift run logkit-decrypt --private-key <pem|hex> --in <file|dir> --verify-seq   # 离线解密 CLI
 ```
@@ -106,7 +117,7 @@ Demo 不属于 SDK：不要再把它加进 `ios/Package.swift`，也不要在 `c
 - `Package.swift` 里 target 顺序、`products` 列表、`requiredLibraryTargets` 三份手写清单必须同步——这和 Android 侧 `settings.gradle.kts`/`sdkModules`/`sdk-bom` 三处漂移是同一种病，脚本只能检查其中一部分（target 存在性 + 边），**products 是否齐全靠人**。两个桥是 products（宿主必须 `import` 它们），但它们**不得**成为任何包内 target 的依赖。
 - `SingleFlightTokenRefresh.token()` 在 **actor 内部** `await` 自己的 `Task`，`defer` 的清理要等 `await` 返回后才生效——不要"优化"成 `withCheckedContinuation` + 手写等待队列，也不要把它改成 `class + NSLock`（`NSLock` 跨 `await` 持有是死锁，编译器也会拦）。
 - 桥的测试用 `URLProtocol` 桩（`StubURLProtocol` / `InterceptorStubURLProtocol`）而不是 mock 掉 `URLSessionHttpClient`：断言的是"第二次真的发了什么 header"，只有真 `URLSession` 才证明这件事。桩是**静态可变状态**，每个测试的 `setUp` 必须 `reset`，否则用例之间会互相污染。
-- `LogKit` 的 `stats()` / `flushBlocking()` / `export(to:)` 内部用 `writerQueue.sync`，**不要在 writer 队列上调用**（会死锁）；`flushBlocking` 也不要在 UI 线程上调用，它存在的意义就是给"马上要崩/马上要退出"的场景用。
+- `LogKit` 的 `stats()` / `flushBlocking()` 现在**在 writer 队列上原地执行**（不再 sync 到自己、不再死锁，2026-12 修的）；仍然 `sync` 的是 `export(to:)` / `purge()`。`flushBlocking` 也不要在 UI 线程上调用——它存在的意义就是给"马上要崩/马上要退出"的场景用。
 - **`ios/Tests/Fixtures/` 故意放在每个 target 目录之外。** 它是 golden vector 的共享 fixture（Swift 与 Kotlin 两边都读），不是 target 资源；放进 `Tests/AppKitLogKitTests/` 会被 SPM 当成"unhandled files"报警告，而声明成 `resources` 又要改 `Package.swift`（这份仓库不允许为测试夹具动它）。测试用 `#filePath` 往上两级找到它。**别把它挪进 target 目录。**
 - `Downloader` 是 `actor`；它的 `run(id:)` 失败时会把原因写进 `state` 并且仍然 `throw`，两条路都要看。
 - 改了 `BuiltInRecipientKey` 之后，**旧私钥仍能解旧档**，别把旧私钥丢了。

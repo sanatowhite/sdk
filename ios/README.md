@@ -11,7 +11,7 @@
 **平台要求**：部署目标 **iOS 27.0**（`.iOS("27.0")`），和 Android 侧把 `targetSdk` 顶到最新 API level 的思路一致——这套脚手架只支持当前 iOS 大版本，不背兼容矩阵，因此可以直接用最新 API。写法用字符串而不是 `.iOS(.v27)`：`.v27` 要求 `swift-tools-version >= 6.x`，而抬 tools-version 会顺带把整包切到 Swift 6 语言模式（严格并发），那是另一次迁移。
 `macOS(.v13)` 只是为了让整包能在 macOS 宿主上 `swift build` / `swift test`（不需要模拟器），不是产品平台；所有 UIKit 相关代码都在 `#if canImport(UIKit)` 里并带非 UIKit 分支。
 
-**当前状态**：19 个 library target + 19 个 XCTest target，全部 `swift build` / `swift test` 通过（macOS 宿主工具链）。**不发布**——iOS 侧没有任何 tag、没有 SwiftPM registry、没有 `.podspec`，作为源码包跟随本仓库走。
+**当前状态**：23 个 library target + 23 个 XCTest target，全部 `swift build` / `swift test` 通过（macOS 宿主工具链）。**不发布**——iOS 侧没有任何 tag、没有 SwiftPM registry、没有 `.podspec`，作为源码包跟随本仓库走。
 
 其中 2 个是 **Tier 3 桥 target**（`AppKitAuthNetBridge`、`AppKitNetTelemetryBridge`），对应 Android 的 `:auth-net-hilt` / `:net-telemetry-hilt`，见下面"Tier 3 桥"一节。
 
@@ -19,9 +19,10 @@
 
 ```
 ios/
-├── Package.swift                     -- 19 个 library target + 19 个 test target + 1 个可执行工具（唯一的依赖真相）
+├── Package.swift                     -- 23 个 library target + 23 个 test target + 1 个可执行工具（唯一的依赖真相）
 ├── README.md                         -- 本文件
 ├── CLAUDE.md                         -- 给未来 AI 会话的模块级约定
+├── Docs/                             -- 面向 AI 的文档：README.md（索引/路由）、USAGE.md（宿主手册）、modules/（每 target 一份）
 ├── .gitignore                        -- .build/ 等
 ├── Sources/<Target>/                 -- 每个模块一个 target
 ├── Sources/LogKitDecrypt/            -- 离线解密 CLI（可执行 target，不是 SDK 的一部分）
@@ -46,6 +47,10 @@ ios/
 | `AppKitNet` | `:core-net` | `HttpClient`/`HttpClientFactory`/`RetryInterceptor`/`AppError`/`NetworkMetricsSink`/`NetworkMonitor`/`WebSocketFactory`/`ManagedWebSocketConnection`/`WebSocketMetricsSink`/`safeApiCall` | `AppKitCommon` |
 | `AppKitData` | `:core-data` | `UserSettings`/`ThemeMode`/`UserSettingsRepository` + `UserDefaults` 实现 | `AppKitCommon` |
 | `AppKitTelemetry` | `:core-telemetry` | `Telemetry`/`NoOpTelemetry`/`SamplingTelemetry`/`CompositeTelemetry`/`OSLogTelemetry`/`DiagnosticLogSink`/`StartupReportingInitializer`/`JankSampler`+`JankMonitor`（卡顿）/`MetricKitCollector`+`MetricKitReporter`（崩溃与 hang） | `AppKitCommon`, `AppKitInit` |
+| `AppKitFiles` | `:core-files` | `FileStore`（原子写 + 路径安全）/`ObjectStore<T>`（版本信封 + 迁移）/`DirectoryMigrator` | `AppKitCommon` |
+| `AppKitFlags` | `:core-flags` | `Flag<T>` + `Flags`（`LocalOverride(debug) > Remote > Cache > Default`，类型不符降级并记诊断） | `AppKitCommon` |
+| `AppKitI18n` | `:core-i18n` | `LanguageTag`/`LanguageResolver`（覆盖>系统>默认，永不返回不支持的语言）/`RightToLeft`/`LocaleFormatter`/`LanguagePreference` | `AppKitCommon` |
+| `AppKitPermissionKit` | `:permissionkit` | `PermissionDecision` 状态机 + `PermissionCoordinator` + 系统 gateway（相机/麦克风/相册/通知/ATT） | （无）← **Tier 0** |
 | `AppKitAuth` | `:core-auth` | `AuthUser`/`AuthState`/`AuthError`/`AuthProvider`/`AuthRepository`/`AuthTokenProvider`/`SessionScopedStore`+`Registry`/`KeychainTokenStore` | `AppKitCommon` |
 | `AppKitUpdateChecker` | `:updatechecker` | `UpdateInfo`/`UpdateResult`/`UpdateChecker`/`ConfigFetcher`/`CurrentVersionReader`/`VersionCompare`/`SkippedVersionStore` | 无 |
 | `AppKitLogKit` | `:logkit` | `LogKit`/`LogKitConfig`/`LogLevel`/`LogKitStats`/`LogArchiveReader`/`LogExportArchive`（多线程有序、滚动、加密压缩管道；磁盘格式 `LKF1` **与 Android 双向兼容**） | 无 |
@@ -183,8 +188,8 @@ cd ios && ./Tools/build-test.sh
 | Gate | 成功判据 | 当前实测 |
 |---|---|---|
 | `swift build` | 退出码 0，最后一行 `Build complete!` | ✅ `Build complete!` |
-| `swift test` | 退出码 0，每个 bundle 的 `Executed N tests, with 0 failures` | ✅ 19 个 test bundle / 173 个 test case，0 failure |
-| `check-module-graph` | 退出码 0，打印 `✓ module graph OK — 19 library targets, 19 test targets, no illegal edges` | ✅ 同左 |
+| `swift test` | 退出码 0，每个 bundle 的 `Executed N tests, with 0 failures` | ✅ 23 个 test bundle，全部用例 0 failure |
+| `check-module-graph` | 退出码 0，打印 `✓ module graph OK — 23 library targets, 23 test targets, no illegal edges` | ✅ 同左 |
 | `./Tools/build-test.sh` | 退出码 0，最后一行 `==> all gates passed` | ✅ 同左 |
 
 失败长什么样（违规时脚本打印违规边并以非零码退出，这是真的跑出来过的输出）：
@@ -225,31 +230,35 @@ Tier 3 桥违规长什么样（同样是真的跑出来过的输出——临时�
 
 ### 跑一下 demo（真机级肉眼验证）
 
-`Demo/` 是一个**独立的** SPM 包（`ios/Demo/Package.swift`，按路径依赖本包），把它编成一个 app
-装进模拟器，四个 tab 分别覆盖 `AppKitUI` 的四种状态、`FeatureSettings`、`FeatureAuth` 的导航图，
-以及一个 "Runs" 页——那一页**真的**跑能力层（logkit 安装/写入/flush/导出 zip、设置读写往返、
-下载汇总口径、更新检查节流、备份增量计划、卡顿采样聚合、网络状态）并把结果逐条打在屏幕上。
+`Demo/` 是一个**独立的** SPM 包（`ios/Demo/Package.swift`，按路径依赖本包，因此消费的是真实的
+已发布 product，不是副本）。它现在是**能力矩阵**，而不是"四个示例页"：一个库 target 一行，共 24 行
+（23 个 library target + 1 个工具），每行做一次真实往返并显示它产出的值。
+
+四个 tab（Android demo 是同一套 id / 顺序 / 文案，见 `Demo/README.md` 的契约）：
+
+| tab | 内容 |
+|---|---|
+| `capabilities` | 模块矩阵：`PASS` / `FAIL` / `SKIPPED` + 一行 detail，点开看全部实际值 |
+| `components` | `AppKitUI`：主题切换、间距刻度、排版、四态视图 |
+| `screens` | 五个真正的 `Feature*` 屏幕（settings / feedback / licenses / update / auth） |
+| `diagnostics` | 需要按钮的操作：日志管线、遥测、网络探针、备份恢复、下载暂停/续传、安全模式状态机 |
+
+矩阵结果同时写进 app 容器的 `Documents/capability-matrix.json`（与 Android 同一 schema），
+`run-demo.sh` 把它打成表格并**以它的结果作为退出码**：
 
 ```bash
-cd ios && ./Demo/run-demo.sh                  # 默认 iPhone 17，四个 tab 各截一张图
-./Demo/run-demo.sh --tab runs --out ~/shots   # 只跑一个 tab
+cd ios && ./Demo/run-demo.sh                        # 四个 tab 各截一张图 + 打印矩阵 + 门禁
+./Demo/run-demo.sh --tab diagnostics --out ~/shots  # 只跑一个 tab
+../../scripts/compare-demo-matrix.sh ios.json android.json   # iOS 与 Android demo 差多少
 ```
 
-实测（iPhone 17 / iOS 27.0 模拟器）：四个 tab 全部正常渲染，"Runs" 七项全绿——
+实测（iPhone 17 / iOS 27.0 模拟器）：`PASS 22 · FAIL 1 · SKIPPED 1`，退出码 1。
 
-```
-logkit install / flush / export      installed=true flushed=true files=1 keyID=3176004453 version=1 zip=805B
-AppKitData settings round-trip       write=true read themeMode=dark
-DownloadSummary byte-weighted        percent=10% active=2 queued=1 canPause=true
-UpdateChecker once-a-day throttle    first=true sameDayAgain=false
-BackupIncrement plan                 unchanged=["a"] write=["c"] prunable=["a"] orphan=["ghost"]
-JankSampler aggregates per screen    reports=["Home:2", "Settings:1"] events=["jank"]
-NetworkMonitor reachable             isOnline=false（见下）
-```
-
-`isOnline=false` 不是 bug，是 `NetworkMonitor.currentIsOnline` 的语义：刚构造的 `NWPathMonitor`
-还没收到第一次 path 更新，所以"不知道"被读成 `false`（Android 的 callback 会同步种一个初值，两端在这里
-不同）。判断必须订阅 `isOnline()` 流取第一个值——这条已写进协议的方法注释。
+那一条 `FAIL` 是 demo 的**产出**而不是故障：`download` 行暂停一个在飞的 1 MiB 传输后，
+`Downloader` 上报 `.completed`，而落盘文件只有 12288 B（服务器声明 1048576 B）——
+`finishCompleted` 从不比较 `result.bytesOnDisk` 与 `result.totalBytes`，于是**被截断的传输被当成成功**。
+`SKIPPED` 的那条是 `logkit-decrypt`：可执行 target 不能在 app 内运行，`run-demo.sh` 改为在宿主上
+用它解 shared golden fixture，把二进制和转录一起放进 app 的 Documents，行里展示真实证据。
 
 ### 在 iOS 模拟器上跑一遍（macOS 宿主测不到的那半边）
 
@@ -268,7 +277,7 @@ xcodebuild test -scheme "SanatoAppKit-Package" \
 ### 只想跑一个模块
 
 ```bash
-swift test --filter LogKitTests         # 注意：--filter 匹配的是**测试类名**，不是 target 名
+# 注意：--filter 在本机工具链上匹配不到任何用例（打 0 tests 且退出 0），只能全量跑再 grep suite 名
 swift build --target AppKitLogKit        # 单独编译某个 target，验证它真的零依赖
 ```
 
@@ -280,7 +289,7 @@ swift build --target AppKitLogKit        # 单独编译某个 target，验证它
 swift Tools/logkit-keygen.swift --out-dir ~/.logkit-keys
 # 把它打印出来的 keyID / publicKeyBase64 贴进
 #   Sources/AppKitLogKit/LogKitConfig.swift → BuiltInRecipientKey
-swift build && swift test --filter LogKitTests
+swift build && swift test 2>&1 | grep -A2 "Test Suite 'AppKitLogKitTests'"
 ```
 
 `BuiltInRecipientKey` 里那份是**模板公钥**，私钥从未入库（生成一次后丢弃）。不换掉它，你写的日志只有模板作者能解——和 Android 侧 `scripts/logkit-keygen.sh` 的警告是同一句话。

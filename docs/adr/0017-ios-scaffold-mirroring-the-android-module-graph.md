@@ -16,7 +16,7 @@
 
 ## Decision
 
-### 1. `ios/` 是一个独立的 SPM 包，19 个 library target 与 Android 一一对应
+### 1. `ios/` 是一个独立的 SPM 包，21 个 library target 与 Android 一一对应
 
 命名规则机械可推导：`core-common` → `AppKitCommon`，`feature-settings` → `FeatureSettings`
 （去掉 `:` 与连字符）。完整映射表在 `ios/README.md`。
@@ -85,7 +85,7 @@ ADR 0011 的四条件（`ios/README.md` 里有对照表），外加过图检查�
 | `AppKitSafeModeKit` 不能伪装应用图标 | iOS 没有 `activity-alias` 的等价物，运行时换图标不存在。退化为场景级伪装（进 app 先见伪装网页 + 下拉长按 + 设备凭据） |
 | `AppKitUpdateChecker` 不下载/不校验/不安装 APK | iOS 上这条链既无必要也不合规；`UpdateInfo` 用 `appStoreID` 取代 `apkUrl`+`sha256`，跳 App Store |
 | `Feature*` 屏幕全部无状态 | 纯 CLT 工具链下 `@State` 宏（`SwiftUIMacros`）不可用；恰好和 Android 的 Screen(无状态)/Route 拆分对齐，宿主自己持状态 |
-| `AppKitLogKit` / `AppKitBackupKit` 与 Android 格式**不兼容** | 刻意用不同 magic（`LKFI`/`SBKI` vs `LKF1`/`SBK1`）：混喂立刻 `.badMagic` 失败，而不是解出垃圾。打通需要跨工具链 golden vector 测试集，属于待办 |
+| `AppKitBackupKit` 与 Android 容器**不兼容** | iOS 用 `SBKI`、Android 是 `SBK1`（48B 固定头 + AES-CTR 流式 + HMAC + PBKDF2 + zip 载荷），移植 >900 行且 CryptoKit 没有 AES-CTR。`AppKitLogKit` **已经**双向兼容 `LKF1`（见第 8 条），别再把它算进这一条 |
 | `AppKitDownloadKit → AppKitNet` 保留 | ADR 0013 破例的三个理由在 iOS 由 `URLSession` 白给，这条边**不必要**；保留只为映射 1:1 + 复用 `NetworkMetricsSink`。单独用 downloadkit 时删掉它是安全的（要同步改三处，README 写明） |
 
 ### 6. `swift test` 依赖 Xcode 的 XCTest，脚本负责兜住
@@ -129,14 +129,14 @@ zip 载荷，每步一个共享 fixture 收口），下一个人照着做即可�
 - **两半各自独立可验，互不阻塞**：Android 侧 `./gradlew ...`，iOS 侧
   `cd ios && ./Tools/build-test.sh`。改了一边不需要跑另一边的 gate，除非改动同时触及
   两半（比如新增一个能力模块——那时映射表、图检查脚本、ADR 都要同步）。
-- **iOS 侧仍然是脚手架，不是完整产品**：19 个 target 都能编、每个都有测试，能力层已补齐
+- **iOS 侧仍然是脚手架，不是完整产品**：21 个 target 都能编、每个都有测试，能力层已补齐
   到"和 Android 同构"的程度（认证拦截 + 全局 WS metrics + 卡顿/崩溃与 hang 采集 + 下载并发
   队列），但 `feature-*` 只有最小屏幕，logkit/backupkit 与 Android 的线格式尚未打通，
   backupkit 没有增量与媒体上传——剩下的 7 条都在 `ios/README.md` 的"待办"里，别当完成品用。
 - **`ios/` 可以整个删掉**，不影响 Android 构建的任何一行（没有 `settings.gradle.kts`
   引用，没有 Gradle 任务依赖）。反之亦然。
-- 验证矩阵（本轮全绿）：`swift build`（clean，0 warning）、`swift test`（19 个 test bundle /
-  370 个用例全通过）、`swift Tools/check-module-graph.swift`（19 library + 19 test target +
+- 验证矩阵（本轮全绿）：`swift build`（clean，0 warning）、`swift test`（21 个 test bundle /
+  370 个用例全通过）、`swift Tools/check-module-graph.swift`（21 library + 21 test target +
   1 可执行工具，无非法边；脚本的失败形态——非法边、禁止边、反向依赖、桥表漂移、库依赖工具
   ——都实测过会非零退出）、`swift run logkit-decrypt`（对两侧 golden vector 实跑，退出码 0/1/2
   都验过）、**iOS 27.0 模拟器**（iPhone 17）上 `xcodebuild test -scheme SanatoAppKit-Package` 全套通过

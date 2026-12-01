@@ -2,6 +2,9 @@
 
 ## Context
 
+> **iOS 侧（2026-12 起）**：同一套模块图在 `ios/` 有一份 Swift 镜像（19 个 library target + 1 个工具），
+> 规则照搬、代码不共享，见 [ADR 0017](0017-ios-scaffold-mirroring-the-android-module-graph.md)。
+
 A template's whole value proposition rests on modules being genuinely independent — someone should be able to delete `:core-telemetry` or lift `:core-net` into another project without discovering hidden coupling. Written conventions ("`:core-ui` shouldn't depend on `:core-net`") decay silently the moment someone adds an `implementation(project(...))` line under deadline pressure; nothing catches it until a much later, harder-to-diagnose failure (a template consumer's build breaking, or the JitPack SDK-only build silently including modules it should never see).
 
 `:updatechecker` in particular has a harder constraint than "shouldn't depend on things" — it **must never** depend on any internal module, because the JitPack SDK-only build (see ADR 0001) excludes every other module from its `settings.gradle.kts` include list. A single accidental `implementation(project(":core-common"))` would make the SDK-only build fail outright, not just publish something slightly wrong.

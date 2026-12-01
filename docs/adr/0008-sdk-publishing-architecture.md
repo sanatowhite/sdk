@@ -2,6 +2,9 @@
 
 ## Context
 
+> **iOS 侧（2026-12 起）**：同一套模块图在 `ios/` 有一份 Swift 镜像（19 个 library target + 1 个工具），
+> 规则照搬、代码不共享，见 [ADR 0017](0017-ios-scaffold-mirroring-the-android-module-graph.md)。
+
 Before this decision, only `:updatechecker` was published as a real Maven/JitPack coordinate (see ADR 0001) — every other capability (`core-ui`, `core-net`, `core-data`, `core-telemetry`, the standard pages, startup orchestration) existed only as source inside this repository's `:app`. A fork got these by **copying the directory**, then editing the copy in place. That directly contradicted the goal stated when this rework started: a consumer should `implementation(...)` one coordinate and get working functionality, never touch or copy our source, and we publish + maintain versions on their behalf — the same experience as any real third-party Android library.
 
 Three things stood in the way:

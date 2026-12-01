@@ -29,6 +29,23 @@ This is a checklist and reference for people who forked `android-app-template` (
 
 10. **If you ship the iOS half (`ios/`), run `swift ios/Tools/logkit-keygen.swift --out-dir ~/.appkit-keys` and replace `AppKitLogKit`'s built-in public key** in `ios/Sources/AppKitLogKit/LogKitConfig.swift` (`BuiltInRecipientKey.publicKeyBase64`) — same rule as item 8, same reason: a fork that keeps the template's throwaway recipient key is encrypting its users' logs to a key the template author also holds. Unlike the Android side there is no committed debug private key in `ios/`, so a fresh fork's log archive is simply unreadable until you generate your own. Also note the iOS container formats (`LKFI`/`SBKI`) are **not** wire-compatible with Android's (`LKF1`/`SBK1`) yet — see `ios/README.md`.
 
+### iOS 半边（只有你要做 iOS app 时才需要）
+
+`ios/` 是独立的 SPM 包，Android 的 `bootstrap.sh` **不碰它**（两半零耦合，这是刻意的）。所以 fork 之后要单独做四件事：
+
+1. **改部署目标**（如果你不跟 iOS 27）：`ios/Package.swift` 的 `platforms: [.iOS("27.0")]`。注意 `.iOS(.v27)` 这种 enum
+   写法要求 `swift-tools-version >= 6.x`，抬版本会让整包切到 Swift 6 语言模式（严格并发）——那是另一次迁移，
+   别顺手改（ADR 0017 的 1b 条）。
+2. **换 logkit 收件方密钥**：`swift ios/Tools/logkit-keygen.swift --out-dir ~/.your-keys`，把公钥贴进
+   `ios/Sources/AppKitLogKit/LogKitConfig.swift` 的 `BuiltInRecipientKey`。不换 = 你的用户日志用模板作者的私钥也能解。
+3. **配更新检查**：`UpdateChecker(configURL:)` 指向你自己的更新 JSON；`UpdateInfo.appStoreID` 填你的 App Store id
+   （模板里没有真实 id，弹窗会打开一个不存在的 app 页）。
+4. **改 demo 的 bundle id**（可选，只在你想装模拟器看效果时）：`ios/Demo/run-demo.sh` 里的 `io.sanato.demo` 与
+   `Info.plist` 段。
+
+想确认没搞坏：`cd ios && ./Tools/build-test.sh` 全绿（19 library + 19 test target + 1 工具，模块图无非法边）。
+模块级文档在 `ios/Docs/`；不打算做 iOS 就整删 `ios/`（下面一节就说了这事）。
+
 ## Removing what you don't need
 
 **The whole `ios/` directory is the easiest thing in this repo to drop**: it is an independent Swift Package with no Gradle reference in either direction, so `rm -rf ios/` leaves the Android build untouched (delete the `ios/` line from `README.md` and ADR 0017's index entry if you want a tidy diff). Keep it only if you actually ship an iOS app.

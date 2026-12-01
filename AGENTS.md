@@ -8,7 +8,7 @@ This file provides guidance to AI coding agents (OpenCode) when working with cod
 
 Two things live in one repo, on purpose, and must stay decoupled:
 
-1. **The SDK: 28 published modules** — `:updatechecker` plus 27 `core-*`/`feature-*`/`-hilt` companion/vendor-backed/`:downloadkit`/`:safemodekit`/`:sdk-bom` modules, all published to JitPack under `com.github.sanatowhite.sdk:<module>:<version>` (see ADR 0008). Real, independently-versioned AARs a consumer `implementation(...)`s — never source they copy and edit. `:updatechecker` in particular keeps zero third-party deps beyond `core-ktx`/`coroutines-android`, zero internal module deps, additive-only public API.
+1. **The SDK: 32 published modules** — `:updatechecker` plus 31 `core-*`/`feature-*`/`-hilt` companion/vendor-backed/`:downloadkit`/`:safemodekit`/`:sdk-bom` modules, all published to JitPack under `com.github.sanatowhite.sdk:<module>:<version>` (see ADR 0008). Real, independently-versioned AARs a consumer `implementation(...)`s — never source they copy and edit. `:updatechecker` in particular keeps zero third-party deps beyond `core-ktx`/`coroutines-android`, zero internal module deps, additive-only public API.
 2. **`:logkit`** — a second standalone Android library (multi-threaded, order-preserving, encrypted-and-compressed rolling log SDK; see "The five `:logkit` rules" below). Modeled on `:updatechecker`'s rules but **not currently published** — not part of the `sdkModules` set above (it's young enough that its crypto/format hasn't earned an additive-only-forever freeze yet). If it ever needs to publish, it just joins `sdkModules` like everything else — ADR 0008 retired the old subtree-mirror escape hatch along with the single-artifact coordinate it was protecting.
 3. **`:app` + `:benchmark` + `:baselineprofile`** — a fork-able Android app template: Compose + Hilt + Navigation, performance monitoring, wired up entirely from the published SDK modules above (plus `:logkit`) via `project(...)` dependencies (see `docs/adr/` for why `project()` and not the Maven coordinates, even though `:app` lives in the same repo). Someone forks this repo, runs `scripts/bootstrap.sh`, and gets a runnable app.
 
@@ -62,9 +62,11 @@ SDK levels live in `gradle/libs.versions.toml` only: `compileSdk = 37` plus **tw
 
 ### Module graph (enforced by `verifyModuleGraph`, not just convention)
 
-Four tiers, 28 modules (see ADR 0008 for why the shape is what it is; ADR 0012 for the
+Four tiers, 32 modules (see ADR 0008 for why the shape is what it is; ADR 0012 for the
 `:core-auth`/`:auth-firebase`/`:auth-net-hilt`/`:feature-auth` addition; ADR 0013 for
-the `:downloadkit`/`:downloadkit-hilt` addition; ADR 0015 for `:safemodekit`):
+the `:downloadkit`/`:downloadkit-hilt` addition; ADR 0015 for `:safemodekit`; `:core-files` and
+`:core-flags` are the assembly-layer pair — a local file repository and a feature-flag/remote-config
+facade — added because every forked app was writing both by hand):
 
 ```
 Tier 1 (capability, zero Hilt, zero glue between each other):
@@ -75,6 +77,9 @@ Tier 1 (capability, zero Hilt, zero glue between each other):
   :core-data      → :core-common
   :core-telemetry → :core-common, :core-init
   :core-auth      → :core-common   (provider-agnostic; its one implementation is :auth-firebase, a leaf — no :core-auth-hilt, see core-auth/README.md)
+  :core-files     → :core-common   (atomic local blob store + versioned ObjectStore + directory migrations)
+  :core-flags     → :core-common   (feature flags; the host supplies the remote source AND the cache, so flags never depend on :core-files)
+  :core-i18n      → :core-common   (BCP-47 resolution, fallback chain, RTL, explicitly-localized formatting; the applier is the host's)
 
 Tier 3 (Hilt assembly — the only tier allowed to glue across Tier-1 boundaries):
   :core-common-hilt    → :core-common
@@ -101,6 +106,7 @@ Tier 0 / other:
   :downloadkit      → :core-net   (the only *kit module that isn't zero-dependency — see ADR 0013)
   :downloadkit-hilt → :downloadkit, :core-net, :core-common
   :safemodekit      → (nothing — app disguise/safe mode, AndroidX only, see ADR 0015)
+  :permissionkit    → (nothing — permission decision state machine + gateways, AndroidX only; the decision logic is pure Kotlin so it is unit-testable without a device)
   :sdk-bom          → (pure version constraints, no project() deps at all)
 
 Not part of the published sdkModules set (see "The five :logkit rules" below):
@@ -117,8 +123,9 @@ Two sibling drift-checks guard the other hand-written lists this graph depends o
 
 ### The iOS half (`ios/`) mirrors the same graph in Swift
 
-`ios/` is a second, **independent** Swift Package (`SanatoAppKit`, `swift-tools-version:5.9`, **iOS 27.0** deployment target, `.iOS("27.0")` string form because `.v27` would require tools-version 6.x and that switches the package to the Swift 6 language mode) repeating this module graph 1:1 — `core-common` → `AppKitCommon`, `feature-settings` → `FeatureSettings`, and so on, 19 library targets + 19 XCTest targets (17 module mirrors + the two Tier-3 bridges `AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`, mirroring `:auth-net-hilt` / `:net-telemetry-hilt`), plus one executable tool target `LogKitDecrypt` (`swift run logkit-decrypt`, the counterpart of the Android `tools/logkit-decrypt` CLI — flags, output and exit codes are identical, and no library may depend on it). It shares *rules*, not code: `:core-ui`'s "never depends on net/data", the zero-internal-dependency `*kit` set, "base layers never depend on `Feature*`", and "only additive public API" all carry over; Kotlin/Compose/Hilt become Swift/SwiftUI/protocol-plus-composition-root. Nothing in `ios/` is published (no tag, no registry, no `.podspec`) and it has no dependency edge in either direction with the Gradle build — the two halves only share `docs/adr/`.
+`ios/` is a second, **independent** Swift Package (`SanatoAppKit`, `swift-tools-version:5.9`, **iOS 27.0** deployment target, `.iOS("27.0")` string form because `.v27` would require tools-version 6.x and that switches the package to the Swift 6 language mode) repeating this module graph 1:1 — `core-common` → `AppKitCommon`, `feature-settings` → `FeatureSettings`, and so on, 23 library targets + 23 XCTest targets (21 module mirrors + the two Tier-3 bridges `AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`, mirroring `:auth-net-hilt` / `:net-telemetry-hilt`), plus one executable tool target `LogKitDecrypt` (`swift run logkit-decrypt`, the counterpart of the Android `tools/logkit-decrypt` CLI — flags, output and exit codes are identical, and no library may depend on it). It shares *rules*, not code: `:core-ui`'s "never depends on net/data", the zero-internal-dependency `*kit` set, "base layers never depend on `Feature*`", and "only additive public API" all carry over; Kotlin/Compose/Hilt become Swift/SwiftUI/protocol-plus-composition-root. Nothing in `ios/` is published (no tag, no registry, no `.podspec`) and it has no dependency edge in either direction with the Gradle build — the two halves only share `docs/adr/`.
 
+- **AI entry point for the iOS half: `ios/Docs/`.** `ios/Docs/README.md` is the routing index (24 per-target module docs + a task table: "I want to change X → read these"); `ios/Docs/USAGE.md` is the host-facing recipe book (network / logging / update / settings / auth / backup / download / safe mode, every snippet runnable). Read the index before touching a target, and keep the per-module doc in sync — the graph script fails when a library target or the tool has no `ios/Docs/modules/<Target>.md`.
 - **`ios/Tools/check-module-graph.swift` is the iOS `verifyModuleGraph`.** It reads `Package.swift` through `swift package dump-package` (not regex over the text — the regex version silently passes after someone reorders the file) and fails on illegal edges. Run it after touching `ios/Package.swift`.
 - **Cross-platform on-disk formats are locked by committed fixtures, not by good intentions.** `AppKitLogKit` writes/reads Android's published `LKF1` byte for byte; `ios/Tests/Fixtures/` holds both directions (Android-written read by Swift, Swift-written read by a Kotlin test), and each side asserts its writer still reproduces the fixture. Change one side's format without regenerating both fixtures and the other side's test fails — that is the mechanism. `AppKitBackupKit`'s container is **not** aligned yet (`SBKI` vs `SBK1`) and the ADR explains why it is a >900-line job.
 - **`ios/Tools/build-test.sh` runs all three iOS gates** (`swift build`, `swift test`, graph check). `swift test` alone fails on a machine whose `xcode-select -p` points at Command Line Tools (XCTest ships with Xcode only); the script borrows an installed Xcode for that run without changing the machine's selection.
@@ -172,9 +179,25 @@ If you touch anything under `logkit/` or `tools/logkit-decrypt/`, run `./gradlew
 - ⚠️ Dagger multibinding `Set`s have **no contractual iteration order** — in practice a `LinkedHashSet` built in `@Binds` declaration order, but that's an implementation detail. `AppInitializers.runEager`/`runDeferred` do not, and must not, come to depend on intra-group order; if you ever need that, switch to `@IntoList` + an explicit index qualifier rather than assuming the `Set` will keep behaving.
 - `Debug.MemoryInfo` sampling happens only at specific lifecycle moments, never on a timer — it's expensive and rate-limited by the OS on API 29+.
 
+### The two demos are gates, not showcases
+
+`docs/demo-parity.md` is the shared spec: four tabs (`Capabilities` / `Components` / `Screens` / `Diagnostics`), one matrix row per module, three status words, and a `capability-matrix.json` both platforms write. The iOS demo is a **separate SPM package** (`ios/Demo`, consumed by path) and must never be added to `ios/Package.swift` or the graph script; the Android demo is `:app`.
+
+Both scripts exit non-zero when any row is `FAIL`:
+
+```bash
+cd ios && ./Demo/run-demo.sh          # build → install → 4 tabs → screenshots → matrix table
+./run-android-demo.sh                 # same, on an emulator
+scripts/compare-demo-matrix.sh ios.json android.json   # rows only on one side / status differs
+```
+
+The matrix is why the demos exist: it is the only place where all 30+ modules are exercised against a real host, which is how a `Downloader` that reported a truncated transfer as `.completed` was found. A `SKIPPED` row must state its reason (`needs live firebase project`), never disappear silently.
+
 ### Feature flags
 
-`sealed class FlagKey<T>` + a central `AppFlags.all` registry (not an enum — flags carry different value types). Priority: `LocalOverride (debug only) > Remote > Cache > Default`. The debug-only override is contributed via `@IntoSet` only in the debug source set, so release builds are physically incapable of accepting a local override.
+`:core-flags` owns this. `sealed class Flag<T>` values (`BoolFlag`/`IntFlag`/`StringFlag`/`EnumFlag`) declared by the host, plus a `Flags` facade. Priority: **`LocalOverride (debug only) > Remote > Cache > Default`**. Two rules worth knowing before changing it: the host supplies both the remote `FlagSource` **and** the `FlagCache` (a `:core-files` `ObjectStore` adapter is the intended one) — `:core-flags` deliberately does not depend on `:core-files`, so reading one flag never drags in the file repository; and a value whose type does not match the flag (a String for a `BoolFlag`) falls through to the next layer and is recorded as a diagnostic, never coerced and never thrown. The registry is **not** an enum and **not** a global mutable map.
+
+A release build must be structurally incapable of honouring a local override: `FlagsConfig(debugOverridesEnabled = false)` makes `setLocalOverride` fail loudly, and the recommended wiring binds a debug-only `FlagCache` with the overrides in it.
 
 ### Build-logic
 
@@ -197,6 +220,10 @@ Root `build.gradle.kts` excludes `updatechecker/**` from spotless (avoiding a on
 ### Testing
 
 - Robolectric is pinned to API 35 in `robolectric.properties` (API 36 needs JDK 21; this repo standardizes on JDK 17). Existing `@Config(sdk = [34])` annotations on specific test classes take priority and should not be "cleaned up" to match the default.
+
+- **Every defect fix is TDD: RED → GREEN → prove it.** Write the test first, watch it fail against the unfixed code, then fix. When the fix is in, mutate it back (revert the one line) and confirm the test goes red again — a regression test that passes against the broken code is worse than no test, because it claims coverage it does not have. Two concrete cases from this repo's own history: a `Retry-After: 3600` test that was renamed away from "is not capped" because it had encoded the bug as a spec, and a download test that declared `bytesDownloaded = 19` for an 18-byte file, which skipped the very branch it was meant to exercise.
+- **A new invariant needs a test, or it is a wish.** When a module's rule cannot be tested (no seam, needs a real device, needs a platform that will not compile on macOS/CI), say so explicitly in the module doc under "coverage gaps" rather than writing a test that does not actually exercise it.
+- **Do not add a test-only production seam without a reason**; prefer injecting an existing seam. Test-only dependencies are fine when the platform's own test doubles cannot express the case (e.g. `io.mockk` in `:updatechecker`, because Robolectric's `ShadowDownloadManager` always returns the row it recorded on enqueue and therefore cannot express "the row disappeared") — but the dependency is `testImplementation` only, never in the AAR/POM, and the reason goes in the module's build file next to it.
 - Roborazzi screenshot baselines are recorded in CI only (`screenshot-record.yml`, manual trigger), never locally — local machine's font rendering differs from the CI container's.
 - `release-smoke` (assembleRelease) is a **required** PR check, not optional — the R8 + `kotlinx.serialization` keep rules for Retrofit and the type-safe Navigation routes only break in a minified build; debug builds hide this class of bug completely.
 
