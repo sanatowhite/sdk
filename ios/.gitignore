@@ -1,0 +1,18 @@
+# Swift Package Manager —— 构建产物与本地 IDE 状态，一律不入库。
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+
+# `Package.resolved`（SwiftPM 的依赖锁文件）在这里**刻意忽略**，理由：
+# 本包到目前为止零外部依赖（Package.swift 的 `dependencies:` 是空数组），锁文件不存在；
+# 一旦它出现，说明有人引入了一个 SPM 依赖，那时更该先回答"它凭什么进这个仓库"，
+# 而不是把锁文件提交掉。如果将来真引入了依赖，按下面的规则处理并删掉这条忽略：
+#   - 这是**库**（被别人 `implementation`），锁文件不入库；
+#   - 这是**app**（可执行产物），锁文件必须入库，保证可复现构建。
+# Package.resolved
+
+# `Tools/logkit-keygen.swift` 的默认输出被建议放在仓库外；万一放进来，这些模式兜底拦住。
+logkit-recipient-private.pem
+logkit-private-*.pem
+.logkit-keys/

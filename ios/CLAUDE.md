@@ -1,0 +1,74 @@
+# ios/CLAUDE.md — 给未来 AI 会话的 iOS 模块级约定
+
+> 仓库根 `AGENTS.md` 里的 JDK 17、Gradle 命令、spotless、`verifyModuleGraph`、发版 tag 之类**全部只适用于 Android 侧**，这里不重复。本文件只讲 `ios/` 子树自己的规矩。
+> 人类向的说明（映射表、执行步骤、成功判据、差异清单）在 [README.md](README.md)，本文件只写"改这个目录时必须知道、否则会悄悄搞坏"的部分。
+
+## 一句话定位
+
+`ios/` 是 Android SDK 的**刻意镜像**：同一个 4 层模块图、同一批铁律，语言换成了 Swift/SwiftUI。任何"顺手改进"如果让 iOS 的模块形状偏离 Android，先停下——偏离要么写进 README 的差异清单并说明理由，要么不做。
+
+## 三条命令，别的都别用
+
+```bash
+cd ios && ./Tools/build-test.sh            # build + test + 模块图，一条命令全过
+swift test --filter LogKitTests            # 只想跑一个模块（--filter 匹配类名，不是 target 名）
+swift build --target AppKitLogKit          # 验证某个 target 真的零内部依赖
+```
+
+**不要**跑 `./gradlew`，也**不要**改 `ios/` 之外的任何文件（根 `build.gradle.kts`、`gradle/`、`settings.gradle.kts`、根 `AGENTS.md`/`README.md`/`TEMPLATE.md` 都不归这个子树管）。
+
+## 工具链陷阱（第一次跑一定会撞）
+
+- **`XCTest` 只随 Xcode 提供，不随 Command Line Tools 提供。** `xcode-select -p` 指向 CLT 时，`swift build` 能过、`swift test` 报 `unable to resolve module dependency: 'XCTest'`。`Tools/build-test.sh` 会自动找到 `/Applications/Xcode*.app/Contents/Developer` 并只对本次运行设 `DEVELOPER_DIR`（不改机器全局设置）。手动跑就是 `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`。
+- **`swift-testing`（`import Testing` / `@Test`）在这台机器上同样编不过**——它的 `TestingMacros` 插件也不在 CLT 里。所以测试**只用 XCTest**，不要"为了现代化"迁移到 swift-testing。
+- **SwiftUI 的 `@State` 是宏**（`SwiftUIMacros`），CLT 工具链下不可用。因此**库里的 View 一律无状态**：值从参数进、意图从闭包出。`@State`/`@StateObject` 是宿主 app 的权利，不是这个包的。
+
+## 四层规则（`Tools/check-module-graph.swift` 会拦你）
+
+改任何 target 依赖之前先读这段，改完必须跑脚本：
+
+1. `AppKitUI` 不得依赖 `AppKitNet` / `AppKitData`（UI 层拉网络栈会拖慢每次 preview 和截图测试）。
+2. `AppKitUpdateChecker` / `AppKitLogKit` / `AppKitBackupKit` / `AppKitSafeModeKit` **零内部依赖**。
+3. `AppKitCommon` / `AppKitInit` **零内部依赖**。
+4. 基础层（`AppKit*`）**永不**依赖页面层（`Feature*`）；`Feature*` 之间互不依赖。
+5. 例外只有一个：`AppKitDownloadKit → AppKitNet`（ADR 0013 的镜像）。
+6. 每个 library target 必须有同名 `…Tests` target 并依赖它。
+
+新增一条边 = 同时改三处：`Package.swift`、`check-module-graph.swift` 的 `allowedDependencies`、`README.md` 的映射表。少改一处脚本会报 `missing edge` 或 `illegal edge`。
+
+## 加一个新模块的检查清单
+
+1. `Sources/<Name>/` + `Tests/<Name>Tests/`（**至少一个 XCTest**，覆盖这个模块最核心、最容易被改坏的一个行为——不是覆盖率，是"这条不变量有测试守着"）。
+2. 在 `check-module-graph.swift` 的 `requiredLibraryTargets` 与 `allowedDependencies` 各加一行。
+3. 在 `README.md` 的映射表里加一行，并写清 Android 侧的对应模块名。
+4. `<Name>/` 里的 `CLAUDE.md`？**不需要**。Android 侧有"每个模块一份 CLAUDE.md"的约定（因为它靠目录作用域自动加载），iOS 侧的等价物是本文件 + 每个模块顶部那段解释设计取舍的注释。真正的取舍写进类型的 doc comment 里，写在这里会离代码太远。
+5. 如果它是 vendor-backed（Firebase/Drive/…）：先读 README 的"vendor 实现的唯一合法位置"，四条全过再动手；并且默认答案是"只写文档不写依赖"。
+
+## 每个模块的核心不变量（改代码前先看一眼）
+
+- **`AppKitCommon`**：`AppResult.Failure` 只带 `any Error`，**不分类**；分类是各能力模块自己的事（`AppError`/`AuthError`/`DownloadError`/`UserSettingsError`）。`UiState` 是 struct + 可空字段，**不要**改成 enum——"加载中但已有旧数据"是合法组合。
+- **`AppKitInit`**：组内顺序**没有契约**，测试只能断言"都跑了"，不能断言顺序。`FirstFrame` 必须在首帧真的画完后触发，不许用 `Task.sleep` 猜。
+- **`AppKitNet`**：`safeApiCall` 是 `throws` 的，**只**为了把 `CancellationError` 原样抛出去——绝不把取消变成 `.failure`。`RetryInterceptor` 只重试幂等方法、只对 5xx/429 生效、429 优先读 `Retry-After`。超时/取消策略住在 `HttpClientFactory`，**派生新 client 而不是改共享 client 的 timeout**（ADR 0013/0012 的同一条推理）。
+- **`AppKitData`**：写内存先于写盘，`observe()` 必须先吐当前值。存储是**一个 JSON blob**，不是一字段一键——加字段才不需要迁移。
+- **`AppKitTelemetry`**：**崩溃永不采样**，`SamplingTelemetry`/`CompositeTelemetry` 两处都必须无条件转发。后端永不自己注册，注册是组合根的事。
+- **`AppKitAuth`**：冷启动的初始状态必须是 `.unknown`，不是 `.signedOut`（否则会闪一帧登录页）。`.unknown` **不算**已登出。`SessionScopedStore` 的实现必须幂等且**不许抛**。`.invalidCredentials` 的文案必须中立（枚举保护开启时"密码错"和"没这个号"无法区分）。
+- **`AppKitUpdateChecker`**：先比 `versionCode`（数字），退化时比点分版本（数字逐段比，不是字符串比——`"1.10" > "1.9"` 是这条测试存在的原因）。跳过某版本 = 跳过"该版本及更旧"，更新的版本仍要提示。`check()` **永不抛**。
+- **`AppKitLogKit`**：`install()` 永不抛、重复安装返回 `false`；装之前所有写调用是静默 no-op；`flushBlocking` 返回 `true` 当且仅当调用前被接受的记录全部 `fsync` 落盘；**没有 `shutdown()`**（进程随时会被杀，而公开 API 只增不减）；队列满了丢**最旧**的。格式 `LKFI` 与 Android 的 `LKF1` **尚未兼容**，两个 magic 不同是为了让混喂立刻失败。
+- **`AppKitBackupKit`**：`body` 对 SDK 完全不透明；容器 magic `SBKI` ≠ Android 的 `SBK1`；恢复时 `payloadSchema` 不匹配必须**直接失败**，不许把别人的备份写进宿主库；`accept()` 抛异常不回滚已接受的记录（靠幂等收敛，不靠事务）。
+- **`AppKitDownloadKit`**：`taskID` 必须由 `url|fileName` 纯函数推出（否则重启后重复下载）；`.part` 文件存在就是可续传；续传要求 206，收到 200 必须报 `unexpectedResponse` 而不是静默重启；校验失败**不重试**。
+- **`AppKitSafeModeKit`**：初始状态是**锁死**；宽限期为 0 时退后台立即锁；外跳放行一次且限时；验证中退后台不算退后台；keep-alive 只推迟判断不取消判断。`SafeModeLockState` 是纯逻辑 + 注入时钟，**不许**在它里面读全局时间。
+- **`Feature*`**：屏幕无状态；跨 feature 跳转是可选的（`onNavigate` 可选、`SettingsCatalog.rows(showsLicenses:showsFeedback:)` 可裁剪），保证单独取任何一个都不缺依赖。
+
+## 测试原则
+
+- 只用 XCTest；`tests` 目录每个文件对应一个模块的一个关注点，不按"一个类一个文件"机械拆分。
+- **不碰真网络、真钥匙串、真时钟**：`ConfigFetcher`/`KeychainBackend`/`NetworkMetricsSink`/`DownloadNotifier`/`SafetyAuthenticator` 全部有注入点就是为了这个。`KeychainTokenStore` 的测试用假 backend，绝不让 CLI 进程去弹钥匙串授权框。
+- 时间相关的测试传 `now:` 闭包；随机相关的测试传 `randomValue:`。生产代码里出现 `Date()`/`Double.random` 的地方都要有这层缝。
+- 涉及文件系统的测试自己建临时目录并在 `tearDown` 删掉，不复用 `/tmp` 固定路径。
+
+## 已知会坑到你的地方
+
+- `Package.swift` 里 target 顺序、`products` 列表、`requiredLibraryTargets` 三份手写清单必须同步——这和 Android 侧 `settings.gradle.kts`/`sdkModules`/`sdk-bom` 三处漂移是同一种病，脚本只能检查其中一部分（target 存在性 + 边），**products 是否齐全靠人**。
+- `LogKit` 的 `stats()` / `flushBlocking()` 内部用 `writerQueue.sync`，**不要在 writer 队列上调用**（会死锁）；`flushBlocking` 也不要在 UI 线程上调用，它存在的意义就是给"马上要崩/马上要退出"的场景用。
+- `Downloader` 是 `actor`；它的 `run(id:)` 失败时会把原因写进 `state` 并且仍然 `throw`，两条路都要看。
+- 改了 `BuiltInRecipientKey` 之后，**旧私钥仍能解旧档**，别把旧私钥丢了。

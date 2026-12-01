@@ -1,0 +1,66 @@
+import Foundation
+
+/// In-app update check.
+///
+/// Mirrors Android `:updatechecker`'s `UpdateChecker` in flow (fetch config → compare → decide
+/// → remember), with the delivery step replaced by "open the App Store". Everything is
+/// injected so the whole decision is testable without a network.
+public final class UpdateChecker {
+    private let configURL: URL
+    private let fetcher: any ConfigFetcher
+    private let currentVersionReader: any CurrentVersionReader
+    private let skippedVersionStore: any SkippedVersionStore
+
+    public init(
+        configURL: URL,
+        fetcher: any ConfigFetcher = URLSessionConfigFetcher(),
+        currentVersionReader: any CurrentVersionReader = BundleCurrentVersionReader(),
+        skippedVersionStore: any SkippedVersionStore = UserDefaultsSkippedVersionStore()
+    ) {
+        self.configURL = configURL
+        self.fetcher = fetcher
+        self.currentVersionReader = currentVersionReader
+        self.skippedVersionStore = skippedVersionStore
+    }
+
+    /// Fetches, parses, compares. Never throws — every failure becomes `.error`, because an
+    /// update check must never be able to break an app launch.
+    public func check() async -> UpdateResult {
+        do {
+            let data = try await fetcher.fetch(configURL)
+            let info = try UpdateConfigParser.parse(data)
+            let current = UpdateVersion(
+                versionCode: currentVersionReader.versionCode,
+                versionName: currentVersionReader.versionName
+            )
+            let remote = UpdateVersion(
+                versionCode: info.versionCode,
+                versionName: info.versionName
+            )
+
+            if isSkipped(info: info) {
+                return .upToDate
+            }
+            return VersionCompare.isNewer(remote: remote, current: current)
+                ? .available(info)
+                : .upToDate
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    /// Suppresses the prompt for `versionCode` and anything not newer. A later `check()` whose
+    /// remote build is strictly newer prompts again.
+    public func skipVersion(_ versionCode: Int) {
+        skippedVersionStore.skippedVersionCode = versionCode
+    }
+
+    public var skippedVersionCode: Int? {
+        skippedVersionStore.skippedVersionCode
+    }
+
+    private func isSkipped(info: UpdateInfo) -> Bool {
+        guard let skipped = skippedVersionStore.skippedVersionCode else { return false }
+        return !VersionCompare.isNewer(remoteVersionCode: info.versionCode, currentVersionCode: skipped)
+    }
+}

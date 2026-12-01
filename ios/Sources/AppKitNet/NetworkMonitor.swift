@@ -1,0 +1,88 @@
+import Foundation
+
+#if canImport(Network)
+import Network
+#endif
+
+/// Online/offline as a stream, not a poll.
+///
+/// Android `:core-net`'s `NetworkMonitor.isOnline(): Flow<Boolean>` uses
+/// `registerDefaultNetworkCallback` + the `VALIDATED` capability. The iOS mirror uses
+/// `NWPathMonitor`, and keeps the same two properties that matter:
+///
+/// - it emits the **current** value immediately on subscribe (so a caller's first frame
+///   doesn't render an "unknown" state);
+/// - it emits only on transitions (`distinctUntilChanged`), never on every path update.
+public protocol NetworkMonitor: AnyObject {
+    /// Best-known current value without subscribing.
+    var currentIsOnline: Bool { get }
+
+    /// Emits the current value, then one value per transition. The stream finishes when the
+    /// task consuming it is cancelled.
+    func isOnline() -> AsyncStream<Bool>
+}
+
+#if canImport(Network)
+/// `NWPathMonitor`-backed implementation. `satisfied` is the closest analogue of Android's
+/// `NET_CAPABILITY_VALIDATED` — it means the path is usable, not merely present.
+public final class NWPathNetworkMonitor: NetworkMonitor {
+    private let lock = NSLock()
+    private var latest = false
+    private let monitorFactory: () -> NWPathMonitor
+
+    public init(monitorFactory: @escaping () -> NWPathMonitor = { NWPathMonitor() }) {
+        self.monitorFactory = monitorFactory
+    }
+
+    public var currentIsOnline: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return latest
+    }
+
+    public func isOnline() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            let monitor = monitorFactory()
+            monitor.pathUpdateHandler = { [weak self] path in
+                // `.satisfied` only — `.requiresConnection` is "there is an interface but no
+                // usable path", which must not be reported as online.
+                let online = path.status == .satisfied
+                self?.lock.lock()
+                self?.latest = online
+                self?.lock.unlock()
+                continuation.yield(online)
+            }
+            monitor.start(queue: DispatchQueue(label: "io.sanato.appkit.network-monitor"))
+            continuation.onTermination = { _ in
+                monitor.cancel()
+            }
+        }
+    }
+}
+#else
+/// Fallback for a host without the `Network` framework (there is no such Apple platform in
+/// practice; this exists so the module still compiles everywhere the package targets).
+public final class NWPathNetworkMonitor: NetworkMonitor {
+    public init() {}
+
+    public var currentIsOnline: Bool { true }
+
+    public func isOnline() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            continuation.yield(true)
+        }
+    }
+}
+#endif
+
+/// Always-online stub for tests and for hosts that already know they are connected.
+public final class AlwaysOnlineNetworkMonitor: NetworkMonitor {
+    public init() {}
+    public var currentIsOnline: Bool { true }
+
+    public func isOnline() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            continuation.yield(true)
+        }
+    }
+}

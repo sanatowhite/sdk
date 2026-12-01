@@ -1,0 +1,137 @@
+import AppKitCommon
+import Foundation
+
+/// `UserDefaults`-backed settings store — the iOS equivalent of Android's DataStore
+/// Preferences implementation.
+///
+/// Storage shape: **one JSON blob under one key**, not one key per field. Reasons:
+/// - a future field addition is a `Codable` default, not a migration;
+/// - "all settings at once" (the only thing a screen ever needs) is a single read;
+/// - a partially-written state is impossible.
+///
+/// `UserDefaults` is not transactional, so `current` is also cached in memory under a lock —
+/// `UserDefaults` itself is thread-safe but re-decoding JSON on every `body` evaluation is not
+/// acceptable. Writes update memory first, then disk.
+public final class UserDefaultsUserSettingsRepository: UserSettingsRepository {
+    private let defaults: UserDefaults
+    private let storageKey: String
+    private let lock = NSLock()
+    private var cached: UserSettings
+    private var observers: [UUID: AsyncStream<UserSettings>.Continuation] = [:]
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    public init(
+        defaults: UserDefaults = .standard,
+        storageKey: String = "io.sanato.appkit.data.user-settings"
+    ) {
+        self.defaults = defaults
+        self.storageKey = storageKey
+        self.cached = Self.decode(defaults.data(forKey: storageKey)) ?? .defaults
+    }
+
+    public var current: UserSettings {
+        lock.lock()
+        defer { lock.unlock() }
+        return cached
+    }
+
+    public func observe() -> AsyncStream<UserSettings> {
+        AsyncStream { continuation in
+            let id = UUID()
+            lock.lock()
+            continuation.yield(cached)
+            observers[id] = continuation
+            lock.unlock()
+
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                self.lock.lock()
+                self.observers.removeValue(forKey: id)
+                self.lock.unlock()
+            }
+        }
+    }
+
+    @discardableResult
+    public func setThemeMode(_ mode: ThemeMode) async -> AppResult<Void> {
+        mutate { $0.themeMode = mode }
+    }
+
+    @discardableResult
+    public func setDynamicColorEnabled(_ enabled: Bool) async -> AppResult<Void> {
+        mutate { $0.dynamicColorEnabled = enabled }
+    }
+
+    @discardableResult
+    public func setNotificationsEnabled(_ enabled: Bool) async -> AppResult<Void> {
+        mutate { $0.notificationsEnabled = enabled }
+    }
+
+    @discardableResult
+    public func setTelemetryEnabled(_ enabled: Bool) async -> AppResult<Void> {
+        mutate { $0.telemetryEnabled = enabled }
+    }
+
+    @discardableResult
+    public func setConsentVersion(_ version: Int) async -> AppResult<Void> {
+        mutate { $0.consentVersion = version }
+    }
+
+    @discardableResult
+    public func setLastSeenWhatsNewVersionCode(_ versionCode: Int) async -> AppResult<Void> {
+        mutate { $0.lastSeenWhatsNewVersionCode = versionCode }
+    }
+
+    public func exportSnapshot() -> AppResult<Data> {
+        do {
+            return .success(try encoder.encode(current))
+        } catch {
+            return .failure(UserSettingsError(kind: .corruptStore, underlying: error))
+        }
+    }
+
+    public func importSnapshot(_ data: Data) async -> AppResult<UserSettings> {
+        guard let decoded = Self.decode(data) else {
+            return .failure(UserSettingsError(kind: .unsupportedSnapshot))
+        }
+        apply(decoded)
+        return .success(decoded)
+    }
+
+    /// Swap the cached value and notify. Synchronous on purpose: `NSLock` must never be held across
+    /// an `await`, and the notifying `yield` calls must all happen under the same lock ordering.
+    private func apply(_ settings: UserSettings) {
+        lock.lock()
+        cached = settings
+        observers.values.forEach { $0.yield(settings) }
+        lock.unlock()
+        persist(settings)
+    }
+
+    // MARK: - Internals
+
+    @discardableResult
+    private func mutate(_ transform: (inout UserSettings) -> Void) -> AppResult<Void> {
+        lock.lock()
+        var updated = cached
+        transform(&updated)
+        cached = updated
+        // Notify while holding the lock: a continuation that re-enters `current` would
+        // deadlock, so `yield` is the only call made here and it does not re-enter.
+        observers.values.forEach { $0.yield(updated) }
+        lock.unlock()
+        persist(updated)
+        return .success(())
+    }
+
+    private func persist(_ settings: UserSettings) {
+        guard let data = try? encoder.encode(settings) else { return }
+        defaults.set(data, forKey: storageKey)
+    }
+
+    static func decode(_ data: Data?) -> UserSettings? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(UserSettings.self, from: data)
+    }
+}
