@@ -16,6 +16,7 @@
 import SwiftUI
 #endif
 import AppKitAuth
+import AppKitAuthNetBridge
 import AppKitBackupKit
 import AppKitCommon
 import AppKitData
@@ -23,6 +24,7 @@ import AppKitDownloadKit
 import AppKitInit
 import AppKitLogKit
 import AppKitNet
+import AppKitNetTelemetryBridge
 import AppKitSafeModeKit
 import AppKitTelemetry
 import AppKitUI
@@ -36,30 +38,15 @@ import Foundation
 
 // MARK: - Cross-module bridges
 //
-// Two bridges live here and nowhere else. Both exist because two capability modules must not
-// depend on each other (Android: `net-telemetry-hilt` and the app-level logkit bridge).
-
-/// `AppKitNet` → `AppKitTelemetry`. Owned by the composition root so neither module needs an edge to
-/// the other.
-final class TelemetryNetworkMetricsSink: NetworkMetricsSink {
-    private let telemetry: any Telemetry
-
-    init(telemetry: any Telemetry) {
-        self.telemetry = telemetry
-    }
-
-    func onRequestCompleted(_ metrics: NetworkRequestMetrics) {
-        telemetry.networkRequest(
-            NetworkRequestReport(
-                routeTemplate: metrics.routeTemplate,
-                method: metrics.method,
-                httpStatus: metrics.httpStatus,
-                totalMillis: metrics.totalMillis,
-                failed: metrics.failed
-            )
-        )
-    }
-}
+// The two Tier-3 bridges are **targets** now — `AppKitAuthNetBridge` and
+// `AppKitNetTelemetryBridge`, the iOS counterparts of Android's `auth-net-hilt` and
+// `net-telemetry-hilt`. They are not re-declared here: a second copy in the reference file is
+// exactly how "the README's version" and "the shipped version" start to differ.
+//
+// The one bridge that still lives in this file is the telemetry → logkit crash-log sink. That is
+// not laziness: Android keeps it in `:app` too (`LogKitTelemetry` + `CrashRecorder.install`), and
+// `AppKitLogKit` is a Tier-0 zero-dependency pipeline that must not gain a telemetry edge in
+// either direction.
 
 /// `AppKitTelemetry` → `AppKitLogKit`. The crash handler's only output channel.
 ///
@@ -81,20 +68,6 @@ final class LogKitDiagnosticLogSink: DiagnosticLogSink {
         case .fatal:
             logKit.fatal(tag: tag, message: message, error: error)
         }
-    }
-}
-
-/// `AppKitAuth` → `AppKitNet`. The second bridge: the socket handshake needs a bearer token, but
-/// `AppKitNet` must not know what auth is (Android: `auth-net-hilt`).
-final class AuthWebSocketTokenProvider: WebSocketTokenProvider {
-    private let tokens: any AuthTokenProvider
-
-    init(tokens: any AuthTokenProvider) {
-        self.tokens = tokens
-    }
-
-    func token() async throws -> String {
-        try await tokens.currentToken()
     }
 }
 
@@ -172,16 +145,20 @@ public final class AppComposition {
         // 3 — settings.
         self.settings = UserDefaultsUserSettingsRepository()
 
-        // 4 — network.
+        // 4 — network. The metrics sink comes from `AppKitNetTelemetryBridge`, the credential
+        // seam from `AppKitAuthNetBridge`; neither `AppKitNet` nor `AppKitTelemetry` knows about
+        // the other side of its own bridge.
         let metricsSink = TelemetryNetworkMetricsSink(telemetry: sampled)
+        let authorizer = authTokenProvider.map(AuthRequestAuthorizer.init(tokenProvider:))
         let httpClientFactory = HttpClientFactory(
             retryPolicy: RetryPolicy(),
-            metricsSink: metricsSink
+            metricsSink: metricsSink,
+            requestInterceptor: authorizer
         )
         self.httpClientFactory = httpClientFactory
         self.webSocketFactory = WebSocketFactory(
             session: httpClientFactory.longLivedURLSession,
-            tokenProvider: authTokenProvider.map(AuthWebSocketTokenProvider.init)
+            tokenProvider: authTokenProvider.map { AuthWebSocketTokenProvider(tokenProvider: $0) }
         )
 
         // 5 — kits.

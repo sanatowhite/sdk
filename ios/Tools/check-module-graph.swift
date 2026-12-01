@@ -31,6 +31,33 @@ let requiredLibraryTargets = [
     // Tier 2 — standard pages
     "FeatureSettings", "FeatureFeedback", "FeatureLicenses",
     "FeatureUpdate", "FeatureAuth",
+    // Tier 3 — bridges between two Tier-1 modules
+    "AppKitAuthNetBridge", "AppKitNetTelemetryBridge",
+]
+
+/// Tier 1, spelled out. A bridge may only touch targets in this set, and every tier rule below is
+/// stated in terms of it — so a Tier-0 `*Kit` accidentally gaining a bridge dependency is caught
+/// by the generic "nothing depends on a bridge" rule, not by a per-module allow-list entry.
+let tier1Targets: Set<String> = [
+    "AppKitCommon", "AppKitInit", "AppKitUI", "AppKitNet", "AppKitData",
+    "AppKitTelemetry", "AppKitAuth",
+]
+
+/// Tier 3 bridges: name → the two Tier-1 modules it is allowed to bridge.
+///
+/// This table *is* the rule. A bridge exists only because two Tier-1 modules must not depend on
+/// each other, so a bridge's dependency set has to be a subset of exactly its own two sides:
+///
+/// - too few edges → the bridge is not actually bridging (dead glue), and the module it "bridges"
+///   is really being used directly;
+/// - too many edges (a third Tier-1 module, a `*Kit`, a `Feature*`) → that is a new cross-tier
+///   dependency smuggled in under the word "bridge", which is how the four-tier graph rots.
+///
+/// Android's `auth-net-hilt` / `net-telemetry-hilt` are the same two rows; `allowedProjectDeps`
+/// there enforces the same shape.
+let bridgeSides: [String: Set<String>] = [
+    "AppKitAuthNetBridge": ["AppKitAuth", "AppKitNet"],
+    "AppKitNetTelemetryBridge": ["AppKitNet", "AppKitTelemetry"],
 ]
 
 /// Exact allowed outgoing edges. An empty set means "zero internal dependencies, no exceptions".
@@ -63,6 +90,11 @@ let allowedDependencies: [String: Set<String>] = [
     "FeatureLicenses": ["AppKitUI"],
     "FeatureUpdate": ["AppKitUI", "AppKitUpdateChecker"],
     "FeatureAuth": ["AppKitAuth", "AppKitCommon", "AppKitUI"],
+
+    // Tier 3 — bridges. Exactly the two Tier-1 sides each one spans, nothing else (see
+    // `bridgeSides` for the reasoning; the two tables must agree or the script fails).
+    "AppKitAuthNetBridge": ["AppKitAuth", "AppKitNet"],
+    "AppKitNetTelemetryBridge": ["AppKitNet", "AppKitTelemetry"],
 ]
 
 /// Named rules that must hold even if the table above is edited carelessly.
@@ -230,6 +262,40 @@ for target in libraryTargets {
     if let testTarget = testTargets.first(where: { $0.name == expectedTestName }),
        !testTarget.dependencyNames.contains(target.name) {
         violations.append("test target `\(expectedTestName)` does not depend on `\(target.name)`")
+    }
+}
+
+// 6. Tier 3 bridges. Three rules, each with its own sentence so a failure reads as an argument
+//    rather than as "unexpected edge".
+//
+//    (a) A bridge spans exactly its own two Tier-1 sides, both of which must be Tier 1.
+//    (b) Nothing **inside** the package may depend on a bridge — only the host's composition
+//        root does. This is the rule that makes Tier 1 stay reusable: the moment `AppKitNet`
+//        depends on `AppKitAuthNetBridge`, `AppKitNet` transitively depends on `AppKitAuth`, and
+//        "the network stack without auth" stops existing.
+//    (c) Pages (`Feature*`) never depend on a bridge: pages receive protocols, the composition
+//        root decides which bridge fills them.
+for (bridge, sides) in bridgeSides.sorted(by: { $0.key < $1.key }) {
+    guard let target = byName[bridge] else { continue }  // covered by rule 1
+
+    if let allowed = allowedDependencies[bridge], Set(allowed) != sides {
+        violations.append("bridge table drift: `\(bridge)` is listed as [\(sides.sorted().joined(separator: ", "))] in `bridgeSides` but as [\(allowed.sorted().joined(separator: ", "))] in `allowedDependencies` (keep the two in sync)")
+    }
+
+    let declared = Set(target.dependencyNames.filter { name in libraryTargets.contains { $0.name == name } })
+    for extra in declared.subtracting(sides).sorted() {
+        violations.append("illegal bridge edge: \(bridge) → \(extra) — a bridge may only span its own two Tier-1 sides (\(sides.sorted().joined(separator: ", "))); a third edge is a cross-tier dependency smuggled in under the name \"bridge\"")
+    }
+    for missing in sides.subtracting(declared).sorted() {
+        violations.append("missing bridge edge: \(bridge) → \(missing) — a bridge that does not depend on both of its sides is not bridging anything")
+    }
+    for side in sides where !tier1Targets.contains(side) {
+        violations.append("bad bridge side: \(bridge) → \(side) — bridges only ever join two Tier-1 modules, so both sides must be Tier 1")
+    }
+
+    for consumer in libraryTargets where consumer.name != bridge
+        && consumer.dependencyNames.contains(bridge) {
+        violations.append("forbidden edge: \(consumer.name) → \(bridge) — only the host's composition root may use a Tier-3 bridge. A package-internal consumer would give \(consumer.name) a transitive dependency on \(sides.sorted().joined(separator: " + ")), which is exactly the cross-Tier-1 edge the bridge exists to avoid. Move the wiring to the composition root instead.")
     }
 }
 

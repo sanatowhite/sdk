@@ -33,22 +33,26 @@ swift build --target AppKitLogKit          # 验证某个 target 真的零内部
 4. 基础层（`AppKit*`）**永不**依赖页面层（`Feature*`）；`Feature*` 之间互不依赖。
 5. 例外只有一个：`AppKitDownloadKit → AppKitNet`（ADR 0013 的镜像）。
 6. 每个 library target 必须有同名 `…Tests` target 并依赖它。
+7. **Tier 3 桥**（`AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`）：依赖集合必须正好是自己那两个 Tier-1 侧；**包内任何 target 都不许依赖桥**（只有宿主的组合根可以）；`Feature*` 也不许。反向依赖是最容易犯的错：给 `AppKitNet` 加一条 `→ AppKitAuthNetBridge` 看着像"复用"，实际让 `AppKitNet` 传递依赖 `AppKitAuth`，"不用登录的网络栈"当场消失。
 
-新增一条边 = 同时改三处：`Package.swift`、`check-module-graph.swift` 的 `allowedDependencies`、`README.md` 的映射表。少改一处脚本会报 `missing edge` 或 `illegal edge`。
+新增一条边 = 同时改三处：`Package.swift`、`check-module-graph.swift` 的 `allowedDependencies`、`README.md` 的映射表。少改一处脚本会报 `missing edge` 或 `illegal edge`。**新增一个桥** = 再改第 4 处：`check-module-graph.swift` 的 `bridgeSides`（规格表；它和 `allowedDependencies` 不一致时脚本会报 `bridge table drift`）。
 
 ## 加一个新模块的检查清单
 
 1. `Sources/<Name>/` + `Tests/<Name>Tests/`（**至少一个 XCTest**，覆盖这个模块最核心、最容易被改坏的一个行为——不是覆盖率，是"这条不变量有测试守着"）。
-2. 在 `check-module-graph.swift` 的 `requiredLibraryTargets` 与 `allowedDependencies` 各加一行。
+2. 在 `check-module-graph.swift` 的 `requiredLibraryTargets` 与 `allowedDependencies` 各加一行；如果它是桥，还要加进 `bridgeSides`。
 3. 在 `README.md` 的映射表里加一行，并写清 Android 侧的对应模块名。
 4. `<Name>/` 里的 `CLAUDE.md`？**不需要**。Android 侧有"每个模块一份 CLAUDE.md"的约定（因为它靠目录作用域自动加载），iOS 侧的等价物是本文件 + 每个模块顶部那段解释设计取舍的注释。真正的取舍写进类型的 doc comment 里，写在这里会离代码太远。
 5. 如果它是 vendor-backed（Firebase/Drive/…）：先读 README 的"vendor 实现的唯一合法位置"，四条全过再动手；并且默认答案是"只写文档不写依赖"。
+6. 如果它是"两个 Tier-1 模块的粘合逻辑"：**先确认它真的需要单独成 target**（判据见 README"Tier 3 桥"）。只有当你需要"两个 Tier-1 模块不许互相依赖，但有人要用到双方"时才建桥；单侧的装配语句（`OSLogTelemetry` 的构造、`UserDefaultsUserSettingsRepository()`）继续留在组合根。
 
 ## 每个模块的核心不变量（改代码前先看一眼）
 
 - **`AppKitCommon`**：`AppResult.Failure` 只带 `any Error`，**不分类**；分类是各能力模块自己的事（`AppError`/`AuthError`/`DownloadError`/`UserSettingsError`）。`UiState` 是 struct + 可空字段，**不要**改成 enum——"加载中但已有旧数据"是合法组合。
 - **`AppKitInit`**：组内顺序**没有契约**，测试只能断言"都跑了"，不能断言顺序。`FirstFrame` 必须在首帧真的画完后触发，不许用 `Task.sleep` 猜。
-- **`AppKitNet`**：`safeApiCall` 是 `throws` 的，**只**为了把 `CancellationError` 原样抛出去——绝不把取消变成 `.failure`。`RetryInterceptor` 只重试幂等方法、只对 5xx/429 生效、429 优先读 `Retry-After`。超时/取消策略住在 `HttpClientFactory`，**派生新 client 而不是改共享 client 的 timeout**（ADR 0013/0012 的同一条推理）。
+- **`AppKitNet`**：`safeApiCall` 是 `throws` 的，**只**为了把 `CancellationError` 原样抛出去——绝不把取消变成 `.failure`。`RetryInterceptor` 只重试幂等方法、只对 5xx/429 生效、429 优先读 `Retry-After`。超时/取消策略住在 `HttpClientFactory`，**派生新 client 而不是改共享 client 的 timeout**（ADR 0013/0012 的同一条推理）。`HTTPRequestInterceptor` 是**唯一**的凭证/追踪接缝：`decorate` 只跑一次（不随重试重跑），`authorizeRetry` 每个 `send` **最多一次**，它的重试预算与 `RetryPolicy.maxRetries` **互不相干**（凭证刷新不是传输重试，`POST` 也要能被重放一次），拦截器抛出的错误**不** 过 `AppError.classify`（凭证失败不是传输失败）。`nil` interceptor 必须保持"零装饰、401 不重试"的原行为。
+- **`AppKitAuthNetBridge`**：`Authorization` 的拼法只在 `AuthHeader` 里；调用点自己设了 header 就**不覆盖**；未登录（`currentToken()` 抛 `AuthError`）时**发裸请求**而不是本地失败（公开端点要能用，受保护端点用 401 回答才是诚实的）；刷新给出**同一个** token 时放弃（否则下一跳还是 401）；**并发 401 只刷一次**（`SingleFlightTokenRefresh`，actor + 共享 in-flight `Task`），但刷新结束后新出现的 401 仍然要能再刷一次。刷新失败抛 `AuthError`（这是与 Android 的刻意差异，见 README）。
+- **`AppKitNetTelemetryBridge`**：`NetworkRequestMetrics` → `NetworkRequestReport` 逐字段映射，`httpStatus == nil` 表示传输失败，**不许**折算成 `0`/`-1`；桥里**不判** `isEnabled`（门控是后端的责任，`NoOpTelemetry` 已经让"关闭"免费）。
 - **`AppKitData`**：写内存先于写盘，`observe()` 必须先吐当前值。存储是**一个 JSON blob**，不是一字段一键——加字段才不需要迁移。
 - **`AppKitTelemetry`**：**崩溃永不采样**，`SamplingTelemetry`/`CompositeTelemetry` 两处都必须无条件转发。后端永不自己注册，注册是组合根的事。
 - **`AppKitAuth`**：冷启动的初始状态必须是 `.unknown`，不是 `.signedOut`（否则会闪一帧登录页）。`.unknown` **不算**已登出。`SessionScopedStore` 的实现必须幂等且**不许抛**。`.invalidCredentials` 的文案必须中立（枚举保护开启时"密码错"和"没这个号"无法区分）。
@@ -68,7 +72,9 @@ swift build --target AppKitLogKit          # 验证某个 target 真的零内部
 
 ## 已知会坑到你的地方
 
-- `Package.swift` 里 target 顺序、`products` 列表、`requiredLibraryTargets` 三份手写清单必须同步——这和 Android 侧 `settings.gradle.kts`/`sdkModules`/`sdk-bom` 三处漂移是同一种病，脚本只能检查其中一部分（target 存在性 + 边），**products 是否齐全靠人**。
+- `Package.swift` 里 target 顺序、`products` 列表、`requiredLibraryTargets` 三份手写清单必须同步——这和 Android 侧 `settings.gradle.kts`/`sdkModules`/`sdk-bom` 三处漂移是同一种病，脚本只能检查其中一部分（target 存在性 + 边），**products 是否齐全靠人**。两个桥是 products（宿主必须 `import` 它们），但它们**不得**成为任何包内 target 的依赖。
+- `SingleFlightTokenRefresh.token()` 在 **actor 内部** `await` 自己的 `Task`，`defer` 的清理要等 `await` 返回后才生效——不要"优化"成 `withCheckedContinuation` + 手写等待队列，也不要把它改成 `class + NSLock`（`NSLock` 跨 `await` 持有是死锁，编译器也会拦）。
+- 桥的测试用 `URLProtocol` 桩（`StubURLProtocol` / `InterceptorStubURLProtocol`）而不是 mock 掉 `URLSessionHttpClient`：断言的是"第二次真的发了什么 header"，只有真 `URLSession` 才证明这件事。桩是**静态可变状态**，每个测试的 `setUp` 必须 `reset`，否则用例之间会互相污染。
 - `LogKit` 的 `stats()` / `flushBlocking()` 内部用 `writerQueue.sync`，**不要在 writer 队列上调用**（会死锁）；`flushBlocking` 也不要在 UI 线程上调用，它存在的意义就是给"马上要崩/马上要退出"的场景用。
 - `Downloader` 是 `actor`；它的 `run(id:)` 失败时会把原因写进 `state` 并且仍然 `throw`，两条路都要看。
 - 改了 `BuiltInRecipientKey` 之后，**旧私钥仍能解旧档**，别把旧私钥丢了。

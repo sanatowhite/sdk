@@ -19,19 +19,28 @@ public final class URLSessionHttpClient: HttpClient {
     private let session: URLSession
     private let retryInterceptor: RetryInterceptor
     private let metricsSink: NetworkMetricsSink?
+    private let requestInterceptor: (any HTTPRequestInterceptor)?
     private let sleeper: @Sendable (Double) async -> Void
 
-    /// - Parameter sleeper: injectable so a test can observe backoff without waiting.
-    ///   Production default really sleeps.
+    /// - Parameters:
+    ///   - metricsSink: where per-request timings go (see `NetworkMetricsSink`).
+    ///   - requestInterceptor: optional credential/tracing seam. `nil` is the default and
+    ///     keeps the client exactly as it behaved before this parameter existed — the whole
+    ///     reason the seam is a defaulted parameter accepting an `AppKitNet`-owned protocol
+    ///     rather than a dependency on `AppKitAuth`.
+    ///   - sleeper: injectable so a test can observe backoff without waiting.
+    ///     Production default really sleeps.
     public init(
         session: URLSession = .shared,
         retryPolicy: RetryPolicy = RetryPolicy(),
         metricsSink: NetworkMetricsSink? = nil,
+        requestInterceptor: (any HTTPRequestInterceptor)? = nil,
         sleeper: @escaping @Sendable (Double) async -> Void = URLSessionHttpClient.realSleep
     ) {
         self.session = session
         self.retryInterceptor = RetryInterceptor(policy: retryPolicy)
         self.metricsSink = metricsSink
+        self.requestInterceptor = requestInterceptor
         self.sleeper = sleeper
     }
 
@@ -50,30 +59,59 @@ public final class URLSessionHttpClient: HttpClient {
 
     public func sendAcceptingHTTPErrors(_ request: HttpRequest) async throws -> HttpResponse {
         var attempt = 0
+        // Decorated exactly once, outside the retry loop: re-decorating a retried request would
+        // re-read a token that the 401 path just replaced. Interceptor errors are deliberately
+        // *not* classified into `AppError` — a token failure is not a transport failure.
+        var current = try await decorate(request)
+        var usedAuthorizedRetry = false
+
         while true {
             let startedAt = DispatchTime.now().uptimeNanoseconds
+            let response: HttpResponse
             do {
-                let response = try await perform(request)
-                report(request: request, status: response.status, startedAt: startedAt, failed: !response.isSuccessful)
-
-                let decision = retryInterceptor.decide(
-                    method: request.method,
-                    attempt: attempt,
-                    status: response.status,
-                    retryAfterHeader: response.header("Retry-After")
-                )
-                guard case let .retry(afterSeconds) = decision else { return response }
-                attempt += 1
-                await sleeper(afterSeconds)
+                response = try await perform(current)
             } catch {
                 // Cancellation is never retried and never wrapped — swallowing a cancel is
                 // how a "dismissed" screen keeps a request running.
                 if error is CancellationError { throw error }
-                let appError = AppError.classify(error)
-                report(request: request, status: nil, startedAt: startedAt, failed: true)
-                throw appError
+                report(request: current, status: nil, startedAt: startedAt, failed: true)
+                throw AppError.classify(error)
             }
+            report(request: current, status: response.status, startedAt: startedAt, failed: !response.isSuccessful)
+
+            // 401 self-heal: at most one replacement attempt per call. The budget is separate
+            // from `RetryPolicy.maxRetries` on purpose — a credential refresh is not a
+            // transient-error retry, and it must not eat the idempotency budget of a POST.
+            if response.status == 401, !usedAuthorizedRetry,
+               let retried = try await authorizeRetry(for: current, response: response) {
+                usedAuthorizedRetry = true
+                current = retried
+                continue
+            }
+
+            let decision = retryInterceptor.decide(
+                method: current.method,
+                attempt: attempt,
+                status: response.status,
+                retryAfterHeader: response.header("Retry-After")
+            )
+            guard case let .retry(afterSeconds) = decision else { return response }
+            attempt += 1
+            await sleeper(afterSeconds)
         }
+    }
+
+    private func decorate(_ request: HttpRequest) async throws -> HttpRequest {
+        guard let requestInterceptor else { return request }
+        return try await requestInterceptor.decorate(request)
+    }
+
+    private func authorizeRetry(
+        for request: HttpRequest,
+        response: HttpResponse
+    ) async throws -> HttpRequest? {
+        guard let requestInterceptor else { return nil }
+        return try await requestInterceptor.authorizeRetry(for: request, response: response)
     }
 
     private func perform(_ request: HttpRequest) async throws -> HttpResponse {

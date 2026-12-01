@@ -16,7 +16,7 @@
 
 ## Decision
 
-### 1. `ios/` 是一个独立的 SPM 包，17 个 library target 与 Android 一一对应
+### 1. `ios/` 是一个独立的 SPM 包，19 个 library target 与 Android 一一对应
 
 命名规则机械可推导：`core-common` → `AppKitCommon`，`feature-settings` → `FeatureSettings`
 （去掉 `:` 与连字符）。完整映射表在 `ios/README.md`。
@@ -35,12 +35,26 @@
 
 ### 3. 没有 DI 框架，装配是"协议 + 一个组合根"
 
-Android 的 6 个 `-hilt` 伴生模块在 iOS 侧**不建**。原因不是偷懒：让每个模块依赖某个 DI
+Android 的 6 个 `-hilt` 伴生模块在 iOS 侧**不建**（例外见下面第 3b 条）。原因不是偷懒：让每个模块依赖某个 DI
 框架，等于给每个模块加一条指向框架的外部边，而框架既不是 Tier 1 也不是 Tier 0，四层规则
 会立刻失效。替代方案是 `ios/Examples/Composition/Composition.swift`——一个约 150 行的
 组合根，逐段对应那 6 个 Hilt 模块，也是"跨 Tier 1 边界的两条桥"（`NetworkMetricsSink → Telemetry`、
 `AuthTokenProvider → WebSocketTokenProvider`）唯一允许存在的地方，和 Android 把它们关在
 `-hilt` 模块里的思路一致。
+
+### 3b. 但两个 Tier-3 桥是**真 target**，不是组合根里的代码
+
+`auth-net-hilt` / `net-telemetry-hilt` 不是"装配细节"，它们是 Android 侧唯一允许跨越
+Tier-1 边界的两个地方。把它们留在组合根示例里等于把这条规则变成一段没有机检的注释，
+所以 iOS 侧建了两个真 target：`AppKitAuthNetBridge`（`Authorization` 注入 + 401 单飞
+刷新重放一次 + WebSocket token 适配）和 `AppKitNetTelemetryBridge`（`NetworkMetricsSink`
+→ `Telemetry`）。规则同样进脚本：桥的依赖必须**正好**是自己那两个 Tier-1 侧，且
+**包内任何 library target 都不得依赖桥**——只有宿主的组合根可以。
+
+代价是 `AppKitNet` 必须提供一个接缝。做法是 additive 的：新增 `HTTPRequestInterceptor`
+协议（`decorate` + `authorizeRetry` 两个钩子，对应 OkHttp 的 `Interceptor` + `Authenticator`）
+和两个带 `nil` 默认值的构造参数，既有签名一个没改，`AppKitNet` 依旧 import 不到
+`AppKitAuth`。
 
 ### 4. vendor leaf 只写文档，不加依赖
 
@@ -77,6 +91,6 @@ XCTest 随 Xcode 提供，不随 Command Line Tools 提供。`xcode-select -p` �
   downloadkit 的并发上限没真正执行——10 条都在 `ios/README.md` 的"待办"里，别当完成品用。
 - **`ios/` 可以整个删掉**，不影响 Android 构建的任何一行（没有 `settings.gradle.kts`
   引用，没有 Gradle 任务依赖）。反之亦然。
-- 验证矩阵（本次全绿）：`swift build`（clean，0 warning）、`swift test`（17 个 test bundle
+- 验证矩阵（本次全绿）：`swift build`（clean，0 warning）、`swift test`（19 个 test bundle
   全通过）、`swift Tools/check-module-graph.swift`（17 library + 17 test target，无非法边；
   脚本的失败形态——非法边、禁止边、反向依赖——也实测过会非零退出）。

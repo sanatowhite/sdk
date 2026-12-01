@@ -39,6 +39,12 @@ let package = Package(
         .library(name: "FeatureLicenses", targets: ["FeatureLicenses"]),
         .library(name: "FeatureUpdate", targets: ["FeatureUpdate"]),
         .library(name: "FeatureAuth", targets: ["FeatureAuth"]),
+        // Tier 3 — bridges between two Tier-1 modules. Vended as products because a host that
+        // wants "authenticated HTTP" or "network timings in telemetry" has to import the glue
+        // (Android publishes the same two as `-hilt` artifacts). Nothing inside this package
+        // depends on them: the host's composition root is their only consumer.
+        .library(name: "AppKitAuthNetBridge", targets: ["AppKitAuthNetBridge"]),
+        .library(name: "AppKitNetTelemetryBridge", targets: ["AppKitNetTelemetryBridge"]),
     ],
     targets: [
         // ── Tier 1: capability ───────────────────────────────────────────────
@@ -80,6 +86,19 @@ let package = Package(
             dependencies: ["AppKitAuth", "AppKitCommon", "AppKitUI"]
         ),
 
+        // ── Tier 3: bridges ──────────────────────────────────────────────────
+        // Each bridge knows exactly its own two Tier-1 sides and nothing else. No Tier-1 or
+        // Tier-2 target may depend on one of these: that edge is what would silently make
+        // `AppKitNet` (or `AppKitTelemetry`) know about auth/analytics.
+        .target(
+            name: "AppKitAuthNetBridge",
+            dependencies: ["AppKitAuth", "AppKitNet"]
+        ),
+        .target(
+            name: "AppKitNetTelemetryBridge",
+            dependencies: ["AppKitNet", "AppKitTelemetry"]
+        ),
+
         // ── Tests: one XCTest target per library target ──────────────────────
         .testTarget(name: "AppKitCommonTests", dependencies: ["AppKitCommon"]),
         .testTarget(name: "AppKitInitTests", dependencies: ["AppKitInit"]),
@@ -98,5 +117,13 @@ let package = Package(
         .testTarget(name: "FeatureLicensesTests", dependencies: ["FeatureLicenses"]),
         .testTarget(name: "FeatureUpdateTests", dependencies: ["FeatureUpdate", "AppKitUpdateChecker"]),
         .testTarget(name: "FeatureAuthTests", dependencies: ["FeatureAuth", "AppKitAuth"]),
+        .testTarget(
+            name: "AppKitAuthNetBridgeTests",
+            dependencies: ["AppKitAuthNetBridge", "AppKitAuth", "AppKitNet"]
+        ),
+        .testTarget(
+            name: "AppKitNetTelemetryBridgeTests",
+            dependencies: ["AppKitNetTelemetryBridge", "AppKitNet", "AppKitTelemetry"]
+        ),
     ]
 )

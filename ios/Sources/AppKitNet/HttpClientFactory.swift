@@ -22,6 +22,13 @@ public final class HttpClientFactory {
 
     public let retryPolicy: RetryPolicy
     public let metricsSink: NetworkMetricsSink?
+    /// Optional credential/tracing seam, handed to every client this factory builds.
+    ///
+    /// It is a parameter and not a settable property for the same reason the timeouts are
+    /// derived rather than mutated: an interceptor swapped at runtime would leave already
+    /// vended clients sending unauthenticated requests, and there would be no compile-time
+    /// trace of it.
+    public let requestInterceptor: (any HTTPRequestInterceptor)?
     public let baseConfiguration: URLSessionConfiguration
 
     private lazy var sharedSession: URLSession = {
@@ -43,10 +50,12 @@ public final class HttpClientFactory {
     public init(
         retryPolicy: RetryPolicy = RetryPolicy(),
         metricsSink: NetworkMetricsSink? = nil,
+        requestInterceptor: (any HTTPRequestInterceptor)? = nil,
         baseConfiguration: URLSessionConfiguration = .default
     ) {
         self.retryPolicy = retryPolicy
         self.metricsSink = metricsSink
+        self.requestInterceptor = requestInterceptor
         self.baseConfiguration = baseConfiguration
     }
 
@@ -55,19 +64,23 @@ public final class HttpClientFactory {
         URLSessionHttpClient(
             session: sharedSession,
             retryPolicy: retryPolicy,
-            metricsSink: metricsSink
+            metricsSink: metricsSink,
+            requestInterceptor: requestInterceptor
         )
     }
 
     /// For transfers whose duration is unbounded by design (file downloads, long polls).
     ///
     /// Retry is **off**: the download queue implements its own attempt/backoff policy, and
-    /// stacking the two multiplies retries exactly the way ADR 0013 describes.
+    /// stacking the two multiplies retries exactly the way ADR 0013 describes. The request
+    /// interceptor still applies: a download of a private file needs the same `Authorization`
+    /// header as any other call, and a 401 there is healed the same way (once).
     public func longLivedHttpClient() -> HttpClient {
         URLSessionHttpClient(
             session: longLivedSession,
             retryPolicy: .disabled,
-            metricsSink: metricsSink
+            metricsSink: metricsSink,
+            requestInterceptor: requestInterceptor
         )
     }
 
