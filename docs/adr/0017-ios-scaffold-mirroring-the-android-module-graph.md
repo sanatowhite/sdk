@@ -142,7 +142,11 @@ zip 载荷，每步一个共享 fixture 收口），下一个人照着做即可�
   都验过）、**iOS 27.0 模拟器**（iPhone 17）上 `xcodebuild test -scheme SanatoAppKit-Package` 全套通过
   ——这是唯一能覆盖 `#if canImport(UIKit)` / `MessageUI` / `MetricKit` 那半边的验证，macOS 宿主永远编不到
   （每个 library target 也都能单独 `xcodebuild -scheme <Target> -destination 'generic/platform=iOS Simulator' build`）、
-  Android 侧 `:logkit:test :logkit:apiCheck :logkit-decrypt:test spotlessCheck`。
+  Android 侧 `:logkit:test :logkit:apiCheck :logkit-decrypt:test spotlessCheck`、以及
+  `ios/Demo/run-demo.sh` 把 demo 装进 **iPhone 17 / iOS 27.0 模拟器**逐 tab 截图，其中 "Runs" 页
+  真跑能力层（logkit 安装/写入/flush/导出、设置往返、下载汇总、更新节流、备份增量、卡顿聚合、
+  网络状态）七项全绿——这一趟抓出了两个真问题：`BackupIncrement.plan` 的 `remoteEntryKeys` 文档与
+  实现相反（已改文档）、`NetworkMonitor.currentIsOnline` 在首次 path 更新前是 `false`（已写进协议注释）。
   部署目标是 iOS 27.0，见 1b。
 - **一个真实的 flake 与它的修法值得记下**：`JankSampler.flush()` 原先按 `Dictionary` 顺序
   输出每个屏幕的 `FrameReport`，字典序在两次运行之间会变，导致"按位置断言上报顺序"的测试

@@ -24,6 +24,10 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild test -scheme "SanatoAppKit-Package" -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath /tmp/iosbuild
 ```
 
+要**肉眼**看布局，跑 `./Demo/run-demo.sh`（独立 SPM 包，把 demo 装进模拟器并对每个 tab 截图）。
+Demo 不属于 SDK：不要再把它加进 `ios/Package.swift`，也不要在 `check-module-graph.swift` 里登记它——
+它是**另一个包**在按路径消费本包，这正是"宿主视角"的验证。
+
 改了任何 `#if os(iOS)` / UIKit / MetricKit / MessageUI 分支之后，**必须**跑这一条——`build-test.sh`
 绿了只说明 macOS 那半边是好的。
 

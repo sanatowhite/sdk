@@ -27,6 +27,7 @@ ios/
 ├── Sources/LogKitDecrypt/            -- 离线解密 CLI（可执行 target，不是 SDK 的一部分）
 ├── Tests/<Target>Tests/              -- 每个模块至少一个 XCTest
 ├── Examples/Composition/             -- 组合根参考实现（**不在** target 列表里，见"组合根"）
+├── Demo/                             -- 跑在模拟器上的 demo app（**独立**的 SPM 包，依赖本包）
 └── Tools/
     ├── build-test.sh                 -- 一条命令跑全部三个 gate
     ├── check-module-graph.swift      -- 4 层模块图机检（对应 Gradle 的 verifyModuleGraph）
@@ -222,6 +223,34 @@ Tier 3 桥违规长什么样（同样是真的跑出来过的输出——临时�
     under the name "bridge"
 ```
 
+### 跑一下 demo（真机级肉眼验证）
+
+`Demo/` 是一个**独立的** SPM 包（`ios/Demo/Package.swift`，按路径依赖本包），把它编成一个 app
+装进模拟器，四个 tab 分别覆盖 `AppKitUI` 的四种状态、`FeatureSettings`、`FeatureAuth` 的导航图，
+以及一个 "Runs" 页——那一页**真的**跑能力层（logkit 安装/写入/flush/导出 zip、设置读写往返、
+下载汇总口径、更新检查节流、备份增量计划、卡顿采样聚合、网络状态）并把结果逐条打在屏幕上。
+
+```bash
+cd ios && ./Demo/run-demo.sh                  # 默认 iPhone 17，四个 tab 各截一张图
+./Demo/run-demo.sh --tab runs --out ~/shots   # 只跑一个 tab
+```
+
+实测（iPhone 17 / iOS 27.0 模拟器）：四个 tab 全部正常渲染，"Runs" 七项全绿——
+
+```
+logkit install / flush / export      installed=true flushed=true files=1 keyID=3176004453 version=1 zip=805B
+AppKitData settings round-trip       write=true read themeMode=dark
+DownloadSummary byte-weighted        percent=10% active=2 queued=1 canPause=true
+UpdateChecker once-a-day throttle    first=true sameDayAgain=false
+BackupIncrement plan                 unchanged=["a"] write=["c"] prunable=["a"] orphan=["ghost"]
+JankSampler aggregates per screen    reports=["Home:2", "Settings:1"] events=["jank"]
+NetworkMonitor reachable             isOnline=false（见下）
+```
+
+`isOnline=false` 不是 bug，是 `NetworkMonitor.currentIsOnline` 的语义：刚构造的 `NWPathMonitor`
+还没收到第一次 path 更新，所以"不知道"被读成 `false`（Android 的 callback 会同步种一个初值，两端在这里
+不同）。判断必须订阅 `isOnline()` 流取第一个值——这条已写进协议的方法注释。
+
 ### 在 iOS 模拟器上跑一遍（macOS 宿主测不到的那半边）
 
 `swift test` 跑的是 macOS 宿主，`#if canImport(UIKit)` / `MessageUI` / `MetricKit` 里的代码在那边**根本
@@ -359,6 +388,10 @@ iOS 侧**现在没有**任何 vendor-backed target，也**没有**在 `Package.s
 5. **没有 Xcode 工程文件、没有 `.xcodeproj`**。SPM 包就够了；宿主用 Xcode 打开这个包或在自己的工程里加 local package 引用即可。手写 `.xcodeproj` 只会制造合并冲突。
 6. **`safemodekit` 的图标伪装做不到**。iOS 无法在运行时换 app 图标（没有 `activity-alias` 的等价物）。所以 iOS 侧的"伪装"是**场景级**：app 图标不变，进 app 先看到一张网页伪装页，需要"下拉长按 + 设备凭据验证"才进真实界面。这是能力上真实弱于 Android 的，README 和代码注释里都写死了，别当成 feature parity 去宣传。
 7. **`telemetry-firebase` / `auth-firebase` / `backupkit-drive` 只写文档**，见上一节。
+15. **`NetworkMonitor.currentIsOnline` 在拿到第一次 path 更新前是 `false`**（Android 的
+    `registerDefaultNetworkCallback` 会同步种初值）。要"未知不算离线"的语义就订阅 `isOnline()`
+    取第一个值，别把它当同步真相。
+
 12. **`DownloadSummary` 多了 `queuedCount`**：`activeCount` 仍是"正在传输"，另加"等槽位的"。
    Android 把 Queued 折进 `activeCount`，进度条分不出"在传"和"在等"；iOS 选择只增不改。
 13. **`Downloader.run(id:)` 不再抛 `already running`**：同一个 id 的并发 `run` 现在共享同一个终态

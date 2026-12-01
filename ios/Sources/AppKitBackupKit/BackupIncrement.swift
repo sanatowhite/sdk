@@ -209,9 +209,15 @@ public enum BackupIncrement {
     ///
     /// - Parameters:
     ///   - local: What the host has right now (`listRecordSummaries()`).
-    ///   - uploaded: Fingerprints of entries already written. Empty means "nothing remembered",
-    ///     which behaves like Android: presence in `remoteEntryKeys` alone decides.
-    ///   - remoteEntryKeys: Record ids decoded from the remote `entry-*.sbki` objects.
+    ///   - uploaded: Fingerprints of entries this device has written (`EntryFingerprint.record`
+    ///     values keyed by record id). **A record with no remembered fingerprint is treated as
+    ///     changed**, even when an entry for it exists remotely: remote presence only proves *some*
+    ///     backup exists, not that it is current, and the default store is in-memory (so a relaunch
+    ///     legitimately has no fingerprints). Hosts that want "skip what is already remote" must
+    ///     supply a persistent fingerprint store — that is the only safe way to answer the question.
+    ///   - remoteEntryKeys: Record **ids** decoded from the remote `entry-*.sbki` objects
+    ///     (`BackupEntryLibrary.recordId(fromObjectName:)`), *not* object names. Passing names
+    ///     silently degrades to "nothing is remote, everything is an orphan".
     ///   - snapshotTimeMillis: Logical time of the snapshot that has just been verified, or `nil`
     ///     when no snapshot was written in this run (then nothing is prunable yet).
     public static func plan(

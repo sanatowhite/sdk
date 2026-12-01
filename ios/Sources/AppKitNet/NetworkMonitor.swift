@@ -14,7 +14,15 @@ import Network
 ///   doesn't render an "unknown" state);
 /// - it emits only on transitions (`distinctUntilChanged`), never on every path update.
 public protocol NetworkMonitor: AnyObject {
-    /// Best-known current value without subscribing.
+    /// Best-known current value **without subscribing**.
+    ///
+    /// ⚠️ Read as "what we know", not "the truth": a freshly constructed monitor has not received
+    /// its first path update yet, so this returns `false` even on a perfectly connected device
+    /// (observed on the simulator and on device right after launch). Android's
+    /// `ConnectivityManager.registerDefaultNetworkCallback` seeds the value synchronously, so the
+    /// two platforms differ here. If a decision must not treat "unknown" as "offline", subscribe to
+    /// `isOnline()` first — its first element arrives within a frame or two and is the authoritative
+    /// starting value.
     var currentIsOnline: Bool { get }
 
     /// Emits the current value, then one value per transition. The stream finishes when the
