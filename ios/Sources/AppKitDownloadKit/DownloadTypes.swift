@@ -196,28 +196,54 @@ public struct DownloadSummary: Equatable, Sendable {
     }
 
     /// Derives the summary from a task list — pure, so it is testable.
+    ///
+    /// `overallPercent` follows Android's `DownloadService.summarize` exactly, because the two
+    /// halves show the user the same number and a different formula reads as a bug when a host
+    /// ships both platforms:
+    ///
+    /// - only **running** tasks count (a queued or paused task has no meaningful progress, and a
+    ///   completed one would pin the bar at a value the transfer no longer justifies);
+    /// - `-1` unless every running task's total size is known, i.e. `-1` also covers "one of them
+    ///   hasn't seen a `Content-Length` yet" — the old code here averaged whatever was known and
+    ///   reported a number, which hid exactly that case;
+    /// - otherwise it is the **byte-weighted** ratio `sum(done) / sum(total)`, not the mean of
+    ///   per-task ratios: with a 1 GB and a 10 MB file the mean says "50%" while 99% of the bytes
+    ///   are still missing.
+    ///
+    /// `activeCount`/`queuedCount` stay iOS-specific (see the type's doc comment); `canPause`
+    /// mirrors Android and means "something is transferring right now".
     public static func make(from tasks: [DownloadTask]) -> DownloadSummary {
-        let active = tasks.filter {
-            if case .running = $0.state { return true }
-            return false
+        var running: [(done: Int64, total: Int64)] = []
+        var queuedCount = 0
+        var resumable = false
+        for task in tasks {
+            switch task.state {
+            case let .running(done, total):
+                running.append((done, total))
+            case .queued:
+                queuedCount += 1
+            case .paused:
+                resumable = true
+            case .completed, .failed, .canceled:
+                break
+            }
         }
-        let queued = tasks.filter {
-            if case .queued = $0.state { return true }
-            return false
+        let allTotalsKnown = !running.isEmpty && running.allSatisfy { $0.total > 0 }
+        var percent = -1
+        if allTotalsKnown {
+            let done = running.reduce(Int64(0)) { $0 + $1.done }
+            let total = running.reduce(Int64(0)) { $0 + $1.total }
+            if total > 0 {
+                percent = Int((done * 100) / total)
+            }
         }
-        let resumable = tasks.contains {
-            if case .paused = $0.state { return true }
-            return false
-        }
-        let known = tasks.compactMap(\.state.progress)
-        let percent = known.isEmpty ? -1 : Int((known.reduce(0, +) / Double(known.count) * 100).rounded())
         return DownloadSummary(
-            activeCount: active.count,
+            activeCount: running.count,
             totalCount: tasks.count,
             overallPercent: percent,
-            canPause: !active.isEmpty,
+            canPause: !running.isEmpty,
             canResume: resumable,
-            queuedCount: queued.count
+            queuedCount: queuedCount
         )
     }
 }

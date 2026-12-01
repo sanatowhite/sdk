@@ -42,10 +42,15 @@ final class DownloadSummaryTests: XCTestCase {
         ]
         let summary = DownloadSummary.make(from: tasks)
         XCTAssertEqual(summary.activeCount, 1)
+        XCTAssertEqual(summary.queuedCount, 1)
         XCTAssertEqual(summary.totalCount, 3)
         XCTAssertTrue(summary.canPause)
         XCTAssertTrue(summary.canResume)
-        XCTAssertEqual(summary.overallPercent, 30)
+        // Byte-weighted over **running** tasks only (Android `DownloadService.summarize`): the
+        // paused and queued rows contribute nothing, so 50/100 is exactly 50 — the old code
+        // averaged the three known ratios and said 30, which no user can reconcile with a bar
+        // that only moves while something is transferring.
+        XCTAssertEqual(summary.overallPercent, 50)
     }
 
     func testUnknownTotalsReportMinusOne() {
