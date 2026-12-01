@@ -1,3 +1,4 @@
+import buildlogic.applyComposeCompileSdkFloor
 import buildlogic.lib
 import buildlogic.libs
 import com.android.build.api.dsl.LibraryExtension
@@ -20,6 +21,8 @@ class SanatoAndroidLibraryComposeConventionPlugin : Plugin<Project> {
             pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
 
             extensions.configure<LibraryExtension> {
+                // compose 1.13 起要求 compileSdk ≥ 37.1（AAR metadata），只给这一层抬。
+                applyComposeCompileSdkFloor(this)
                 buildFeatures {
                     compose = true
                 }

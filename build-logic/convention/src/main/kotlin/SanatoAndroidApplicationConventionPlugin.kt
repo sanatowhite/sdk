@@ -1,3 +1,4 @@
+import buildlogic.applyComposeCompileSdkFloor
 import buildlogic.configureAndroidCommon
 import buildlogic.configureSigning
 import buildlogic.gitShaProvider
@@ -26,6 +27,8 @@ class SanatoAndroidApplicationConventionPlugin : Plugin<Project> {
 
             extensions.configure<ApplicationExtension> {
                 configureAndroidCommon(this)
+                // :app 自己就吃 compose（buildFeatures.compose + compose 依赖）。
+                applyComposeCompileSdkFloor(this)
 
                 defaultConfig {
                     applicationId = "io.sanato.apptemplate" // bootstrap.sh 唯一的替换点

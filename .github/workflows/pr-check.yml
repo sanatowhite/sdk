@@ -48,7 +48,7 @@ jobs:
         # 捕获 api()/implementation 判定错误和 Hilt 跨模块聚合在真实 AAR 消费下
         # 是否依然成立的机制,project() 依赖的 :app 测不出这类问题。
         working-directory: checks/consumer-smoke
-        run: ./gradlew :app:assembleDebug -PsmokeVersion=0.0.0-smoke --stacktrace
+        run: ./gradlew :app:assembleDebug :kits:assembleDebug -PsmokeVersion=0.0.0-smoke --stacktrace
 
   logkit-guard:
     name: logkit-guard (:logkit)

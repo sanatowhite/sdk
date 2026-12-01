@@ -15,6 +15,8 @@
 3. **`sdk-bom` 的版本约束真的生效**——`app/build.gradle.kts` 里每个模块坐标都不写版本号,全靠 `implementation(platform("...:sdk-bom:$smokeVersion"))` 解析。
 4. **导航层的跨模块可空回调解耦**——`MainActivity` 把 `:feature-settings`/`:feature-feedback`/`:feature-licenses`/`:feature-update` 接进同一个 `NavHost`,验证它们之间不需要互相依赖也能协作。
 
+5. **"纯 Kotlin 模块不需要接入方升到 compileSdk 37.1"这条边界**——`kits/` 是一个 `compileSdkMinor = 0` 的 app，只依赖 compose-free 的模块（`updatechecker` / `logkit` 除外的全部 `*kit` + Tier-1）。它存在的唯一目的是把"哪些模块的 AAR 要求 37.1"变成编译期断言：AGP 会把库自己的 `compileSdkMinor` 写进 AAR 的 `minCompileMinorSdk`，所以只要有人把 compose 的 37.1 floor 提到全局默认，或者让某个 `*kit` 意外吃上 compose，`:kits` 会立刻红。理由与实测记录见 `docs/adr/0016-android-17-api-37-upgrade.md`。
+
 ## 怎么跑
 
 ### 本地模式(默认,用 mavenLocal())
@@ -26,7 +28,7 @@ cd ../..
 
 # 2. 回到这个独立工程,用同一个版本号编译
 cd checks/consumer-smoke
-./gradlew :app:assembleDebug -PsmokeVersion=0.0.0-smoke
+./gradlew :app:assembleDebug :kits:assembleDebug -PsmokeVersion=0.0.0-smoke
 ```
 
 不传 `-PsmokeVersion` 时,默认读仓库根目录 `gradle/version.properties` 的 `sdkVersion`——本地跑 `publishSdkToMavenLocal`(不传 `-Pversion`)时用的就是这个值,两边自动对上。

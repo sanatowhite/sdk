@@ -22,9 +22,36 @@ import org.gradle.api.Project
  */
 internal fun Project.configureAndroidCommon(extension: CommonExtension) {
     extension.compileSdk = libs.ver("compileSdk").toInt()
-    // Android 17 起 SDK 有小版本（37.0/37.1/37.2），androidx 按小版本抬 floor。
-    // 单独声明，别把 compileSdk 写成字符串 "37.1"——那是 AGP 9 之前的写法。
+    // Android 17 起 SDK 有小版本（37.0/37.1/37.2）。单独声明，别把 compileSdk
+    // 写成字符串 "37.1"——那是 AGP 9 之前的写法。
+    //
+    // ⚠️ 这个值不是内部细节：AGP 会把它逐字写进 AAR 的
+    // `minCompileMinorSdk`，接入方低于它直接编译失败。所以这里读的是**保守的默认值**，
+    // 只有 compose 消费者才通过 [applyComposeCompileSdkFloor] 抬到 37.1。
     libs.findVersion("compileSdkMinor").orElse(null)?.requiredVersion?.toIntOrNull()?.let {
         extension.compileSdkMinor = it
     }
+}
+
+/**
+ * 给"编译期吃 compose 的模块"抬 compileSdk 小版本。
+ *
+ * 为什么必须单独抬、而不是把全局默认设成 1：compose 1.13.0 的 AAR metadata 要求
+ * 接入方 compileSdk ≥ 37.1，而**我们自己编译时**也受这条约束（我们是它的消费者）。
+ * 但 AGP 默认会把"库自己的 compileSdk"写进库的 `minCompileSdk`/`minCompileMinorSdk`，
+ * 所以全局抬到 1 等于顺手把 :updatechecker / :logkit / :backupkit 这些零依赖 SDK
+ * 的接入门槛也抬到 37.1（实测过：接入方 compileSdkMinor=0 时，报错列表里就有
+ * `core-common-hilt` 这类根本不含 compose 的模块）。只给真正需要的最小集合抬，
+ * 接入方才不会被一套 UI 组件库拖着升级。
+ */
+internal fun Project.applyComposeCompileSdkFloor(extension: CommonExtension) {
+    val floor =
+        libs
+            .findVersion("composeCompileSdkMinor")
+            .orElse(null)
+            ?.requiredVersion
+            ?.toIntOrNull()
+            ?: return
+    val current = extension.compileSdkMinor ?: 0
+    if (floor > current) extension.compileSdkMinor = floor
 }

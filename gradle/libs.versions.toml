@@ -4,10 +4,15 @@ agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.14"
 compileSdk = "37"
-# Android 17 之后 SDK 进入"小版本"模型（37.0 / 37.1 / 37.2），androidx 会按
-# 小版本抬 floor：compose 1.13.0 起硬要求 37.1。这里取 1 而不是 2 —— 小版本会
-# 写进 AAR metadata 的 minCompileMinorSdk，是消费方的硬门槛，能低就低。
-compileSdkMinor = "1"
+# Android 17 起 SDK 有小版本（37.0 / 37.1 / 37.2）。这个值是**默认**，也是
+# `*kit` / Tier-1 模块**发布出去后写进 aar-metadata.properties 的
+# minCompileMinorSdk**——即接入方的硬门槛。所以默认取 0，只有不得不抬的模块才抬。
+compileSdkMinor = "0"
+# 吃 compose 的模块（:core-ui / :debug-tools / :feature-* / :app）必须抬到 37.1：
+# compose 1.13.0 自己的 AAR metadata 就是 37.1，不抬直接编译失败。这是**唯一**该
+# 抬的理由，别把全局默认一起抬——那会让 :updatechecker 这种零依赖 SDK 也要接入方
+# 先升到 37.1，白白拉高接入成本。
+composeCompileSdkMinor = "1"
 targetSdk = "37"
 minSdk = "24"
 # buildTools 不再声明：AGP 9 自己按 AGP 版本挑默认 build-tools，手写一个

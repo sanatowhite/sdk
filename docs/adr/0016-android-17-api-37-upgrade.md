@@ -1,4 +1,4 @@
-# 0016 — Android 17 (API 37) 升级：compileSdk 37.1 + targetSdk 37，以及行为变更审计
+# 0016 — Android 17 (API 37) 升级：compileSdk 37(.0/.1) + targetSdk 37，以及行为变更审计
 
 ## Context
 
@@ -15,25 +15,54 @@ Android 17 已发布（API 37），并且 SDK 从这一代开始进入**小版�
 
 ## Decision
 
-### 1. `compileSdk = 37` + `compileSdkMinor = 1`，不是 2
+### 1. compileSdk 小版本：默认 37.0，只有吃 compose 的模块抬到 37.1
 
 AGP 9 的 `CommonExtension` 有小版本专有属性 `compileSdkMinor`（
-`compileSdk = "37.1"` 那种字符串写法是 AGP 9 之前的）。小版本会逐字写进每个
+`compileSdk = "37.1"` 那种字符串写法是 AGP 9 之前的）。
+
+**关键机制（实测确认，不是推测）**：AGP 会把**库自己的 compileSdk 小版本**逐字写进
 AAR 的 `aar-metadata.properties`：
 
 ```
 minCompileSdk=37
-minCompileMinorSdk=1
+minCompileMinorSdk=<库的 compileSdkMinor>
 ```
 
-这两行是**消费方的硬门槛**——消费方低于它，AGP 编译期直接拒绝。所以取值原则是
-"够用就行"：compose 1.13.0 要 37.1，就写 1；平台上最新的 37.2 不写，否则相当于
-把整个 SDK 的消费门槛白抬一档。
+接入方低于它，AGP 在 `checkAarMetadata` 阶段直接拒绝编译。也就是说
+**"我们的 compileSdk"和"接入方的 compileSdk"是同一个数**，这不是两件事。
 
-配置在 `build-logic/convention/src/main/kotlin/buildlogic/AndroidCommon.kt`
-（`compileSdkMinor` 缺省时不设置，保持向后兼容），catalog 里是
-`compileSdkMinor = "1"`；`checks/consumer-smoke/app` 手写同一组值，因为它是一个
-**独立 Gradle build**，读不到根 catalog。
+compose 1.13.0 起，compose 自己的 AAR metadata 要求 37.1，所以**编译期吃 compose**
+的模块必须抬（否则连我们自己都编不过）。但把它设成全局默认会有个副作用：
+
+| 全局 `compileSdkMinor` | 接入方 compileSdkMinor=0 时的结果 |
+|---|---|
+| 1（第一版做法） | 失败。报错列表里**包含 `core-common-hilt`、`updatechecker` 这类根本不含 compose 的模块**——等于让"丢进任何 app 就能用"的零依赖 SDK 也被一套 UI 组件库拖着升级 |
+| 0（现在的做法） | 通过。只有真正依赖 compose 的模块（`:core-ui`、`:debug-tools`、`feature-*`）仍要求 37.1——而那个 37.1 本来就是 compose 自己提的，不是我们加的 |
+
+所以现在的结构是：
+
+- `gradle/libs.versions.toml`：`compileSdkMinor = "0"`（默认，写进 **所有** 模块的
+  AAR metadata）、`composeCompileSdkMinor = "1"`（只给 compose 层）。
+- `buildlogic/AndroidCommon.kt`：`configureAndroidCommon()` 读默认值；
+  `applyComposeCompileSdkFloor()` 只抬不改降。
+- 抬的调用点只有两个 convention plugin：`sanato.android.library.compose`
+  （`:core-ui` / `:debug-tools` / `feature-*`）和 `sanato.android.application`（`:app`）。
+  **按"模块怎么装配"决定，不按手写清单**——新加一个 compose 模块自动就对了。
+- 平台最新的 37.2 不写：小版本是接入方的硬门槛，能低就低。
+
+实测落盘的 metadata：
+
+```
+updatechecker / logkit / backupkit / safemodekit / downloadkit /
+core-common / core-net / core-telemetry / core-auth / auth-net-hilt   -> minCompileMinorSdk=0
+core-ui / debug-tools / feature-*                                     -> minCompileMinorSdk=1
+```
+
+这条边界不是靠约定守的，而是 `checks/consumer-smoke/kits` 这个**独立 build 里的 app**
+钉住的：它 `compileSdkMinor = 0`、只依赖 compose-free 模块，能编过就证明边界成立；
+把 `core-ui` 加进去就立刻红（两种失败都实测过）。谁哪天把 compose 的 floor 提到全局，
+这个模块会第一时间报警。
+
 
 ### 2. `targetSdk = 36 → 37`：先审计，再打开
 
@@ -90,9 +119,10 @@ Kotlin 2.4.21 让"所有构造参数都有默认值"的 data class 多产出一�
 
 ## Consequences
 
-- **消费方门槛变成 compileSdk 37.1**（`minCompileMinorSdk=1`）。这次升级是
-  transitively 被迫的：用 compose 1.13 的 `:core-ui` / `feature-*` 本来就要 37.1，
-  我们只是让所有模块统一，避免"同一版本里各模块门槛不一致"。
+- **消费方门槛没有整体上调**：compose 系列（`:core-ui` / `:debug-tools` / `feature-*`）
+  要 37.1，这是 compose 1.13 自己提的要求；其余模块（含 `:updatechecker` / `:logkit` /
+  `:backupkit` / `:safemodekit` / `:downloadkit` / 全部 Tier-1）仍是 **37.0**，因为它们的
+  AAR metadata 里 `minCompileMinorSdk=0`。
 - **截图基线（Roborazzi）本地验证仍然通过**：compose-bom 2026.06.01 → 2026.11.01
   没有改变现有基线（`:core-ui:verifyRoborazziDebug --rerun-tasks` 通过）。若 CI 上
   `screenshot-record.yml` 之后出现漂移，按老规矩在 CI 重录，不要本地录。

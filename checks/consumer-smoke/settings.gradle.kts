@@ -40,3 +40,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "consumer-smoke"
 include(":app")
+// compileSdk 37.0 的"纯 Kotlin 模块可消费性"断言，见 kits/build.gradle.kts 顶部注释。
+include(":kits")
