@@ -48,6 +48,12 @@ public struct DownloadRequest: Equatable, Sendable {
 
 public struct DownloadConfig {
     public var downloadDirectory: URL
+    /// Hard cap on transfers running **at the same time**.
+    ///
+    /// This is enforced by `Downloader`'s queue: extra tasks sit in `DownloadState.queued` until a
+    /// slot frees up, in `DownloadRequest.priority` order and FIFO within a band. (It used to be a
+    /// stored-but-unread field — every `run(id:)` transferred immediately, so the cap had no
+    /// effect. Same value, real behaviour now.)
     public var maxConcurrent: Int
     public var retryPolicy: DownloadRetryPolicy
     /// Whether transfers may run on a cellular connection.
@@ -72,6 +78,9 @@ public struct DownloadConfig {
     }
 }
 
+/// Retry budget for one task. A retrying transfer **keeps its concurrency slot** while it backs
+/// off (it stays `running`), so a retry can never open a second transfer, jump the queue, or be
+/// starved by it — it is bounded by `maxAttempts` and gives the slot back as soon as they run out.
 public struct DownloadRetryPolicy: Equatable, Sendable {
     public var maxAttempts: Int
     public var baseDelaySeconds: Double
@@ -116,6 +125,12 @@ public enum DownloadError: Error, LocalizedError {
 /// `sealed`-style state — `failed` must carry *why*, `running`/`paused` must carry *how far*,
 /// so an enum rather than a flag set (same reasoning as the Android type).
 public enum DownloadState {
+    /// Registered and submitted, **waiting for a concurrency slot** — no transfer is in flight and
+    /// no request has been made. This is `DownloadConfig.maxConcurrent` in observable form: with a
+    /// cap of 2 and five submitted tasks, three of them are `.queued`.
+    ///
+    /// (Android's `DownloadState.Queued` carries exactly the same meaning: "persisted, not yet
+    /// handed to the engine".)
     case queued
     case running(bytesDownloaded: Int64, totalBytes: Int64)
     case paused(bytesDownloaded: Int64, totalBytes: Int64)
@@ -150,16 +165,30 @@ public struct DownloadTask {
 }
 
 /// One row of the queue-level summary the notifier renders.
+///
+/// `queuedCount` is iOS-specific: Android folds waiting tasks into `activeCount` (`Running` ∪
+/// `Queued`). Keeping them separate is what lets a host say "2 downloading, 3 waiting" instead of
+/// "5 in progress", and lets the notifier's progress bar ignore tasks that have not started.
+/// `activeCount` here still means **transferring right now**.
 public struct DownloadSummary: Equatable, Sendable {
     public let activeCount: Int
+    public let queuedCount: Int
     public let totalCount: Int
     /// `-1` while at least one active task's total size is unknown.
     public let overallPercent: Int
     public let canPause: Bool
     public let canResume: Bool
 
-    public init(activeCount: Int, totalCount: Int, overallPercent: Int, canPause: Bool, canResume: Bool) {
+    public init(
+        activeCount: Int,
+        totalCount: Int,
+        overallPercent: Int,
+        canPause: Bool,
+        canResume: Bool,
+        queuedCount: Int = 0
+    ) {
         self.activeCount = activeCount
+        self.queuedCount = queuedCount
         self.totalCount = totalCount
         self.overallPercent = overallPercent
         self.canPause = canPause
@@ -170,6 +199,10 @@ public struct DownloadSummary: Equatable, Sendable {
     public static func make(from tasks: [DownloadTask]) -> DownloadSummary {
         let active = tasks.filter {
             if case .running = $0.state { return true }
+            return false
+        }
+        let queued = tasks.filter {
+            if case .queued = $0.state { return true }
             return false
         }
         let resumable = tasks.contains {
@@ -183,7 +216,8 @@ public struct DownloadSummary: Equatable, Sendable {
             totalCount: tasks.count,
             overallPercent: percent,
             canPause: !active.isEmpty,
-            canResume: resumable
+            canResume: resumable,
+            queuedCount: queued.count
         )
     }
 }

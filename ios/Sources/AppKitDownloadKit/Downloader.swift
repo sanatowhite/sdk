@@ -4,243 +4,617 @@ import Foundation
 
 /// The queue. One actor owns every transfer so state transitions cannot interleave.
 ///
-/// Shape mirrors Android `:downloadkit`'s `Downloader`, minus the parts iOS has no equivalent
-/// for: no foreground service (a `NoOpDownloadNotifier` is the default), no WorkManager, no
-/// notification permission the library can request on its own behalf.
+/// Shape mirrors Android `:downloadkit`'s `queue/DownloadQueue.kt`, minus the parts iOS has no
+/// equivalent for: no foreground service (a `NoOpDownloadNotifier` is the default), no
+/// WorkManager, no notification permission the library can request on its own behalf.
+///
+/// ## Concurrency (this is the part that used to be missing)
+///
+/// `DownloadConfig.maxConcurrent` is now **enforced**. Before the queue existed it was a stored
+/// field nothing read: every `run(id:)` call transferred immediately, so N calls meant N parallel
+/// transfers and `maxConcurrent` was a lie. Now at most `maxConcurrent` transfers run at once and
+/// everything else waits its turn.
+///
+/// One concurrency slot == one entry in `workers`, so `workers.count` *is* the live slot count.
+/// There is no `Semaphore`/`Mutex` alongside it: like the Android loop, only actor-isolated code
+/// ever decides "start the next one", so comparing that count against the config is the whole
+/// cap. `waiting` is the queue itself — a list of ids, appended in submission order, and the next
+/// candidate is the highest `DownloadRequest.priority`, ties broken by submission order (exactly
+/// Android's `scheduleNext`: `maxByOrNull { priority }` over a `LinkedHashMap`).
+///
+/// ## Phases
+///
+/// ```
+///                    enqueue
+///   (unknown) ────────────────► queued ──slot──► running ──transfer ok──► completed  (terminal)
+///                                │  ▲             │   │
+///                     pause()    │  │  resume()   │   │  retryable failure
+///                                ▼  │  / start()  │   └──► running   (same slot, same FIFO
+///                              paused ◄───────────┘        position, bounded by maxAttempts)
+///                                │                 │
+///                    cancel()    │                 │ cancel()
+///                                ▼                 ▼
+///                             canceled  (terminal — the `.part` file is deleted)
+///                                ▲
+///                        failed ─┘  (retries exhausted; `.part` kept for resume())
+/// ```
+///
+/// Two transitions deserve a note:
+///
+/// - **A retrying transfer keeps its slot.** It does not go back to `queued`; it stays `running`
+///   through its backoff and retries itself, so a retry can never open a second transfer, never
+///   overtake anything, and never gets starved *by* the queue — it is bounded by
+///   `DownloadRetryPolicy.maxAttempts` and releases the slot the moment it gives up (`failed`).
+///   Android's `handleAttemptFailed` is explicit about the same thing.
+/// - **Pausing a running transfer releases the slot immediately**, and the bytes already written
+///   stay in the `.part` file. Because the next attempt re-reads that file's size to build its
+///   `Range` header, pause/resume cannot lose the resume offset. Only `cancel` deletes it.
 public actor Downloader {
+    // MARK: - Stored state
+
     private let config: DownloadConfig
     private let notifier: any DownloadNotifier
     private let metricsSink: (any NetworkMetricsSink)?
-    private let delegate: DownloadDelegate
-    private let session: URLSession
-    private var tasks: [String: DownloadTask] = [:]
-    private var running: Set<String> = []
+    private let transport: any DownloadTransport
+
+    /// Every known task, keyed by `DownloadRequest.taskID`.
+    private var entries: [String: Entry] = [:]
+    /// Ids waiting for a slot, in submission order. Holds only `.queued` entries.
+    private var waiting: [String] = []
+    /// One entry per occupied concurrency slot. `workers.count` is the cap's only counter.
+    private var workers: [String: Task<Void, Never>] = [:]
+    /// Callers parked in `run(id:)`, resumed when their task reaches a terminal phase.
+    private var waiters: [String: [CheckedContinuation<URL, any Error>]] = [:]
+    /// The last summary handed to the notifier — the coalescing key. See `publish()`.
+    private var lastNotified: DownloadSummary?
+    /// Submission counter, so "FIFO within a priority band" survives a `Dictionary`'s lack of order.
+    private var nextSequence = 0
 
     public init(
         config: DownloadConfig,
         notifier: any DownloadNotifier = NoOpDownloadNotifier.shared,
         metricsSink: (any NetworkMetricsSink)? = nil,
-        sessionConfiguration: URLSessionConfiguration = .default
+        sessionConfiguration: URLSessionConfiguration = .default,
+        transport: (any DownloadTransport)? = nil
     ) {
         self.config = config
         self.notifier = notifier
         self.metricsSink = metricsSink
-        let delegate = DownloadDelegate()
-        self.delegate = delegate
-        self.session = URLSession(
-            configuration: sessionConfiguration,
-            delegate: delegate,
-            delegateQueue: nil
-        )
+        self.transport = transport ?? URLSessionDownloadTransport(configuration: sessionConfiguration)
     }
+
+    // MARK: - Registration
 
     /// Registers (or returns) a task. `id` is derived from the request, so an equivalent request
     /// resumes the same on-disk task rather than duplicating it.
+    ///
+    /// Registering does **not** start a transfer — call `start(id:)`/`startAll()`/`run(id:)` for
+    /// that. That split is why `enqueue` can still report "there is a `.part` file, you are
+    /// resumable" before anything touches the network.
+    ///
+    /// A task that already reached a terminal phase (`completed`/`canceled`) is replaced by a
+    /// fresh `queued` entry, matching Android's `handleEnqueue` — otherwise a cancelled request
+    /// could never be enqueued again.
     @discardableResult
     public func enqueue(_ request: DownloadRequest) -> DownloadTask {
         let id = request.taskID
-        if let existing = tasks[id] { return existing }
+        if let existing = entries[id], !existing.phase.isTerminal {
+            return publicTask(id: id, entry: existing)
+        }
+        var entry = Entry(
+            request: request,
+            phase: .queued,
+            bytesDownloaded: 0,
+            totalBytes: -1,
+            lastError: nil,
+            generation: 0,
+            sequence: nextSequence
+        )
+        nextSequence += 1
         // A `.part` file from a previous launch means "resume", even before the transfer starts.
-        let partURL = self.partURL(for: request)
-        var state: DownloadState = .queued
-        if let size = Self.fileSize(partURL), size > 0 {
-            state = .paused(bytesDownloaded: size, totalBytes: -1)
+        if let resumedBytes = Self.fileSize(partURL(for: request)), resumedBytes > 0 {
+            entry.phase = .paused
+            entry.bytesDownloaded = resumedBytes
         }
-        let task = DownloadTask(id: id, request: request, state: state)
-        tasks[id] = task
-        return task
+        entries[id] = entry
+        publish()
+        return publicTask(id: id, entry: entry)
     }
 
-    public func task(id: String) -> DownloadTask? { tasks[id] }
+    public func task(id: String) -> DownloadTask? {
+        entries[id].map { publicTask(id: id, entry: $0) }
+    }
 
+    /// Every known task: `priority` descending, ties by submission order (the same order the
+    /// scheduler uses, so "the first row is the next thing to run" holds).
     public var allTasks: [DownloadTask] {
-        tasks.values.sorted { lhs, rhs in
-            if lhs.request.priority != rhs.request.priority {
-                return lhs.request.priority > rhs.request.priority
+        entries
+            .sorted { lhs, rhs in
+                if lhs.value.request.priority != rhs.value.request.priority {
+                    return lhs.value.request.priority > rhs.value.request.priority
+                }
+                return lhs.value.sequence < rhs.value.sequence
             }
-            return lhs.id < rhs.id
+            .map { publicTask(id: $0.key, entry: $0.value) }
+    }
+
+    /// The queue's current shape, as the notifier last saw it.
+    public var summary: DownloadSummary {
+        DownloadSummary.make(from: allTasks)
+    }
+
+    // MARK: - Driving the queue
+
+    /// Submits a task to the queue without waiting for it to finish.
+    ///
+    /// `.paused`/`.failed` are re-queued (same as `resume(id:)`); `queued` is a no-op beyond a
+    /// `pump()`; `running` and terminal phases are no-ops.
+    public func start(id: String) async {
+        submit(id: id)
+    }
+
+    /// Submits every known task that isn't already running or terminal, in submission order.
+    public func startAll() async {
+        for entry in entries.values.sorted(by: { $0.sequence < $1.sequence }) {
+            submit(id: entry.request.taskID)
         }
     }
 
-    /// Runs the transfer (resuming from the existing `.part` file when there is one).
+    /// Re-queues a `paused` or `failed` task (`DownloadState.Queued` until a slot frees up).
+    ///
+    /// This is the "resume" half of pause/resume; the byte offset is not something the caller
+    /// supplies — the queue reads it back from the `.part` file, which is why a paused transfer
+    /// continues with a `Range` request instead of restarting.
+    public func resume(id: String) async {
+        guard let entry = entries[id] else { return }
+        switch entry.phase {
+        case .paused, .failed:
+            submit(id: id)
+        case .queued, .running, .completed, .canceled:
+            return
+        }
+    }
+
+    /// Runs the transfer to completion, going through the queue's concurrency cap.
     ///
     /// Returns the finished file's URL. Every failure is also reflected in `state`, so a caller
     /// that ignores the return value still sees what happened.
+    ///
+    /// Concurrent calls for the *same* id no longer throw "already running": they all park on the
+    /// same terminal phase and get the same answer (previously the second call failed). A task
+    /// paused while someone is waiting stays parked — resume it and the wait continues, cancel it
+    /// and the wait returns `.cancelled`.
     @discardableResult
     public func run(id: String) async throws -> URL {
-        guard let task = tasks[id] else { throw DownloadError.unexpectedResponse(httpCode: -1, detail: "unknown task \(id)") }
-        guard !running.contains(id) else {
-            throw DownloadError.unexpectedResponse(httpCode: -1, detail: "already running")
+        guard entries[id] != nil else {
+            throw DownloadError.unexpectedResponse(httpCode: -1, detail: "unknown task \(id)")
         }
-        running.insert(id)
-        defer { running.remove(id) }
+        if let outcome = terminalOutcome(id: id) {
+            return try outcome.get()
+        }
+        submit(id: id)
+        return try await withCheckedThrowingContinuation { continuation in
+            waiters[id, default: []].append(continuation)
+        }
+    }
 
-        let request = task.request
+    // MARK: - Pause / cancel
+
+    /// Stops a `running` or `queued` task, keeping the `.part` file for `resume(id:)` to continue.
+    ///
+    /// For a running transfer the slots are released only after the cancelled worker has actually
+    /// unwound: two attempts appending to the same `.part` file at once is the one corruption this
+    /// queue must never allow. That wait happens off the actor (it awaits the worker's task), so it
+    /// does not block other transitions.
+    public func pause(id: String) async {
+        guard let entry = entries[id] else { return }
+        switch entry.phase {
+        case .queued:
+            waiting.removeAll { $0 == id }
+            guard var current = entries[id], current.phase == .queued else { return }
+            current.phase = .paused
+            current.generation += 1
+            current.bytesDownloaded = Self.fileSize(partURL(for: current.request)) ?? current.bytesDownloaded
+            entries[id] = current
+            publish()
+            pump()
+        case .running:
+            await stopWorker(id: id)
+            // The worker may have finished the transfer while the cancellation was in flight; in
+            // that case its terminal phase wins and there is nothing to pause.
+            guard var current = entries[id], current.phase == .running else { return }
+            current.phase = .paused
+            current.generation += 1
+            current.bytesDownloaded = Self.fileSize(partURL(for: current.request)) ?? current.bytesDownloaded
+            entries[id] = current
+            publish()
+            pump()
+        case .paused, .failed, .completed, .canceled:
+            return
+        }
+    }
+
+    /// Drops the task and its `.part` file — nothing left to resume, unlike `pause`.
+    public func cancel(id: String) async {
+        guard let entry = entries[id], !entry.phase.isTerminal else { return }
+        waiting.removeAll { $0 == id }
+        await stopWorker(id: id)
+        guard var current = entries[id], !current.phase.isTerminal else { return }
+        // Delete only once no worker can be writing to it any more (see `stopWorker`).
+        try? FileManager.default.removeItem(at: partURL(for: current.request))
+        current.phase = .canceled
+        current.generation += 1
+        current.bytesDownloaded = 0
+        current.totalBytes = -1
+        current.lastError = nil
+        entries[id] = current
+        resolveWaiters(id: id, with: .failure(DownloadError.cancelled))
+        publish()
+        pump()
+    }
+
+    public func cancelAll() async {
+        let pending = entries
+            .filter { !$0.value.phase.isTerminal }
+            .sorted { $0.value.sequence < $1.value.sequence }
+            .map(\.key)
+        for id in pending {
+            await cancel(id: id)
+        }
+    }
+
+    // MARK: - Scheduling
+
+    /// Submits one id. Never awaits, so callers stay atomic with respect to the actor.
+    private func submit(id: String) {
+        guard var entry = entries[id] else { return }
+        switch entry.phase {
+        case .queued:
+            if !waiting.contains(id) {
+                waiting.append(id)
+            }
+        case .paused, .failed:
+            entry.phase = .queued
+            entries[id] = entry
+            if !waiting.contains(id) {
+                waiting.append(id)
+            }
+            publish()
+        case .running, .completed, .canceled:
+            return
+        }
+        pump()
+    }
+
+    /// Fills every free slot. The only place a worker is ever created.
+    private func pump() {
+        while workers.count < config.maxConcurrent {
+            guard let id = nextCandidate() else { return }
+            let occupied = workers.count
+            startWorker(id: id)
+            // Defensive: if a future edit ever makes `startWorker` bail without taking a slot,
+            // the loop below would spin forever *inside an actor* — an unkillable hang — so bail
+            // out on "no progress" instead.
+            if workers.count == occupied { return }
+        }
+    }
+
+    /// Highest priority wins; ties keep submission order because `waiting` is append-ordered and
+    /// only a *strictly* greater priority replaces the current best.
+    private func nextCandidate() -> String? {
+        var best: String?
+        var bestPriority = Int.min
+        for id in waiting {
+            guard let entry = entries[id], entry.phase == .queued else { continue }
+            if entry.request.priority > bestPriority {
+                best = id
+                bestPriority = entry.request.priority
+            }
+        }
+        return best
+    }
+
+    private func startWorker(id: String) {
+        guard var entry = entries[id], entry.phase == .queued else { return }
+        waiting.removeAll { $0 == id }
+        entry.phase = .running
+        entry.generation += 1
+        let generation = entry.generation
+        entries[id] = entry
+
+        let request = entry.request
+        let partURL = partURL(for: request)
         let destination = destinationURL(for: request)
-        let partURL = self.partURL(for: request)
+        let retryPolicy = config.retryPolicy
+        let transport = self.transport
+
+        workers[id] = Task { [weak self] in
+            guard let self else { return }
+            await self.runWorker(
+                id: id,
+                generation: generation,
+                request: request,
+                partURL: partURL,
+                destination: destination,
+                retryPolicy: retryPolicy,
+                transport: transport
+            )
+        }
+        publish()
+    }
+
+    /// Cancels a worker and waits for it to unwind. `await` releases the actor, so the worker can
+    /// reach its own cleanup while this is suspended.
+    private func stopWorker(id: String) async {
+        guard let worker = workers.removeValue(forKey: id) else { return }
+        worker.cancel()
+        await worker.value
+    }
+
+    // MARK: - The worker (off the actor; touches state only through the methods below)
+
+    /// One transfer, with its own local retry budget — mirroring Android's `runWorker`, which owns
+    /// `attempt`/`resume` locally and talks to the loop only through events.
+    private nonisolated func runWorker(
+        id: String,
+        generation: Int,
+        request: DownloadRequest,
+        partURL: URL,
+        destination: URL,
+        retryPolicy: DownloadRetryPolicy,
+        transport: any DownloadTransport
+    ) async {
+        let startedAt = DispatchTime.now().uptimeNanoseconds
         try? FileManager.default.createDirectory(
             at: destination.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
 
         var attempt = 0
-        var lastError: (any Error)?
-        let startedAt = DispatchTime.now().uptimeNanoseconds
+        var lastError: DownloadError?
 
-        while attempt < config.retryPolicy.maxAttempts {
+        while attempt < retryPolicy.maxAttempts {
+            if Task.isCancelled {
+                await abandonWorker(id: id, generation: generation)
+                return
+            }
             attempt += 1
+            // Recomputed every attempt (not cached): a pause between attempts must not lose the
+            // offset the `.part` file already holds.
             let resumeFrom = Self.fileSize(partURL) ?? 0
+            let transferRequest = DownloadTransferRequest(
+                url: request.url,
+                headers: request.headers,
+                resumeFrom: resumeFrom,
+                destination: partURL
+            )
             do {
-                let total = try await transfer(
-                    request: request,
-                    partURL: partURL,
-                    resumeFrom: resumeFrom
-                )
+                let result = try await transport.transfer(transferRequest) { written, total in
+                    await applyProgress(id: id, generation: generation, written: written, total: total)
+                }
+
                 if let expected = request.sha256 {
                     let actual = try FileChecksum.sha256Hex(of: partURL)
                     guard actual.caseInsensitiveCompare(expected) == .orderedSame else {
-                        throw DownloadError.checksumMismatch(expected: expected, actual: actual)
+                        // Not retryable: the same bytes would mismatch again.
+                        await finishFailed(
+                            id: id,
+                            generation: generation,
+                            request: request,
+                            error: .checksumMismatch(expected: expected, actual: actual),
+                            bytes: result.bytesOnDisk,
+                            total: result.totalBytes,
+                            startedAt: startedAt
+                        )
+                        return
                     }
                 }
-                if FileManager.default.fileExists(atPath: destination.path) {
-                    try? FileManager.default.removeItem(at: destination)
-                }
-                try FileManager.default.moveItem(at: partURL, to: destination)
-                tasks[id]?.state = .completed(fileURL: destination, totalBytes: total)
-                report(request: request, status: 200, startedAt: startedAt, failed: false)
-                await notify()
-                return destination
-            } catch is CancellationError {
-                tasks[id]?.state = .canceled
-                await notify()
-                throw DownloadError.cancelled
-            } catch {
-                lastError = error
-                if let downloadError = error as? DownloadError {
-                    if case .cancelled = downloadError { break }
-                    // A checksum mismatch is not retryable: downloading the same bytes again
-                    // produces the same mismatch unless the server content changed.
-                    if case .checksumMismatch = downloadError { break }
-                }
-                let pauseState = DownloadState.paused(
-                    bytesDownloaded: Self.fileSize(partURL) ?? 0,
-                    totalBytes: -1
+
+                await finishCompleted(
+                    id: id,
+                    generation: generation,
+                    request: request,
+                    destination: destination,
+                    partURL: partURL,
+                    totalBytes: max(result.totalBytes, result.bytesOnDisk),
+                    startedAt: startedAt
                 )
-                tasks[id]?.state = pauseState
-                await notify()
-                if attempt < config.retryPolicy.maxAttempts {
-                    let delay = config.retryPolicy.delaySeconds(attempt: attempt)
+                return
+            } catch {
+                if Task.isCancelled || Self.isCancellation(error) {
+                    await abandonWorker(id: id, generation: generation)
+                    return
+                }
+                let downloadError = Self.classify(error)
+                lastError = downloadError
+                if attempt >= retryPolicy.maxAttempts {
+                    break
+                }
+                // Stays `.running` on purpose: the slot is held through the backoff, so a retry
+                // can never briefly double the concurrency or jump the queue.
+                await noteRetry(
+                    id: id,
+                    generation: generation,
+                    error: downloadError,
+                    bytes: Self.fileSize(partURL) ?? 0,
+                    total: -1
+                )
+                let delay = retryPolicy.delaySeconds(attempt: attempt)
+                if delay > 0 {
                     try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 }
             }
         }
 
-        let finalError: DownloadError
-        if let lastError {
-            finalError = (lastError as? DownloadError)
-                ?? .maxAttemptsExceeded(attempts: attempt, underlying: lastError)
-        } else {
-            finalError = .maxAttemptsExceeded(attempts: attempt, underlying: nil)
-        }
-        tasks[id]?.state = .failed(
-            error: finalError,
-            bytesDownloaded: Self.fileSize(partURL) ?? 0,
-            totalBytes: -1
+        await finishFailed(
+            id: id,
+            generation: generation,
+            request: request,
+            error: lastError ?? .maxAttemptsExceeded(attempts: attempt, underlying: nil),
+            bytes: Self.fileSize(partURL) ?? 0,
+            total: -1,
+            startedAt: startedAt
         )
-        report(request: request, status: nil, startedAt: startedAt, failed: true)
-        await notify()
-        throw finalError
     }
 
-    /// Stops an in-flight transfer, keeping the `.part` file for `run(id:)` to resume.
-    public func pause(id: String) async {
-        guard let task = tasks[id] else { return }
-        let partURL = self.partURL(for: task.request)
-        tasks[id]?.state = .paused(
-            bytesDownloaded: Self.fileSize(partURL) ?? 0,
-            totalBytes: -1
-        )
-        await notify()
-    }
+    // MARK: - Worker → state (actor-isolated; every one is generation-guarded)
 
-    /// Drops the task and its `.part` file — nothing left to resume.
-    public func cancel(id: String) async {
-        guard let task = tasks[id] else { return }
-        try? FileManager.default.removeItem(at: partURL(for: task.request))
-        tasks[id]?.state = .canceled
-        await notify()
-    }
-
-    // MARK: - Internals
-
-    private func transfer(
-        request: DownloadRequest,
-        partURL: URL,
-        resumeFrom: Int64
-    ) async throws -> Int64 {
-        var urlRequest = URLRequest(url: request.url)
-        for (key, value) in request.headers {
-            urlRequest.setValue(value, forHTTPHeaderField: key)
-        }
-        if resumeFrom > 0 {
-            urlRequest.setValue("bytes=\(resumeFrom)-", forHTTPHeaderField: "Range")
-        }
-
-        let taskID = request.taskID
-        delegate.onProgress(taskID) { [weak self] written, total in
-            guard let self else { return }
-            Task { await self.updateProgress(id: taskID, written: written, total: total) }
-        }
-        defer { delegate.clearHandlers(taskID) }
-
-        let (tempURL, response) = try await delegate.download(
-            session: session,
-            request: urlRequest,
-            identifier: taskID
-        )
-        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-
-        if resumeFrom > 0 {
-            // 200 here means the server ignored the Range header and sent everything: appending
-            // it to the partial file would corrupt the result, so fail loudly instead of
-            // silently restarting (which is what the Android type's `UnexpectedResponse` is for).
-            guard status == 206 else {
-                throw DownloadError.unexpectedResponse(
-                    httpCode: status,
-                    detail: "resume requested from byte \(resumeFrom), expected 206"
-                )
-            }
-            let handle = try FileHandle(forWritingTo: partURL)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: try Data(contentsOf: tempURL))
-            try handle.synchronize()
-            return (Self.fileSize(partURL) ?? resumeFrom)
-        }
-
-        guard (200...299).contains(status) else {
-            throw DownloadError.http(code: status)
-        }
-        try? FileManager.default.removeItem(at: partURL)
-        try FileManager.default.moveItem(at: tempURL, to: partURL)
-        return Self.fileSize(partURL) ?? 0
-    }
-
-    private func updateProgress(id: String, written: Int64, total: Int64) async {
-        guard var task = tasks[id] else { return }
-        switch task.state {
-        case .completed, .canceled:
+    private func applyProgress(id: String, generation: Int, written: Int64, total: Int64) {
+        guard var entry = entries[id], entry.generation == generation, entry.phase == .running else {
             return
-        case .queued, .running, .paused, .failed:
-            task.state = .running(bytesDownloaded: written, totalBytes: total)
-            tasks[id] = task
         }
-        await notify()
+        entry.bytesDownloaded = written
+        if total > 0 {
+            entry.totalBytes = total
+        }
+        entries[id] = entry
+        publish()
     }
 
-    private func notify() async {
-        notifier.notifyProgress(DownloadSummary.make(from: allTasks))
+    private func noteRetry(id: String, generation: Int, error: DownloadError, bytes: Int64, total: Int64) {
+        guard var entry = entries[id], entry.generation == generation, entry.phase == .running else {
+            return
+        }
+        entry.lastError = error
+        entry.bytesDownloaded = bytes
+        if total > 0 {
+            entry.totalBytes = total
+        }
+        entries[id] = entry
+        publish()
     }
+
+    private func finishCompleted(
+        id: String,
+        generation: Int,
+        request: DownloadRequest,
+        destination: URL,
+        partURL: URL,
+        totalBytes: Int64,
+        startedAt: UInt64
+    ) async {
+        guard var entry = entries[id], entry.generation == generation, entry.phase == .running else {
+            return
+        }
+        do {
+            if FileManager.default.fileExists(atPath: destination.path) {
+                try FileManager.default.removeItem(at: destination)
+            }
+            // A 0-byte body (or a transport that returned without touching the file) still has to
+            // end up as a file: downloading an empty resource is a success, not an I/O failure.
+            if !FileManager.default.fileExists(atPath: partURL.path) {
+                FileManager.default.createFile(atPath: partURL.path, contents: nil)
+            }
+            try FileManager.default.moveItem(at: partURL, to: destination)
+        } catch {
+            await finishFailed(
+                id: id,
+                generation: generation,
+                request: request,
+                error: .io(error),
+                bytes: Self.fileSize(partURL) ?? 0,
+                total: totalBytes,
+                startedAt: startedAt
+            )
+            return
+        }
+        entry.phase = .completed(fileURL: destination)
+        entry.bytesDownloaded = totalBytes
+        entry.totalBytes = totalBytes
+        entry.lastError = nil
+        entries[id] = entry
+        workers[id] = nil
+        resolveWaiters(id: id, with: .success(destination))
+        report(request: request, status: 200, startedAt: startedAt, failed: false)
+        publish()
+        pump()
+    }
+
+    private func finishFailed(
+        id: String,
+        generation: Int,
+        request: DownloadRequest,
+        error: DownloadError,
+        bytes: Int64,
+        total: Int64,
+        startedAt: UInt64
+    ) async {
+        guard var entry = entries[id], entry.generation == generation, entry.phase == .running else {
+            return
+        }
+        entry.phase = .failed
+        entry.lastError = error
+        entry.bytesDownloaded = bytes
+        if total > 0 {
+            entry.totalBytes = total
+        }
+        entries[id] = entry
+        workers[id] = nil
+        resolveWaiters(id: id, with: .failure(error))
+        report(request: request, status: nil, startedAt: startedAt, failed: true)
+        publish()
+        pump()
+    }
+
+    /// A worker that stopped without reaching a terminal phase (its task was cancelled). Whoever
+    /// cancelled it (`pause`/`cancel`) sets the final phase right after; if the generation still
+    /// matches, this leaves a resumable `.paused` in the meantime so the task can never be stranded
+    /// in `.running` with no worker.
+    private func abandonWorker(id: String, generation: Int) {
+        guard let entry = entries[id], entry.generation == generation else { return }
+        if entry.phase == .running {
+            var updated = entry
+            updated.phase = .paused
+            updated.bytesDownloaded = Self.fileSize(partURL(for: entry.request)) ?? entry.bytesDownloaded
+            entries[id] = updated
+        }
+        workers[id] = nil
+        publish()
+        pump()
+    }
+
+    // MARK: - Waiting
+
+    private func terminalOutcome(id: String) -> Result<URL, Error>? {
+        guard let entry = entries[id] else { return nil }
+        switch entry.phase {
+        case let .completed(fileURL):
+            return .success(fileURL)
+        case .canceled:
+            return .failure(DownloadError.cancelled)
+        case .failed:
+            return .failure(entry.lastError ?? .maxAttemptsExceeded(attempts: 0, underlying: nil))
+        case .queued, .running, .paused:
+            return nil
+        }
+    }
+
+    private func resolveWaiters(id: String, with outcome: Result<URL, Error>) {
+        guard let parked = waiters.removeValue(forKey: id) else { return }
+        for continuation in parked {
+            continuation.resume(with: outcome)
+        }
+    }
+
+    // MARK: - Notification
+
+    /// Hands the queue's shape to the notifier, **coalesced**: an identical consecutive summary is
+    /// dropped. Queueing makes this necessary — a task finishing frees a slot *and* starts the
+    /// next one, which without coalescing would fire two notifications for a state the user never
+    /// sees, and progress callbacks routinely report the same byte count twice.
+    private func publish() {
+        let summary = DownloadSummary.make(from: allTasks)
+        guard summary != lastNotified else { return }
+        lastNotified = summary
+        if summary.activeCount == 0, summary.queuedCount == 0, !summary.canResume {
+            // Nothing running, nothing waiting, nothing resumable: dismiss.
+            notifier.clear()
+        } else {
+            notifier.notifyProgress(summary)
+        }
+    }
+
+    // MARK: - Paths / metrics / misc
 
     private func destinationURL(for request: DownloadRequest) -> URL {
         (request.destinationDirectory ?? config.downloadDirectory)
@@ -249,6 +623,10 @@ public actor Downloader {
 
     private func partURL(for request: DownloadRequest) -> URL {
         destinationURL(for: request).appendingPathExtension("part")
+    }
+
+    private func publicTask(id: String, entry: Entry) -> DownloadTask {
+        DownloadTask(id: id, request: entry.request, state: entry.publicState)
     }
 
     private func report(
@@ -270,115 +648,77 @@ public actor Downloader {
         )
     }
 
+    private static func classify(_ error: any Error) -> DownloadError {
+        if let downloadError = error as? DownloadError {
+            return downloadError
+        }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain ? .network(error) : .io(error)
+    }
+
+    private static func isCancellation(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
+
     private static func fileSize(_ url: URL) -> Int64? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
             return nil
         }
         return (attributes[.size] as? NSNumber)?.int64Value
     }
-}
 
-/// Bridges `URLSessionDownloadTask` callbacks into `async`/`await` + progress.
-///
-/// A delegate is unavoidable: `URLSession.download(for:)` reports nothing until the transfer
-/// finishes, and a download UI with no progress is not a download UI.
-final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var progressHandlers: [String: (Int64, Int64) -> Void] = [:]
-    private var finishHandlers: [String: (Result<(URL, URLResponse), any Error>) -> Void] = [:]
-    private var identifierByTask: [Int: String] = [:]
+    // MARK: - Internal model
 
-    func onProgress(_ identifier: String, _ handler: @escaping (Int64, Int64) -> Void) {
-        lock.lock()
-        progressHandlers[identifier] = handler
-        lock.unlock()
-    }
+    private enum Phase: Equatable {
+        case queued
+        case running
+        case paused
+        case failed
+        case completed(fileURL: URL)
+        case canceled
 
-    func clearHandlers(_ identifier: String) {
-        lock.lock()
-        progressHandlers.removeValue(forKey: identifier)
-        finishHandlers.removeValue(forKey: identifier)
-        identifierByTask = identifierByTask.filter { $0.value != identifier }
-        lock.unlock()
-    }
-
-    func download(
-        session: URLSession,
-        request: URLRequest,
-        identifier: String
-    ) async throws -> (URL, URLResponse) {
-        try await withCheckedThrowingContinuation { continuation in
-            let task = session.downloadTask(with: request)
-            lock.lock()
-            identifierByTask[task.taskIdentifier] = identifier
-            var resumed = false
-            finishHandlers[identifier] = { result in
-                self.lock.lock()
-                let alreadyResumed = resumed
-                resumed = true
-                self.lock.unlock()
-                guard !alreadyResumed else { return }
-                continuation.resume(with: result)
+        /// `completed`/`canceled` only. `.failed` is retryable, so it is *not* terminal here.
+        var isTerminal: Bool {
+            switch self {
+            case .completed, .canceled: return true
+            case .queued, .running, .paused, .failed: return false
             }
-            lock.unlock()
-            task.resume()
         }
     }
 
-    func urlSession(
-        _ session: URLSession,
-        downloadTask: URLSessionDownloadTask,
-        didWriteData bytesWritten: Int64,
-        totalBytesWritten: Int64,
-        totalBytesExpectedToWrite: Int64
-    ) {
-        lock.lock()
-        let identifier = identifierByTask[downloadTask.taskIdentifier]
-        let handler = identifier.flatMap { progressHandlers[$0] }
-        lock.unlock()
-        handler?(totalBytesWritten, totalBytesExpectedToWrite)
-    }
+    private struct Entry {
+        let request: DownloadRequest
+        var phase: Phase
+        var bytesDownloaded: Int64
+        var totalBytes: Int64
+        var lastError: DownloadError?
+        /// Bumped whenever the entry is handed to a new worker or torn down. A worker event whose
+        /// generation no longer matches is stale and must be ignored — same technique as
+        /// `Entry.generation` in Android's queue.
+        var generation: Int
+        let sequence: Int
 
-    func urlSession(
-        _ session: URLSession,
-        downloadTask: URLSessionDownloadTask,
-        didFinishDownloadingTo location: URL
-    ) {
-        lock.lock()
-        let identifier = identifierByTask[downloadTask.taskIdentifier]
-        let handler = identifier.flatMap { finishHandlers[$0] }
-        lock.unlock()
-        guard let handler else { return }
-        // The temp file is deleted the moment this delegate method returns, so the copy has to
-        // happen right here, not in the awaiting caller.
-        let staged: URL
-        do {
-            staged = FileManager.default.temporaryDirectory
-                .appendingPathComponent("appkit-download-\(UUID().uuidString)")
-            try FileManager.default.moveItem(at: location, to: staged)
-        } catch {
-            handler(.failure(DownloadError.io(error)))
-            return
+        var publicState: DownloadState {
+            switch phase {
+            case .queued:
+                return .queued
+            case .running:
+                return .running(bytesDownloaded: bytesDownloaded, totalBytes: totalBytes)
+            case .paused:
+                return .paused(bytesDownloaded: bytesDownloaded, totalBytes: totalBytes)
+            case .failed:
+                return .failed(
+                    error: lastError ?? .maxAttemptsExceeded(attempts: 0, underlying: nil),
+                    bytesDownloaded: bytesDownloaded,
+                    totalBytes: totalBytes
+                )
+            case let .completed(fileURL):
+                return .completed(fileURL: fileURL, totalBytes: totalBytes)
+            case .canceled:
+                return .canceled
+            }
         }
-        let response = downloadTask.response ?? URLResponse(
-            url: downloadTask.currentRequest?.url ?? URL(fileURLWithPath: "/"),
-            mimeType: nil,
-            expectedContentLength: 0,
-            textEncodingName: nil
-        )
-        handler(.success((staged, response)))
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        didCompleteWithError error: any Error?
-    ) {
-        guard let error else { return }
-        lock.lock()
-        let identifier = identifierByTask[task.taskIdentifier]
-        let handler = identifier.flatMap { finishHandlers[$0] }
-        lock.unlock()
-        handler?(.failure(DownloadError.network(error)))
     }
 }

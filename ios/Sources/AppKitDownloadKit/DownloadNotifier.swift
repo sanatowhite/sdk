@@ -31,12 +31,15 @@ public final class NoOpDownloadNotifier: DownloadNotifier {
 public final class RecordingDownloadNotifier: DownloadNotifier {
     private let lock = NSLock()
     private var events: [String] = []
+    private var progressSummaries: [DownloadSummary] = []
+    private var clears = 0
 
     public init() {}
 
     public func notifyProgress(_ summary: DownloadSummary) {
         lock.lock()
         events.append("progress \(summary.overallPercent)")
+        progressSummaries.append(summary)
         lock.unlock()
     }
 
@@ -49,6 +52,7 @@ public final class RecordingDownloadNotifier: DownloadNotifier {
     public func clear() {
         lock.lock()
         events.append("clear")
+        clears += 1
         lock.unlock()
     }
 
@@ -56,5 +60,19 @@ public final class RecordingDownloadNotifier: DownloadNotifier {
         lock.lock()
         defer { lock.unlock() }
         return events
+    }
+
+    /// Every summary handed to `notifyProgress`, in order. The queue is expected to have merged
+    /// duplicates already, so no two neighbours here should ever be equal.
+    public var summaries: [DownloadSummary] {
+        lock.lock()
+        defer { lock.unlock() }
+        return progressSummaries
+    }
+
+    public var clearCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return clears
     }
 }
