@@ -21,6 +21,11 @@ swift build --target AppKitLogKit          # 验证某个 target 真的零内部
 
 - **`XCTest` 只随 Xcode 提供，不随 Command Line Tools 提供。** `xcode-select -p` 指向 CLT 时，`swift build` 能过、`swift test` 报 `unable to resolve module dependency: 'XCTest'`。`Tools/build-test.sh` 会自动找到 `/Applications/Xcode*.app/Contents/Developer` 并只对本次运行设 `DEVELOPER_DIR`（不改机器全局设置）。手动跑就是 `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`。
 - **`swift-testing`（`import Testing` / `@Test`）在这台机器上同样编不过**——它的 `TestingMacros` 插件也不在 CLT 里。所以测试**只用 XCTest**，不要"为了现代化"迁移到 swift-testing。
+- **部署目标是 iOS 27.0**（`Package.swift` 里的 `.iOS("27.0")` 字符串形式）。所以新代码不需要犹豫
+  该不该用最新 API——直接用。但两件事照旧：① `.macOS(.v13)` 只是宿主构建用，任何 UIKit/MetricKit 代码
+  仍要 `#if canImport(...)` + 非 Apple 平台的分支，否则 `swift build` 在 macOS 上就挂；② 存量代码里那些
+  `@available(iOS 14.0, *)` 现在是冗余的，**不要顺手批量删**——它们包着的往往是 `#if canImport(MetricKit)`
+  那段（见 `MetricKitCollector` 的注释），删之前先确认那个 `#if` 的语义没被一起拆掉。
 - **SwiftUI 的 `@State` 是宏**（`SwiftUIMacros`），CLT 工具链下不可用。因此**库里的 View 一律无状态**：值从参数进、意图从闭包出。`@State`/`@StateObject` 是宿主 app 的权利，不是这个包的。
 
 ## 四层规则（`Tools/check-module-graph.swift` 会拦你）
@@ -50,16 +55,21 @@ swift build --target AppKitLogKit          # 验证某个 target 真的零内部
 
 - **`AppKitCommon`**：`AppResult.Failure` 只带 `any Error`，**不分类**；分类是各能力模块自己的事（`AppError`/`AuthError`/`DownloadError`/`UserSettingsError`）。`UiState` 是 struct + 可空字段，**不要**改成 enum——"加载中但已有旧数据"是合法组合。
 - **`AppKitInit`**：组内顺序**没有契约**，测试只能断言"都跑了"，不能断言顺序。`FirstFrame` 必须在首帧真的画完后触发，不许用 `Task.sleep` 猜。
-- **`AppKitNet`**：`safeApiCall` 是 `throws` 的，**只**为了把 `CancellationError` 原样抛出去——绝不把取消变成 `.failure`。`RetryInterceptor` 只重试幂等方法、只对 5xx/429 生效、429 优先读 `Retry-After`。超时/取消策略住在 `HttpClientFactory`，**派生新 client 而不是改共享 client 的 timeout**（ADR 0013/0012 的同一条推理）。`HTTPRequestInterceptor` 是**唯一**的凭证/追踪接缝：`decorate` 只跑一次（不随重试重跑），`authorizeRetry` 每个 `send` **最多一次**，它的重试预算与 `RetryPolicy.maxRetries` **互不相干**（凭证刷新不是传输重试，`POST` 也要能被重放一次），拦截器抛出的错误**不** 过 `AppError.classify`（凭证失败不是传输失败）。`nil` interceptor 必须保持"零装饰、401 不重试"的原行为。
+- **`AppKitNet`**：`safeApiCall` 是 `throws` 的，**只**为了把 `CancellationError` 原样抛出去——绝不把取消变成 `.failure`。`RetryInterceptor` 只重试幂等方法、只对 5xx/429 生效、429 优先读 `Retry-After`。超时/取消策略住在 `HttpClientFactory`，**派生新 client 而不是改共享 client 的 timeout**（ADR 0013/0012 的同一条推理）。`HTTPRequestInterceptor` 是**唯一**的凭证/追踪接缝：`decorate` 只跑一次（不随重试重跑），`authorizeRetry` 每个 `send` **最多一次**，它的重试预算与 `RetryPolicy.maxRetries` **互不相干**（凭证刷新不是传输重试，`POST` 也要能被重放一次），拦截器抛出的错误**不** 过 `AppError.classify`（凭证失败不是传输失败）。`nil` interceptor 必须保持"零装饰、401 不重试"的原行为。 `WebSocketMetricsSink` 是**唯一**的长连接埋点出口，上报点只在 `ManagedWebSocketConnection` 里——
+  一次连接尝试**恰好**一个终态事件（`ws_closed` 或 `ws_failed`，绝不同时），`close()` 同步抢下终态并让
+  重连循环沉默（同一 session 只上报一次）；`endpoint` 永不包含 query（可能带 token）。`makeConnection`
+  的旧行为必须保持不变：不传 sink 时零埋点、不自动重连，要重连的宿主显式用 `makeManagedConnection`。
 - **`AppKitAuthNetBridge`**：`Authorization` 的拼法只在 `AuthHeader` 里；调用点自己设了 header 就**不覆盖**；未登录（`currentToken()` 抛 `AuthError`）时**发裸请求**而不是本地失败（公开端点要能用，受保护端点用 401 回答才是诚实的）；刷新给出**同一个** token 时放弃（否则下一跳还是 401）；**并发 401 只刷一次**（`SingleFlightTokenRefresh`，actor + 共享 in-flight `Task`），但刷新结束后新出现的 401 仍然要能再刷一次。刷新失败抛 `AuthError`（这是与 Android 的刻意差异，见 README）。
-- **`AppKitNetTelemetryBridge`**：`NetworkRequestMetrics` → `NetworkRequestReport` 逐字段映射，`httpStatus == nil` 表示传输失败，**不许**折算成 `0`/`-1`；桥里**不判** `isEnabled`（门控是后端的责任，`NoOpTelemetry` 已经让"关闭"免费）。
+- **`AppKitNetTelemetryBridge`**：`NetworkRequestMetrics` → `NetworkRequestReport` 逐字段映射，`httpStatus == nil` 表示传输失败，**不许**折算成 `0`/`-1`；桥里**不判** `isEnabled`（门控是后端的责任，`NoOpTelemetry` 已经让"关闭"免费）。 WS 侧只做字段映射，事件名只有一个来源（`WebSocketMetricEvent.name`），字段名与 Android `:net-telemetry-hilt` 逐项一致；数字渲染成十进制字符串、`clean` 用 `"1"/"0"`（`Telemetry.event` 的参数是 `[String: String]`）。
 - **`AppKitData`**：写内存先于写盘，`observe()` 必须先吐当前值。存储是**一个 JSON blob**，不是一字段一键——加字段才不需要迁移。
-- **`AppKitTelemetry`**：**崩溃永不采样**，`SamplingTelemetry`/`CompositeTelemetry` 两处都必须无条件转发。后端永不自己注册，注册是组合根的事。
+- **`AppKitTelemetry`**：**崩溃永不采样**，`SamplingTelemetry`/`CompositeTelemetry` 两处都必须无条件转发。后端永不自己注册，注册是组合根的事。 `JankSampler.flush()` 按**首见顺序**输出 `FrameReport`（内部 `screenOrder` 数组），**不是**字典顺序——
+  字典序在两次运行之间会变，任何按位置消费上报列表的东西都会被它坑（这条曾经让 `JankSamplerTests`
+  50% 概率红，别把 `screenOrder` 优化掉）。卡顿与 MetricKit 采集**默认关闭**（`JankMonitor.isEnabled` 初始 `false`、`MetricKitCollector(enabled:)` 默认 `false`），宿主没订阅就不装——这就是 Android "collectors never self-register" 的 iOS 形态。可测的判断必须留在纯逻辑层（`JankSampler` 的阈值/窗口/冷却、`MetricKitReporter` 的映射），UIKit/MetricKit 的接入只做"喂数据"；测试在 macOS 上跑，所以那两层**不许** import UIKit/MetricKit。崩溃诊断**不发伴生事件**（`SamplingTelemetry` 不采样 `crash`，伴生事件恰好会在最需要它的会话里消失）。
 - **`AppKitAuth`**：冷启动的初始状态必须是 `.unknown`，不是 `.signedOut`（否则会闪一帧登录页）。`.unknown` **不算**已登出。`SessionScopedStore` 的实现必须幂等且**不许抛**。`.invalidCredentials` 的文案必须中立（枚举保护开启时"密码错"和"没这个号"无法区分）。
-- **`AppKitUpdateChecker`**：先比 `versionCode`（数字），退化时比点分版本（数字逐段比，不是字符串比——`"1.10" > "1.9"` 是这条测试存在的原因）。跳过某版本 = 跳过"该版本及更旧"，更新的版本仍要提示。`check()` **永不抛**。
+- **`AppKitUpdateChecker`**：先比 `versionCode`（数字），退化时比点分版本（数字逐段比，不是字符串比——`"1.10" > "1.9"` 是这条测试存在的原因）。跳过某版本 = 跳过"该版本及更旧"，更新的版本仍要提示。`check()` **永不抛**。 `AutoCheckPolicy` 的节流键是**本地日历日的 `yyyy-MM-dd` 字符串**而不是时间差：跨午夜各能查一次，设备时钟回拨也不会永久锁死。它只约束**自动**检查——用户手动点的 `check()` 不受影响；自动检查失败也照样 `markAutoChecked()`（否则失败会在每次启动重试）。
 - **`AppKitLogKit`**：`install()` 永不抛、重复安装返回 `false`；装之前所有写调用是静默 no-op；`flushBlocking` 返回 `true` 当且仅当调用前被接受的记录全部 `fsync` 落盘；**没有 `shutdown()`**（进程随时会被杀，而公开 API 只增不减）；队列满了丢**最旧**的。格式 `LKFI` 与 Android 的 `LKF1` **尚未兼容**，两个 magic 不同是为了让混喂立刻失败。
 - **`AppKitBackupKit`**：`body` 对 SDK 完全不透明；容器 magic `SBKI` ≠ Android 的 `SBK1`；恢复时 `payloadSchema` 不匹配必须**直接失败**，不许把别人的备份写进宿主库；`accept()` 抛异常不回滚已接受的记录（靠幂等收敛，不靠事务）。
-- **`AppKitDownloadKit`**：`taskID` 必须由 `url|fileName` 纯函数推出（否则重启后重复下载）；`.part` 文件存在就是可续传；续传要求 206，收到 200 必须报 `unexpectedResponse` 而不是静默重启；校验失败**不重试**。
+- **`AppKitDownloadKit`**：`taskID` 必须由 `url|fileName` 纯函数推出（否则重启后重复下载）；`.part` 文件存在就是可续传；续传要求 206，收到 200 必须报 `unexpectedResponse` 而不是静默重启；校验失败**不重试**。 `maxConcurrent` 由**一个 actor 里的 `workers.count`** 决定，不要在旁边再放 Semaphore/Mutex（"谁启动下一个"只能有一个地方决定）；出队是"优先级降序、同优先级提交序"，FIFO 是它的子集，别把它简化成纯 FIFO 而丢掉 priority。`pause` 必须**真的取消在飞传输并等 worker 退出**（`stopWorker` 里那个 await 不是多余——不等就会两条传输同时往一个 `.part` 追加），`cancel` 同理：先停 worker 再删文件。可重试失败**保持 `.running` 占着槽位**，不回队尾。`run(id:)` 的并发调用共享同一个终态（不再抛 already-running）。`enqueue` 对 terminal 任务会重建新任务。
 - **`AppKitSafeModeKit`**：初始状态是**锁死**；宽限期为 0 时退后台立即锁；外跳放行一次且限时；验证中退后台不算退后台；keep-alive 只推迟判断不取消判断。`SafeModeLockState` 是纯逻辑 + 注入时钟，**不许**在它里面读全局时间。
 - **`Feature*`**：屏幕无状态；跨 feature 跳转是可选的（`onNavigate` 可选、`SettingsCatalog.rows(showsLicenses:showsFeedback:)` 可裁剪），保证单独取任何一个都不缺依赖。
 

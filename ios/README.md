@@ -8,6 +8,9 @@
 
 **不是**：不是可以直接丢进 App Store 的完整 app。这里没有 `@main`、没有 target、没有 Info.plist、没有签名配置——这些属于 fork 出来的宿主 app，跟 Android 侧 `:app` 与 SDK 的关系完全一样（见 [ADR 0008](../docs/adr/0008-sdk-publishing-architecture.md)）。
 
+**平台要求**：部署目标 **iOS 27.0**（`.iOS("27.0")`），和 Android 侧把 `targetSdk` 顶到最新 API level 的思路一致——这套脚手架只支持当前 iOS 大版本，不背兼容矩阵，因此可以直接用最新 API。写法用字符串而不是 `.iOS(.v27)`：`.v27` 要求 `swift-tools-version >= 6.x`，而抬 tools-version 会顺带把整包切到 Swift 6 语言模式（严格并发），那是另一次迁移。
+`macOS(.v13)` 只是为了让整包能在 macOS 宿主上 `swift build` / `swift test`（不需要模拟器），不是产品平台；所有 UIKit 相关代码都在 `#if canImport(UIKit)` 里并带非 UIKit 分支。
+
 **当前状态**：19 个 library target + 19 个 XCTest target，全部 `swift build` / `swift test` 通过（macOS 宿主工具链）。**不发布**——iOS 侧没有任何 tag、没有 SwiftPM registry、没有 `.podspec`，作为源码包跟随本仓库走。
 
 其中 2 个是 **Tier 3 桥 target**（`AppKitAuthNetBridge`、`AppKitNetTelemetryBridge`），对应 Android 的 `:auth-net-hilt` / `:net-telemetry-hilt`，见下面"Tier 3 桥"一节。
@@ -38,9 +41,9 @@ ios/
 | `AppKitCommon` | `:core-common` | `AppResult`/`UiState`/`AppBuildInfo`/`BuildEnvironment`（isDebug 判定） | 无 |
 | `AppKitInit` | `:core-init` | `AppInitializer`协议 / `InitializerGroup` / `AppInitializers` / `FirstFrame` | 无 |
 | `AppKitUI` | `:core-ui` | `AppSpacing`、`AppTheme`、Loading/Empty/Error/`StateContent`、`StatePresentation` | `AppKitCommon` |
-| `AppKitNet` | `:core-net` | `HttpClient`/`HttpClientFactory`/`RetryInterceptor`/`AppError`/`NetworkMetricsSink`/`NetworkMonitor`/`WebSocketFactory`/`safeApiCall` | `AppKitCommon` |
+| `AppKitNet` | `:core-net` | `HttpClient`/`HttpClientFactory`/`RetryInterceptor`/`AppError`/`NetworkMetricsSink`/`NetworkMonitor`/`WebSocketFactory`/`ManagedWebSocketConnection`/`WebSocketMetricsSink`/`safeApiCall` | `AppKitCommon` |
 | `AppKitData` | `:core-data` | `UserSettings`/`ThemeMode`/`UserSettingsRepository` + `UserDefaults` 实现 | `AppKitCommon` |
-| `AppKitTelemetry` | `:core-telemetry` | `Telemetry`/`NoOpTelemetry`/`SamplingTelemetry`/`CompositeTelemetry`/`OSLogTelemetry`/`DiagnosticLogSink`/`StartupReportingInitializer` | `AppKitCommon`, `AppKitInit` |
+| `AppKitTelemetry` | `:core-telemetry` | `Telemetry`/`NoOpTelemetry`/`SamplingTelemetry`/`CompositeTelemetry`/`OSLogTelemetry`/`DiagnosticLogSink`/`StartupReportingInitializer`/`JankSampler`+`JankMonitor`（卡顿）/`MetricKitCollector`+`MetricKitReporter`（崩溃与 hang） | `AppKitCommon`, `AppKitInit` |
 | `AppKitAuth` | `:core-auth` | `AuthUser`/`AuthState`/`AuthError`/`AuthProvider`/`AuthRepository`/`AuthTokenProvider`/`SessionScopedStore`+`Registry`/`KeychainTokenStore` | `AppKitCommon` |
 | `AppKitUpdateChecker` | `:updatechecker` | `UpdateInfo`/`UpdateResult`/`UpdateChecker`/`ConfigFetcher`/`CurrentVersionReader`/`VersionCompare`/`SkippedVersionStore` | 无 |
 | `AppKitLogKit` | `:logkit` | `LogKit`/`LogKitConfig`/`LogLevel`/`LogKitStats`/`LogArchiveReader`（多线程有序、滚动、加密压缩管道） | 无 |
@@ -53,7 +56,7 @@ ios/
 | `FeatureUpdate` | `:feature-update` | `UpdateDialog` + `UpdatePromptText` + `UpdateLauncher` | `AppKitUI`,`AppKitUpdateChecker` |
 | `FeatureAuth` | `:feature-auth` | `SignInScreen` + `SignInForm` + `SignInResultMapper` | `AppKitAuth`,`AppKitCommon`,`AppKitUI` |
 | `AppKitAuthNetBridge` | `:auth-net-hilt` | `AuthRequestAuthorizer`（补 `Authorization` + 401 单飞刷新重试一次）+ `AuthWebSocketTokenProvider` + `AuthHeader` | `AppKitAuth`,`AppKitNet` ← **Tier 3 桥** |
-| `AppKitNetTelemetryBridge` | `:net-telemetry-hilt` | `TelemetryNetworkMetricsSink`（`NetworkMetricsSink` → `Telemetry.networkRequest`） | `AppKitNet`,`AppKitTelemetry` ← **Tier 3 桥** |
+| `AppKitNetTelemetryBridge` | `:net-telemetry-hilt` | `TelemetryNetworkMetricsSink`（`NetworkMetricsSink` → `Telemetry.networkRequest`）+ `TelemetryWebSocketMetricsSink`（`ws_opened`/`ws_reconnecting`/`ws_closed`/`ws_failed`） | `AppKitNet`,`AppKitTelemetry` ← **Tier 3 桥** |
 
 **没有 `-hilt` 伴生 target（2 个例外已实体化）**：Android 那 6 个 `-hilt` 模块在 iOS 侧基本不存在，因为 iOS 没有 Hilt，也不需要 DI 框架。等价物是"protocol + 组合根（composition root）"——协议就是那些 `*Repository`/`*Provider`/`*Sink`，组合根是宿主 app 里一个 `AppComposition` 类，见下面"组合根"一节。
 例外是那两座**跨 Tier-1 的桥**：`auth-net-hilt` 与 `net-telemetry-hilt` 在 iOS 侧是**真正的 target**（Tier 3），不再是组合根里的一段 `final class`。理由见下面"Tier 3 桥"。其余 4 个 `-hilt` 模块（`core-common-hilt`/`core-init-hilt`/`core-data-hilt`/`core-telemetry-hilt`）仍然只是组合根里的装配语句——它们没有"跨模块"这件事需要封装。
@@ -322,6 +325,19 @@ iOS 侧**现在没有**任何 vendor-backed target，也**没有**在 `Package.s
 5. **没有 Xcode 工程文件、没有 `.xcodeproj`**。SPM 包就够了；宿主用 Xcode 打开这个包或在自己的工程里加 local package 引用即可。手写 `.xcodeproj` 只会制造合并冲突。
 6. **`safemodekit` 的图标伪装做不到**。iOS 无法在运行时换 app 图标（没有 `activity-alias` 的等价物）。所以 iOS 侧的"伪装"是**场景级**：app 图标不变，进 app 先看到一张网页伪装页，需要"下拉长按 + 设备凭据验证"才进真实界面。这是能力上真实弱于 Android 的，README 和代码注释里都写死了，别当成 feature parity 去宣传。
 7. **`telemetry-firebase` / `auth-firebase` / `backupkit-drive` 只写文档**，见上一节。
+12. **`DownloadSummary` 多了 `queuedCount`**：`activeCount` 仍是"正在传输"，另加"等槽位的"。
+   Android 把 Queued 折进 `activeCount`，进度条分不出"在传"和"在等"；iOS 选择只增不改。
+13. **`Downloader.run(id:)` 不再抛 `already running`**：同一个 id 的并发 `run` 现在共享同一个终态
+   结果（签名没变，行为变了）。另外 `enqueue` 对 `canceled`/`completed` 的任务会**重建**新任务
+   （Android 语义），以前是原样返回那个死任务。
+14. **`Downloader.overallPercent` 仍是各任务进度的算术平均**，Android 是 running 的加权和，两边
+   数值会不同（未对齐，已记在这里）。
+9. **WS 的 `handshake_millis` 是下界**：`URLSessionWebSocketTask` 没有握手回调，能测到的只是
+   `resume()` 返回为止，不含真实 RTT。照实上报并注释，不造假 RTT。
+10. **对端正常关闭在网络路径上会被报成 `ws_failed`**：`receive` 的失败回调只给 `NSURLError`，
+   拿不到对端的 RFC 6455 关闭码；`closed(clean:true)` 只有在本端 `close(1000)` 时产生。
+11. **`WebSocketState` 没有 `.failed` case**（加 case 会破坏宿主的穷尽 `switch`），放弃重连时用
+   `closed(code: 1006, ...)` 表达。
 8. **`updatechecker` 不下载、不校验、不安装**。iOS 走 App Store 跳转（`https://apps.apple.com/app/id<appStoreID>`）；APK 下载 + SHA-256 + 安装这条链在 iOS 上既无必要也不合规。`UpdateInfo` 因此用 `appStoreID` 取代了 `apkUrl`+`sha256`。
 
 ### 同一件事，两边语义不同（照 Android 代码写 iOS 时最容易错的地方）
@@ -344,11 +360,32 @@ iOS 侧**现在没有**任何 vendor-backed target，也**没有**在 `Package.s
 4. **`LogKit.export(destination:)` 没实现**：Android 会打一个 zip，iOS 侧只给 `archiveURLs()`，由宿主自己的分享面板去打包。
 5. **`backupkit` 的增量条目、多口令回退、媒体上传**都没做：iOS 版只有"整包快照 + 恢复"，媒体只做"本地已有就带上"。
 6. **`feature-auth` 只有 1 个屏幕**（Android 有 6 个 + `authGraph()` 导航图）；**`feature-settings` 没有 What's New / 同意书 / 隐私政策正文**；**`feature-feedback` 不挂邮件**；**`feature-licenses` 没有 AboutLibraries 那样的离线数据源**（需要宿主自己给 `LicenseEntry` 列表）。
-7. **`AppKitTelemetry` 没有 ANR/卡顿检测**：`AnrReport`/`FrameReport` 类型在，但没有 `MetricKit`/`CADisplayLink` 采集器。Android 侧的 `CrashRecorder`/`JankStats`/`AnrExitInfoReaper` 在 iOS 都要换一套 API，没做。
-8. **`AppKitNet` 没有 WebSocket 的 metrics 出口**（`WebSocketMetricsSink` 的 iOS 对应物），所以 `AppKitNetTelemetryBridge` 只桥了 HTTP 耗时。要补，得先在 `AppKitNet` 加一个 additive 的 sink 协议（同 `HTTPRequestInterceptor` 的做法），再在桥里映射 `ws_opened`/`ws_reconnecting`/`ws_closed`/`ws_failed`。
-9. **`AppKitDownloadKit` 的并发上限（`maxConcurrent`）没有真正执行**：`Downloader` 逐任务 `run(id:)`，队列排队逻辑留白。
-10. **`feature-update` 没有自动检查节流**（Android `UpdateCheckPrefs.shouldAutoCheck` 那套）。
 
 ### 已完成（原本在这个列表里）
+- **`AppKitDownloadKit` 的并发上限与队列**（原"待办"第 7 条）：`Downloader` 现在是单 actor
+  状态机 + FIFO 等待队列（出队按优先级降序、同优先级按提交序）+ 每槽一个 worker Task，
+  `maxConcurrent` 真正生效。pause 会**真的取消在飞传输**并让出槽位，resume 从 `.part` 实际大小
+  重算 `Range` 续传；`cancel` 先等 worker 退出再删文件（否则刚删的文件会被正在写的那次传输重建）；
+  可重试失败**占着槽位**退避重试，不插队也不多开传输。传输层从 `downloadTask` 换成
+  `dataTask` + delegate **流式写盘**——这是 pause/resume 能保住字节的前提（`downloadTask` 只在整体
+  完成时才交出字节，一取消全丢）。10 个用例全部用可控 gate 驱动，没有 sleep 赌时序。
+- **`AppKitNet` 的 WebSocket metrics 出口 + 重连循环**（原"待办"第 8 条）：`AppKitNet` 新增
+  additive 的 `WebSocketMetricsSink`（4 个生命周期 case）与 `ManagedWebSocketConnection`
+  （自有指数退避/抖动/稳定期清零；一次尝试**恰好**一个终态事件，`close()` 会同步抢下终态并
+  让重连循环沉默）。桥里映射成 `ws_opened`/`ws_reconnecting`/`ws_closed`/`ws_failed`，字段名与
+  Android `:net-telemetry-hilt` 逐项一致（`endpoint` 永不含 query）。
+- **`AppKitTelemetry` 的卡顿与崩溃/hang 采集**（原"待办"第 7 条）：`JankSampler`（纯逻辑:
+  阈值、每屏窗口、`dropped_frames`、上报冷却，时钟注入）+ `JankMonitor`（`JankFrameDriver` 接缝;\
+  UIKit 分支只做 `CADisplayLink` 时间戳差分）；`MetricKitCollector`/`MetricKitReporter`（TTFD→
+  `startup(.cold)`、resume→`startup(.warm)`、hang→`anr(AnrReport(source:.watchdog))`、崩溃→
+  只发 `crash(..., fatal:true)`——因为 `SamplingTelemetry` 永不采样 `crash`，伴生事件恰好会在
+  最需要它的会话里消失）。两者都**默认关闭**，宿主没订阅就不装（对应 Android "collectors never
+  self-register"）。
+- **自动检查的一天一次节流**（原"待办"第 10 条）：`AppKitUpdateChecker` 的 `AutoCheckPolicy` +
+  `UpdateChecker.shouldAutoCheck(now:)` / `markAutoChecked(now:)`，语义照抄 Android
+  `UpdateCheckPrefs.shouldAutoCheck`（本地日历日的 `yyyy-MM-dd` 键比较，而不是时间差——
+  23:59 和 00:01 各能查一次，设备时钟回拨也不会永久锁死）。存储走 `AutoCheckStore` 协议
+  （`UserDefaults` / 内存两种实现）。注意它节流的是**自动**检查，用户手动点的 `check()`
+  不受影响。
 
-- **`AppKitNet` 的认证拦截器 / HTTP 侧 token 注入点**（原"待办"第 7 条）：现在是 `HTTPRequestInterceptor` 接缝 + Tier 3 桥 `AppKitAuthNetBridge`，401 单飞刷新 + 只重放一次。测试分布：`AppKitAuthNetBridgeTests` 10 个（401→刷新→重放成功、刷新失败透出、非 `AuthError` 刷新失败归一化、10 并发只刷 1 次、同 token 不重放、调用点 header 不被覆盖、未登录发裸请求、`AuthHeader` 解析 2 个、WS 适配器 1 个）、`AppKitNetTests/HTTPRequestInterceptorTests` 7 个（装饰生效、401 只重放一次、拦截器错误不分类、无拦截器不重试、两套预算独立、factory 下发给两个 client）、`AppKitNetTelemetryBridgeTests` 4 个（字段逐个映射、`nil` 状态保留、不判 `isEnabled`、可顶 `NoOpTelemetry`）。语义差异见上面第 1–4、7 条。
+- **`AppKitNet` 的认证拦截器 / HTTP 侧 token 注入点**：现在是 `HTTPRequestInterceptor` 接缝 + Tier 3 桥 `AppKitAuthNetBridge`，401 单飞刷新 + 只重放一次。测试分布：`AppKitAuthNetBridgeTests` 10 个（401→刷新→重放成功、刷新失败透出、非 `AuthError` 刷新失败归一化、10 并发只刷 1 次、同 token 不重放、调用点 header 不被覆盖、未登录发裸请求、`AuthHeader` 解析 2 个、WS 适配器 1 个）、`AppKitNetTests/HTTPRequestInterceptorTests` 7 个（装饰生效、401 只重放一次、拦截器错误不分类、无拦截器不重试、两套预算独立、factory 下发给两个 client）、`AppKitNetTelemetryBridgeTests` 4 个（字段逐个映射、`nil` 状态保留、不判 `isEnabled`、可顶 `NoOpTelemetry`）。语义差异见上面第 1–4、7 条。

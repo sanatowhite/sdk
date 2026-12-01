@@ -24,6 +24,20 @@
 不在 Gradle 构建里、没有 tag、没有 registry、没有 `.podspec`：**iOS 侧不发布**，作为源码包
 跟随仓库走。两半之间唯一的连接是 `docs/adr/`。
 
+### 1b. 部署目标是 iOS 27.0，不背兼容矩阵
+
+和 Android 侧把 `targetSdk` 顶到最新 API level 是同一个取向：这套脚手架只支持当前 iOS
+大版本。好处是可以直接用最新 API（例如 MetricKit 的崩溃/hang 诊断、`@Observable`
+这类新观察模型）而不必到处写 `@available` 回退分支。
+
+写法是 `.iOS("27.0")` 而不是 `.iOS(.v27)`：`.v27` 这个 enum case 要求
+`swift-tools-version >= 6.x`，而抬 tools-version 会让整个包默认切到 Swift 6 语言模式
+（严格并发检查），那是另一次独立迁移，不该搭在"改部署目标"这次改动里。等真要做 Swift 6
+语言模式迁移时，顺手把这里换成 `.v27`。
+
+`macOS(.v13)` 保留，但它只是宿主构建用（`swift build` / `swift test` 不需要模拟器），
+不是产品平台。
+
 ### 2. 四层规则用脚本机检，不靠自觉
 
 `ios/Tools/check-module-graph.swift` 是 iOS 版的 `verifyModuleGraph`，跑在 CI 和本地
@@ -86,11 +100,17 @@ XCTest 随 Xcode 提供，不随 Command Line Tools 提供。`xcode-select -p` �
 - **两半各自独立可验，互不阻塞**：Android 侧 `./gradlew ...`，iOS 侧
   `cd ios && ./Tools/build-test.sh`。改了一边不需要跑另一边的 gate，除非改动同时触及
   两半（比如新增一个能力模块——那时映射表、图检查脚本、ADR 都要同步）。
-- **iOS 侧现在是脚手架，不是完整产品**：17 个 target 都能编、每个都有测试，但
-  `feature-*` 只有最小屏幕，`AppKitNet` 没有认证拦截器，telemetry 没有 ANR/卡顿采集器，
-  downloadkit 的并发上限没真正执行——10 条都在 `ios/README.md` 的"待办"里，别当完成品用。
+- **iOS 侧仍然是脚手架，不是完整产品**：19 个 target 都能编、每个都有测试，能力层已补齐
+  到"和 Android 同构"的程度（认证拦截 + 全局 WS metrics + 卡顿/崩溃与 hang 采集 + 下载并发
+  队列），但 `feature-*` 只有最小屏幕，logkit/backupkit 与 Android 的线格式尚未打通，
+  backupkit 没有增量与媒体上传——剩下的 7 条都在 `ios/README.md` 的"待办"里，别当完成品用。
 - **`ios/` 可以整个删掉**，不影响 Android 构建的任何一行（没有 `settings.gradle.kts`
   引用，没有 Gradle 任务依赖）。反之亦然。
-- 验证矩阵（本次全绿）：`swift build`（clean，0 warning）、`swift test`（19 个 test bundle
-  全通过）、`swift Tools/check-module-graph.swift`（17 library + 17 test target，无非法边；
-  脚本的失败形态——非法边、禁止边、反向依赖——也实测过会非零退出）。
+- 验证矩阵（本次全绿，连跑 8 次无 flake）：`swift build`（clean，0 warning）、`swift test`
+  （19 个 test bundle / 225 个用例全通过）、`swift Tools/check-module-graph.swift`
+  （19 library + 19 test target，无非法边；脚本的失败形态——非法边、禁止边、反向依赖、
+  桥表漂移——都实测过会非零退出）。部署目标是 iOS 27.0，见 1b。
+- **一个真实的 flake 与它的修法值得记下**：`JankSampler.flush()` 原先按 `Dictionary` 顺序
+  输出每个屏幕的 `FrameReport`，字典序在两次运行之间会变，导致"按位置断言上报顺序"的测试
+  约 50% 概率红。修法不是放松测试，而是让实现**按首见顺序**输出（内部 `screenOrder` 数组）：
+  一份顺序不稳定的上报列表本身就是回归来源。
