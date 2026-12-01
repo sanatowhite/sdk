@@ -10,17 +10,35 @@ public final class UpdateChecker {
     private let fetcher: any ConfigFetcher
     private let currentVersionReader: any CurrentVersionReader
     private let skippedVersionStore: any SkippedVersionStore
+    private let autoCheckPolicy: AutoCheckPolicy
 
     public init(
         configURL: URL,
         fetcher: any ConfigFetcher = URLSessionConfigFetcher(),
         currentVersionReader: any CurrentVersionReader = BundleCurrentVersionReader(),
-        skippedVersionStore: any SkippedVersionStore = UserDefaultsSkippedVersionStore()
+        skippedVersionStore: any SkippedVersionStore = UserDefaultsSkippedVersionStore(),
+        autoCheckPolicy: AutoCheckPolicy = AutoCheckPolicy()
     ) {
         self.configURL = configURL
         self.fetcher = fetcher
         self.currentVersionReader = currentVersionReader
         self.skippedVersionStore = skippedVersionStore
+        self.autoCheckPolicy = autoCheckPolicy
+    }
+
+    /// Whether the host should run an *automatic* (non-user-initiated) check right now.
+    ///
+    /// Mirrors Android `UpdateChecker.shouldAutoCheck(context)`: at most one automatic check per
+    /// calendar day. A user-initiated `check()` is never throttled by this — it is the host's
+    /// call which one it is running.
+    public func shouldAutoCheck(now instant: Date? = nil) -> Bool {
+        autoCheckPolicy.shouldAutoCheck(now: instant)
+    }
+
+    /// Records that an automatic check ran. Call it right after an automatic `check()`,
+    /// regardless of the result — a failed check must not be retried on every launch.
+    public func markAutoChecked(now instant: Date? = nil) {
+        autoCheckPolicy.markChecked(now: instant)
     }
 
     /// Fetches, parses, compares. Never throws — every failure becomes `.error`, because an

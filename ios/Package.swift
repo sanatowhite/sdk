@@ -7,14 +7,20 @@ import PackageDescription
 // parses it (via `swift package dump-package`) and fails the build when a tier rule is
 // violated. Read `README.md` ("模块映射" + "四层规则") before adding an edge.
 //
-// Deliberate platform choice: `.macOS(.v13)` is here so the whole package compiles and
-// `swift test`s on a macOS host with only Command Line Tools installed (no full Xcode,
-// no simulator). Nothing in the library targets macOS as a product; every UIKit-specific
+// Deliberate platform choice: the deployment target is **iOS 27.0** — this scaffold only
+// supports the current iOS release, mirroring how the Android half sets `targetSdk` to the
+// newest API level instead of carrying a compat matrix. Written as the string form
+// `.iOS("27.0")` rather than `.iOS(.v27)` on purpose: the `.v27` enum case requires
+// `swift-tools-version >= 6.x`, and bumping the tools version would silently switch this
+// package to the Swift 6 language mode (strict concurrency), which is a separate migration.
+//
+// `.macOS(.v13)` is here so the whole package compiles and `swift test`s on a macOS host
+// without a simulator. Nothing in the library targets macOS as a product; every UIKit-specific
 // code path is behind `#if canImport(UIKit)` with a minimal non-UIKit fallback.
 let package = Package(
     name: "SanatoAppKit",
     platforms: [
-        .iOS(.v16),
+        .iOS("27.0"),
         .macOS(.v13),
     ],
     products: [
