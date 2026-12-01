@@ -95,6 +95,35 @@ XCTest 随 Xcode 提供，不随 Command Line Tools 提供。`xcode-select -p` �
 `ios/Tools/build-test.sh` 检测到这种情况会**只为这次运行**导出 `DEVELOPER_DIR`，
 不改机器全局设置；CI 上直接用 macOS runner 自带的 Xcode。
 
+### 7. 数值口径能对齐的都对齐，对齐不了的写进差异清单
+
+"和 Android 同构"不只是模块形状，还包括用户/后端能看到的数值。已经对齐并加测试的：
+
+- `DownloadSummary.overallPercent`：照 Android `DownloadService.summarize` —— 只算 **running**
+  的任务、任一 running 任务的总大小未知就整体 `-1`、其余情况用**字节加权** `sum(done)/sum(total)`
+  （不是各任务比率的算术平均：1 GB 和 10 MB 两个任务，均值会说"50%"，而 99% 的字节还没下）。
+  截断而非四舍五入，也是照 Android 的整数除法。
+
+一时对不齐的（都已写进 `ios/README.md` 的差异清单，不是"忘了"）：`activeCount` 在 iOS 拆出了
+`queuedCount`、WS 的 `handshake_millis` 只能是下界、`MetricKit` 仍在用 `MX*` 而不是 iOS 27 的
+`MetricReport` 异步流。
+
+### 8. 跨端"同一份数据"靠 fixture 锁，不靠约定
+
+iOS 的 `AppKitLogKit` 现在写/读 Android 已发布的 `LKF1`（逐字节对齐），验收方式是**两份提交进仓库的
+golden vector**：Android 写的档（Swift 逐字段断言）+ Swift 写的档（Kotlin 用独立解码器断言，同一条路
+`tools/logkit-decrypt` 也解得了）。两侧的 writer 都有可注入的随机源/时钟/pid/进程标签，所以"提交的
+fixture 仍然等于今天 writer 的输出"本身是可断言的——改一侧而忘了重生成，另一侧立刻红。
+
+配套的是运维工具 `logkit-decrypt`（`ios/Sources/LogKitDecrypt`）：参数/输出/退出码与 Android 的
+`tools/logkit-decrypt` 逐字相同，所以一份 runbook 两端通用。它作为**可执行 target** 进图检查：
+不需要测试 target，且任何库不得依赖它——一个支持工具不该成为 SDK 的链接期依赖。
+
+`AppKitBackupKit` 的容器**没有**做同样的对齐，判断依据是成本而不是价值：Android 的 `SBK1` 是
+48B 固定头 + AES-CTR 流式 + HMAC + PBKDF2 + zip 载荷，而 CryptoKit 连 AES-CTR 都没有
+（要 `CommonCrypto`），移植量过 900 行。README 的"待办 1"写了建议的落地顺序（头 → 流式管线 →
+zip 载荷，每步一个共享 fixture 收口），下一个人照着做即可。
+
 ## Consequences
 
 - **两半各自独立可验，互不阻塞**：Android 侧 `./gradlew ...`，iOS 侧
@@ -106,10 +135,12 @@ XCTest 随 Xcode 提供，不随 Command Line Tools 提供。`xcode-select -p` �
   backupkit 没有增量与媒体上传——剩下的 7 条都在 `ios/README.md` 的"待办"里，别当完成品用。
 - **`ios/` 可以整个删掉**，不影响 Android 构建的任何一行（没有 `settings.gradle.kts`
   引用，没有 Gradle 任务依赖）。反之亦然。
-- 验证矩阵（本次全绿，连跑 8 次无 flake）：`swift build`（clean，0 warning）、`swift test`
-  （19 个 test bundle / 225 个用例全通过）、`swift Tools/check-module-graph.swift`
-  （19 library + 19 test target，无非法边；脚本的失败形态——非法边、禁止边、反向依赖、
-  桥表漂移——都实测过会非零退出）。部署目标是 iOS 27.0，见 1b。
+- 验证矩阵（本轮全绿）：`swift build`（clean，0 warning）、`swift test`（19 个 test bundle /
+  370 个用例全通过）、`swift Tools/check-module-graph.swift`（19 library + 19 test target +
+  1 可执行工具，无非法边；脚本的失败形态——非法边、禁止边、反向依赖、桥表漂移、库依赖工具
+  ——都实测过会非零退出）、`swift run logkit-decrypt`（对两侧 golden vector 实跑，退出码 0/1/2
+  都验过）、Android 侧 `:logkit:test :logkit:apiCheck :logkit-decrypt:test spotlessCheck`。
+  部署目标是 iOS 27.0，见 1b。
 - **一个真实的 flake 与它的修法值得记下**：`JankSampler.flush()` 原先按 `Dictionary` 顺序
   输出每个屏幕的 `FrameReport`，字典序在两次运行之间会变，导致"按位置断言上报顺序"的测试
   约 50% 概率红。修法不是放松测试，而是让实现**按首见顺序**输出（内部 `screenOrder` 数组）：

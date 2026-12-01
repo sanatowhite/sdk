@@ -19,11 +19,12 @@
 
 ```
 ios/
-├── Package.swift                     -- 19 个 library target + 19 个 test target（唯一的依赖真相）
+├── Package.swift                     -- 19 个 library target + 19 个 test target + 1 个可执行工具（唯一的依赖真相）
 ├── README.md                         -- 本文件
 ├── CLAUDE.md                         -- 给未来 AI 会话的模块级约定
 ├── .gitignore                        -- .build/ 等
 ├── Sources/<Target>/                 -- 每个模块一个 target
+├── Sources/LogKitDecrypt/            -- 离线解密 CLI（可执行 target，不是 SDK 的一部分）
 ├── Tests/<Target>Tests/              -- 每个模块至少一个 XCTest
 ├── Examples/Composition/             -- 组合根参考实现（**不在** target 列表里，见"组合根"）
 └── Tools/
@@ -46,7 +47,7 @@ ios/
 | `AppKitTelemetry` | `:core-telemetry` | `Telemetry`/`NoOpTelemetry`/`SamplingTelemetry`/`CompositeTelemetry`/`OSLogTelemetry`/`DiagnosticLogSink`/`StartupReportingInitializer`/`JankSampler`+`JankMonitor`（卡顿）/`MetricKitCollector`+`MetricKitReporter`（崩溃与 hang） | `AppKitCommon`, `AppKitInit` |
 | `AppKitAuth` | `:core-auth` | `AuthUser`/`AuthState`/`AuthError`/`AuthProvider`/`AuthRepository`/`AuthTokenProvider`/`SessionScopedStore`+`Registry`/`KeychainTokenStore` | `AppKitCommon` |
 | `AppKitUpdateChecker` | `:updatechecker` | `UpdateInfo`/`UpdateResult`/`UpdateChecker`/`ConfigFetcher`/`CurrentVersionReader`/`VersionCompare`/`SkippedVersionStore` | 无 |
-| `AppKitLogKit` | `:logkit` | `LogKit`/`LogKitConfig`/`LogLevel`/`LogKitStats`/`LogArchiveReader`（多线程有序、滚动、加密压缩管道） | 无 |
+| `AppKitLogKit` | `:logkit` | `LogKit`/`LogKitConfig`/`LogLevel`/`LogKitStats`/`LogArchiveReader`/`LogExportArchive`（多线程有序、滚动、加密压缩管道；磁盘格式 `LKF1` **与 Android 双向兼容**） | 无 |
 | `AppKitBackupKit` | `:backupkit` | `TransferPhase`/`BackupProgress`/`BackupLogger`/`ManifestHeader`/`BackupRecord`/`BackupRestoreTarget`/`PassphraseProvider`/`RemoteBackupStore`/`LocalFileBackupStore`/`BackupContainer`/`BackupOrchestrator` | 无 |
 | `AppKitDownloadKit` | `:downloadkit` | `Downloader`(actor)/`DownloadRequest`/`DownloadState`/`DownloadError`/`DownloadNotifier`/`DownloadSummary`/`FileChecksum` | `AppKitCommon`, `AppKitNet` ← **唯一例外，见下** |
 | `AppKitSafeModeKit` | `:safemodekit` | `SafeModeConfig`/`SafeMode`/`SafeModeLockState`/`HoldToUnlockDetector`/`SafeModeAuthenticator`/`SafeModeScenePresenter`(+ UIKit 伪装页) | 无 |
@@ -62,6 +63,25 @@ ios/
 例外是那两座**跨 Tier-1 的桥**：`auth-net-hilt` 与 `net-telemetry-hilt` 在 iOS 侧是**真正的 target**（Tier 3），不再是组合根里的一段 `final class`。理由见下面"Tier 3 桥"。其余 4 个 `-hilt` 模块（`core-common-hilt`/`core-init-hilt`/`core-data-hilt`/`core-telemetry-hilt`）仍然只是组合根里的装配语句——它们没有"跨模块"这件事需要封装。
 
 **没有 vendor leaf target**：`:telemetry-firebase`、`:auth-firebase`、`:backupkit-drive` 在 iOS 侧**只有文档没有代码**，见"vendor 实现的唯一合法位置"。
+
+## 可执行工具：`logkit-decrypt`
+
+不是模块镜像，是**运维工具**：Android 侧有 `tools/logkit-decrypt`，iOS 侧对应 `Sources/LogKitDecrypt/`
+（product 名同为 `logkit-decrypt`）。参数、输出格式、退出码**逐字对齐** Android 那张表，所以同一份
+runbook 两个平台通用：
+
+```bash
+swift run logkit-decrypt --private-key ~/.appkit-keys/recipient-private.pem --in ~/Downloads --verify-seq
+swift run logkit-decrypt --private-key k.hex --in a.logkit --json > records.jsonl
+```
+
+退出码：`0` 正常 / `1` 用法错误 / `2` 密钥不匹配 / `3` 格式版本不支持 / `4` `--verify-seq` 失败。
+私钥支持 PKCS#8 PEM 和 64 位十六进制标量两种（都刻意只从**文件**读，不接 `--private-key-inline`——
+私钥不该进 shell history）。
+
+它读的是完整的 `LKF1`（与 Android 写出来的同一格式），所以支持工程师现在不需要为了读一份用户日志
+去写个小 app。图检查里它是**可执行 target**：只许依赖 `AppKitLogKit`、不需要测试 target、**任何库
+都不许依赖它**（三条都由脚本机检，反证过）。
 
 ## 四层规则（`Tools/check-module-graph.swift` 机检）
 
@@ -330,15 +350,8 @@ iOS 侧**现在没有**任何 vendor-backed target，也**没有**在 `Package.s
 13. **`Downloader.run(id:)` 不再抛 `already running`**：同一个 id 的并发 `run` 现在共享同一个终态
    结果（签名没变，行为变了）。另外 `enqueue` 对 `canceled`/`completed` 的任务会**重建**新任务
    （Android 语义），以前是原样返回那个死任务。
-14. **`Downloader.overallPercent` 仍是各任务进度的算术平均**，Android 是 running 的加权和，两边
-   数值会不同（未对齐，已记在这里）。
-9. **WS 的 `handshake_millis` 是下界**：`URLSessionWebSocketTask` 没有握手回调，能测到的只是
-   `resume()` 返回为止，不含真实 RTT。照实上报并注释，不造假 RTT。
-10. **对端正常关闭在网络路径上会被报成 `ws_failed`**：`receive` 的失败回调只给 `NSURLError`，
-   拿不到对端的 RFC 6455 关闭码；`closed(clean:true)` 只有在本端 `close(1000)` 时产生。
-11. **`WebSocketState` 没有 `.failed` case**（加 case 会破坏宿主的穷尽 `switch`），放弃重连时用
-   `closed(code: 1006, ...)` 表达。
-8. **`updatechecker` 不下载、不校验、不安装**。iOS 走 App Store 跳转（`https://apps.apple.com/app/id<appStoreID>`）；APK 下载 + SHA-256 + 安装这条链在 iOS 上既无必要也不合规。`UpdateInfo` 因此用 `appStoreID` 取代了 `apkUrl`+`sha256`。
+14. **`Downloader.overallPercent` 已对齐**（不再是差异）：只算 running、任一 running 总大小未知即 `-1`、
+    其余按**字节加权** `sum(done)/sum(total)` 并整数截断——逐字照 `DownloadService.summarize`。
 
 ### 同一件事，两边语义不同（照 Android 代码写 iOS 时最容易错的地方）
 
@@ -351,17 +364,83 @@ iOS 侧**现在没有**任何 vendor-backed target，也**没有**在 `Package.s
 5. **桥只有 HTTP 一半**。Android 的 `net-telemetry-hilt` 还提供 `WebSocketMetricsSink`（`ws_opened`/`ws_reconnecting`/`ws_closed`/`ws_failed` 四个事件）。iOS 的 `AppKitNet` 没有 WS metrics 出口，所以 `AppKitNetTelemetryBridge` 只有 `NetworkMetricsSink` 一条映射。这条记在"待办"里。
 6. **接缝的货币是 `HttpRequest`，不是 `URLRequest`**。`AppKitNet` 刻意不把 Foundation 的 `URLRequest` 变成公开契约（它的 API 面跨 OS 版本漂移过），所以拦截器拿到/返回的是本模块自己的 `HttpRequest`。想改 `URLRequest` 特有的东西（比如 `cachePolicy`）目前做不到——这是刻意的边界，不是遗漏。
 7. **"没有包内消费者"这条在 iOS 侧是机检的**。Android 靠"只有 `:app` 依赖 `-hilt` 模块"的约定（`allowedProjectDeps` 只表达"允许谁依赖谁"，没表达"包内谁都不许"）；iOS 的 `check-module-graph.swift` 直接扫描所有 library target，谁依赖桥就报错（含自然语言理由）。
+8. **`logkit` 的帧边界是"每个 drain 批次"，不是"每 200ms linger"**。Android 有 `frameLingerMillis`
+   （默认 200ms）+ `maxFrameBytes`（32KB）两个参数，由写线程的 poll 超时触发封帧；iOS 的
+   `LogKit` 没有常驻写线程，一次 drain 的批次就是一个（或按 `maxFrameBytes` 切开的几个）帧。
+   **磁盘格式不受影响**（帧本来就允许任意 `recordCount`），受影响的只是"一帧里多少条记录"。
+   `maxFrameBytes` 这一侧有；`frameLingerMillis` 没有，因为 iOS 的调度模型里没有它对应的东西。
+9. **`processTag` 的来源不同**。Android 取进程名（多进程宿主靠它互不覆盖），iOS 取
+   `ProcessInfo.processName` 并做同样的 `[A-Za-z0-9_]`/23 字节清洗（空则 `ios`）。iOS 没有
+   `android:process` 这种东西，所以这个字段在 iOS 上基本恒为一个值——但**格式里的位置和规则完全
+   一致**，Android 读 iOS 的文件不需要任何特判。
+10. **`metadata` 的字节序不同**。Android 按 `LinkedHashMap` 的插入序写 `k=v\n`，iOS 按 key 排序后写。
+    解码端（两侧都是）逐行解析进 map，与顺序无关；排序只是让 iOS 侧的输出可复现（golden vector
+    要求字节确定）。
+11. **`export` 的 zip entry 压缩方法不同**：Android 是 deflate level 0，iOS 是 STORED。见"已完成"里
+    那条说明——内容一致，字节不同，两个平台都不解析这个 zip。
 
 ### 待办（真没做，别以为是做过了）
 
-1. **`AppKitLogKit` 与 Android `:logkit` 的格式不兼容**。iOS 用 `LKFI` magic + CryptoKit AES-GCM + zlib/帧，Android 用 `LKF1` + 手写 HKDF + raw deflate/帧。两个 magic 刻意不同，混喂会立刻 `.badMagic` 失败而不是解出垃圾。要打通需要一份跨工具链的 golden vector 测试集。**代码注释里同样写明了这一点。**
-2. **`AppKitBackupKit` 与 Android `:backupkit`（SBK1）的容器不兼容**，同理用 `SBKI` 区分。legacy 只读解码器（`LegacySdbCodec` 认识的三种旧格式）在 iOS 侧完全没实现。
-3. **没有 iOS 版的离线解密 CLI**（Android 有 `tools/logkit-decrypt`）。目前只能通过 `LogArchiveReader` 在代码里解。
-4. **`LogKit.export(destination:)` 没实现**：Android 会打一个 zip，iOS 侧只给 `archiveURLs()`，由宿主自己的分享面板去打包。
-5. **`backupkit` 的增量条目、多口令回退、媒体上传**都没做：iOS 版只有"整包快照 + 恢复"，媒体只做"本地已有就带上"。
-6. **`feature-auth` 只有 1 个屏幕**（Android 有 6 个 + `authGraph()` 导航图）；**`feature-settings` 没有 What's New / 同意书 / 隐私政策正文**；**`feature-feedback` 不挂邮件**；**`feature-licenses` 没有 AboutLibraries 那样的离线数据源**（需要宿主自己给 `LicenseEntry` 列表）。
+1. **`AppKitBackupKit` 的容器仍与 Android `:backupkit`（`SBK1`）不兼容**（iOS 用 `SBKI`，混喂立刻
+   `.badMagic`）。这不是"顺手对齐"：Android 是 48B 固定头 + AES-256-**CTR** 流式 + HMAC-SHA256 +
+   **PBKDF2**，载荷是 `zip(manifest.json + media/)`；iOS 是 `magic + salt + GCM nonce + JSON(AES-GCM)`。
+   移植量 ≈ `ContainerHeaderCodec`(200) + `KeySchedule`(56) + `StreamCipherPipeline`(143) +
+   `ArchiveBuilder/ArchiveReader/ManifestCodec`(371)，且 CryptoKit 没有 AES-CTR（要走
+   `#if canImport(CommonCrypto)` 的 `CCCrypt(kCCModeCTR)`），再加两侧 golden vector，**保守 > 900 行**。
+   建议顺序：头 → 流式 CTR+HMAC 管线 → zip 载荷，每一步用一份两侧共享 fixture 收口（照 logkit 那一轮）。
+2. **媒体字节的加密上传依赖第 1 条**：`BackupMediaChannel` 需要一个容器级的 opaque-blob API
+   （`sealBlob/openBlob`，AAD 绑定 `name + offset + isLast`）。现在**故意不启动**加密通道——
+   `mediaTransport != nil && mediaSealer == nil` 时通道关闭（只记媒体名，不传字节）：宁可少传，
+   也不能把用户照片明文写进云。要跑通媒体上传得先有第 1 条，或由宿主自己实现 `BackupMediaBytesSealer`。
+3. **手机号登录只有 UI，没有能力层 API**：`AppKitAuth.AuthRepository` 没有
+   `signInWithPhoneNumber` / `confirmPhoneVerificationCode`（Android `:core-auth` 有
+   `PhoneAuthEvent`/`PhoneVerificationId`）。所以 `PhoneNumberScreen`/`PhoneCodeScreen` 只做表单 +
+   导航值，提交走宿主闭包。补它需要动 capability 层的公开 API（additive，但要两侧同步）。
+4. **`FeatureSettings` 的"检查更新"行没有 `→ AppKitUpdateChecker` 的边**：现在这一行接受宿主喂进来的
+   `UpdateCheckState` + `onCheckForUpdates`（三行映射，doc comment 里有）。在模块内直接调 `UpdateChecker`
+   需要加这条边（`Package.swift` + 图脚本 + 映射表三处），本轮刻意没加：一条纯 UI 依赖不值得让
+   `FeatureSettings` 多一个能力层依赖。
+5. **`FeatureFeedback` 的日志附件没有默认实现**：走 `FeedbackLogAttachmentProvider` 协议，包内给默认实现
+   需要 `FeatureFeedback → AppKitLogKit` 的边（违反"页面只拿给它的能力"）或新开一个 target。宿主三行可接。
+6. **`MetricKit` 仍在用 `MX*`，没迁到 iOS 27 的 `MetricReport`**：SDK 已把 `MX*` 标成
+   `API_TO_BE_DEPRECATED`（未强制），而 `MetricReport` 是 async 报告流、投递模型不同，属于另一份设计。
 
 ### 已完成（原本在这个列表里）
+- **离线解密 CLI（原"待办"第 2 条）**：`Sources/LogKitDecrypt`（product `logkit-decrypt`）参数/输出/
+  退出码逐字对齐 `tools/logkit-decrypt`；PKCS#8 PEM 用一个 40 行的 RFC 5958 DER 走查器解（CryptoKit 没有
+  PEM 导入），另支持 64 位 hex 标量。导出用 `LogArchiveReader.scan(url:privateKey:)`（本轮新增的
+  additive 公开 API，给工具用的全字段视图）。实测：解 Android 写的 fixture 三条记录全对、错误密钥
+  → 退出码 2、缺参数 → 1、`--verify-seq` 单档 → 0。
+- **`AppKitBackupKit` 的增量条目 / 多口令回退 / 媒体上传（原"待办"第 5 条）**：`BackupIncrement.plan`
+  按指纹（记录用 `modifiedAtMillis`，媒体用 `size+mtime` 或可选 SHA-256）算 `toUpload/unchanged/
+  orphanEntryKeys/prunableEntryKeys`，对齐 Android 的 `backupEntryDelta` + 快照后 prune 语义，且
+  **孤儿 entry 永不删**（可能是唯一副本）；`BackupPassphraseFallback` 只对 `wrongPassphrase` 继续试下一个
+  （`badMagic`/损坏立刻中止），上限 4 次；`BackupMediaChannel` 分块续传（续传点向下对齐到块边界）、
+  媒体**不进 manifest**、上传失败则快照根本不写。
+- **`Feature*` 补齐到与 Android 同构（原"待办"第 6 条）**：`FeatureAuth` 6 个屏幕 + 无状态导航值
+  （`AuthScene`/`AuthAction`/`AuthGraph`/`AuthFlow`，非法边是 no-op、`signedIn` 清栈、`.account` 在图外）；
+  `FeatureSettings` 的 What's New / 同意书 / 法务正文（正文默认 `nil`，宁可空态也不放假条款）+ 检查更新行；
+  `FeatureFeedback` 的邮件外壳（`mailto:` 默认实现 + `#if canImport(MessageUI)` 的系统撰写器）、
+  **未勾选诊断时一次都不读日志**；`FeatureLicenses` 的可注入离线数据源（`LicensesScreen()` 零接线可编）。
+  101 个新用例。
+
+- **`AppKitLogKit` 的磁盘格式与 Android `:logkit` 双向兼容（原"待办"第 1 条）**：iOS 现在写/读 Android
+  已发布的 `LKF1`，不再有 `LKFI`。对齐的东西逐项列在 `LogFormat` 里（magic、64B 固定头 + 变长尾、
+  头 CRC 的覆盖区间 `[0,56)∪[64,headerLength)`、40B 帧头 + `LKFR`、`nonce = nonceSalt‖frameIndex`、
+  `aad = 帧头[0,36)`、每帧独立 raw deflate + 独立 GCM、HKDF-SHA256 的 salt/info 常量、ECIES-P256
+  的 125B `wrappedKey` 布局与 AAD、`recordLen` 前缀的记录布局、`logkit-<seq:012d>-<millis:013d>-<tag>.logkit`
+  命名、`k=v\n` 明文 metadata）。验证方式不是"看着一样"，而是两侧各交一份 fixture:
+  `ios/Tests/Fixtures/android-written-lkf1.logkit`（Kotlin 生成，Swift 逐字段断言）与
+  `ios/Tests/Fixtures/ios-written-lkf1.logkit`（Swift 生成，Kotlin 用独立解码器逐字段断言；
+  `tools/logkit-decrypt` 也能直接解）。两侧都有可注入的随机源/时钟/pid/进程标签，所以"提交的
+  fixture 仍然等于当前 writer 的输出"是可断言的（`GoldenVectors.kt` /
+  `LogFormatGoldenVectorTests`）。**改任何一侧的格式都必须同时重生成两份 fixture**，步骤见
+  `ios/Tests/Fixtures/README.md`。
+- **`LogKit.export(to:)`（原"待办"第 4 条）**：做成和 Android 一样的 zip（每个 `.logkit` 一个 entry +
+  `manifest.txt`）。entry 用 STORED（payload 已是密文，deflate 只是浪费 CPU；Android 用的是
+  deflate level 0，两者都被任何 unzip 读得懂，而且两个平台都不程序化解析这个 zip，所以字节不必
+  相同、内容必须相同）。导出前会先关闭当前文件，保证 zip 里没有还在增长的文件——对应 Android 的
+  `RotateBarrier`。
 - **`AppKitDownloadKit` 的并发上限与队列**（原"待办"第 7 条）：`Downloader` 现在是单 actor
   状态机 + FIFO 等待队列（出队按优先级降序、同优先级按提交序）+ 每槽一个 worker Task，
   `maxConcurrent` 真正生效。pause 会**真的取消在飞传输**并让出槽位，resume 从 `.part` 实际大小

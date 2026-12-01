@@ -13,6 +13,7 @@
 cd ios && ./Tools/build-test.sh            # build + test + 模块图，一条命令全过
 swift test --filter LogKitTests            # 只想跑一个模块（--filter 匹配类名，不是 target 名）
 swift build --target AppKitLogKit          # 验证某个 target 真的零内部依赖
+swift run logkit-decrypt --private-key <pem|hex> --in <file|dir> --verify-seq   # 离线解密 CLI
 ```
 
 **不要**跑 `./gradlew`，也**不要**改 `ios/` 之外的任何文件（根 `build.gradle.kts`、`gradle/`、`settings.gradle.kts`、根 `AGENTS.md`/`README.md`/`TEMPLATE.md` 都不归这个子树管）。
@@ -39,6 +40,8 @@ swift build --target AppKitLogKit          # 验证某个 target 真的零内部
 5. 例外只有一个：`AppKitDownloadKit → AppKitNet`（ADR 0013 的镜像）。
 6. 每个 library target 必须有同名 `…Tests` target 并依赖它。
 7. **Tier 3 桥**（`AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`）：依赖集合必须正好是自己那两个 Tier-1 侧；**包内任何 target 都不许依赖桥**（只有宿主的组合根可以）；`Feature*` 也不许。反向依赖是最容易犯的错：给 `AppKitNet` 加一条 `→ AppKitAuthNetBridge` 看着像"复用"，实际让 `AppKitNet` 传递依赖 `AppKitAuth`，"不用登录的网络栈"当场消失。
+
+8. **可执行 target**（目前只有 `LogKitDecrypt`）不属于任何一层：它只能依赖表里给它的一两个 Tier-0/1 模块，不需要测试 target，且**任何库都不许依赖它**（否则一个运维工具变成 SDK 的链接期依赖）。三条都在 `check-module-graph.swift` 的 `executableTargets` 里。
 
 新增一条边 = 同时改三处：`Package.swift`、`check-module-graph.swift` 的 `allowedDependencies`、`README.md` 的映射表。少改一处脚本会报 `missing edge` 或 `illegal edge`。**新增一个桥** = 再改第 4 处：`check-module-graph.swift` 的 `bridgeSides`（规格表；它和 `allowedDependencies` 不一致时脚本会报 `bridge table drift`）。
 
@@ -67,11 +70,14 @@ swift build --target AppKitLogKit          # 验证某个 target 真的零内部
   50% 概率红，别把 `screenOrder` 优化掉）。卡顿与 MetricKit 采集**默认关闭**（`JankMonitor.isEnabled` 初始 `false`、`MetricKitCollector(enabled:)` 默认 `false`），宿主没订阅就不装——这就是 Android "collectors never self-register" 的 iOS 形态。可测的判断必须留在纯逻辑层（`JankSampler` 的阈值/窗口/冷却、`MetricKitReporter` 的映射），UIKit/MetricKit 的接入只做"喂数据"；测试在 macOS 上跑，所以那两层**不许** import UIKit/MetricKit。崩溃诊断**不发伴生事件**（`SamplingTelemetry` 不采样 `crash`，伴生事件恰好会在最需要它的会话里消失）。
 - **`AppKitAuth`**：冷启动的初始状态必须是 `.unknown`，不是 `.signedOut`（否则会闪一帧登录页）。`.unknown` **不算**已登出。`SessionScopedStore` 的实现必须幂等且**不许抛**。`.invalidCredentials` 的文案必须中立（枚举保护开启时"密码错"和"没这个号"无法区分）。
 - **`AppKitUpdateChecker`**：先比 `versionCode`（数字），退化时比点分版本（数字逐段比，不是字符串比——`"1.10" > "1.9"` 是这条测试存在的原因）。跳过某版本 = 跳过"该版本及更旧"，更新的版本仍要提示。`check()` **永不抛**。 `AutoCheckPolicy` 的节流键是**本地日历日的 `yyyy-MM-dd` 字符串**而不是时间差：跨午夜各能查一次，设备时钟回拨也不会永久锁死。它只约束**自动**检查——用户手动点的 `check()` 不受影响；自动检查失败也照样 `markAutoChecked()`（否则失败会在每次启动重试）。
-- **`AppKitLogKit`**：`install()` 永不抛、重复安装返回 `false`；装之前所有写调用是静默 no-op；`flushBlocking` 返回 `true` 当且仅当调用前被接受的记录全部 `fsync` 落盘；**没有 `shutdown()`**（进程随时会被杀，而公开 API 只增不减）；队列满了丢**最旧**的。格式 `LKFI` 与 Android 的 `LKF1` **尚未兼容**，两个 magic 不同是为了让混喂立刻失败。
-- **`AppKitBackupKit`**：`body` 对 SDK 完全不透明；容器 magic `SBKI` ≠ Android 的 `SBK1`；恢复时 `payloadSchema` 不匹配必须**直接失败**，不许把别人的备份写进宿主库；`accept()` 抛异常不回滚已接受的记录（靠幂等收敛，不靠事务）。
+- **`AppKitLogKit`**：`install()` 永不抛、重复安装返回 `false`；装之前所有写调用是静默 no-op；`flushBlocking` 返回 `true` 当且仅当调用前被接受的记录全部 `fsync` 落盘；**没有 `shutdown()`**（进程随时会被杀，而公开 API 只增不减）；队列满了丢**最旧**的。**磁盘格式与 Android `:logkit` 是同一个 `LKF1`**：magic/头/帧/nonce/AAD/HKDF 常量/ECIES 布局/记录布局/文件命名/`k=v\n` metadata 全部逐字节对齐，`ios/Tests/Fixtures/` 里是两侧共享的双向 golden vector。**改任何一侧的格式都必须同时重生成两份 fixture**（步骤见 `ios/Tests/Fixtures/README.md`，`LOGKIT_GOLDEN_WRITE=1` 才改写），否则另一侧的 fixture 断言会立刻红——这是唯一能防住"两边各自漂移"的机制。`Fixtures/` 刻意放在 `Tests/AppKitLogKitTests/` **外面**（放进 target 目录会被 SPM 报 unhandled files，声明成 resources 又要改 `Package.swift`），**别挪**。写入侧还有一个真实坑：新建文件必须是 `O_CREAT|O_EXCL` 语义，否则"文件已存在 → 从头覆写"会复用 content key/nonce salt，等于 GCM nonce 重用。
+
+- **`AppKitBackupKit`**：`body` 对 SDK 完全不透明；容器 magic `SBKI` ≠ Android 的 `SBK1`（**尚未兼容**，见 README 待办 1）；恢复时 `payloadSchema` 不匹配必须**直接失败**，不许把别人的备份写进宿主库；`accept()` 抛异常不回滚已接受的记录（靠幂等收敛，不靠事务）。增量：记录指纹退化成 `modifiedAtMillis`（不读 body）、媒体用 `size+mtime`（可选 SHA-256），**孤儿 entry 永不 prune**（可能是唯一副本），没有墓碑、删除不传播——照 Android，别自己发明第二套。口令回退：只对 `wrongPassphrase` 试下一个，`badMagic`/损坏**立刻中止**，上限 4（GCM 下损坏档与错口令不可区分，上限是防 KDF 打爆）。媒体：**不进 manifest**、分块续传点向下对齐到块边界、**没有 sealer 时通道直接关闭**（宁可少传也不明文上传）、上传失败则快照不写。
+
 - **`AppKitDownloadKit`**：`taskID` 必须由 `url|fileName` 纯函数推出（否则重启后重复下载）；`.part` 文件存在就是可续传；续传要求 206，收到 200 必须报 `unexpectedResponse` 而不是静默重启；校验失败**不重试**。 `maxConcurrent` 由**一个 actor 里的 `workers.count`** 决定，不要在旁边再放 Semaphore/Mutex（"谁启动下一个"只能有一个地方决定）；出队是"优先级降序、同优先级提交序"，FIFO 是它的子集，别把它简化成纯 FIFO 而丢掉 priority。`pause` 必须**真的取消在飞传输并等 worker 退出**（`stopWorker` 里那个 await 不是多余——不等就会两条传输同时往一个 `.part` 追加），`cancel` 同理：先停 worker 再删文件。可重试失败**保持 `.running` 占着槽位**，不回队尾。`run(id:)` 的并发调用共享同一个终态（不再抛 already-running）。`enqueue` 对 terminal 任务会重建新任务。
 - **`AppKitSafeModeKit`**：初始状态是**锁死**；宽限期为 0 时退后台立即锁；外跳放行一次且限时；验证中退后台不算退后台；keep-alive 只推迟判断不取消判断。`SafeModeLockState` 是纯逻辑 + 注入时钟，**不许**在它里面读全局时间。
-- **`Feature*`**：屏幕无状态；跨 feature 跳转是可选的（`onNavigate` 可选、`SettingsCatalog.rows(showsLicenses:showsFeedback:)` 可裁剪），保证单独取任何一个都不缺依赖。
+- **`Feature*`**：屏幕无状态；跨 feature 跳转是可选的（`onNavigate` 可选、`SettingsCatalog.rows(showsLicenses:showsFeedback:...)` 可裁剪），保证单独取任何一个都不缺依赖。`FeatureAuth` 的导航是**值**不是 `NavHost`：`AuthFlow.apply` 对非法边是 no-op（不净化、不崩栈），`.signedIn` 清栈、`.signedOut` 重置为 `[.signIn]`、`.account` 在 auth 图**外**且只能从空栈打开。`FeatureFeedback` 未勾选诊断时**两层**都丢附件（builder 构造期 + sender 读取时），别只守一层。`FeatureSettings` 的法务正文默认 `nil` + "Document not provided" 空态：**不许**往 SDK 里塞一段看起来像真的假条款。
+
 
 ## 测试原则
 
@@ -85,6 +91,7 @@ swift build --target AppKitLogKit          # 验证某个 target 真的零内部
 - `Package.swift` 里 target 顺序、`products` 列表、`requiredLibraryTargets` 三份手写清单必须同步——这和 Android 侧 `settings.gradle.kts`/`sdkModules`/`sdk-bom` 三处漂移是同一种病，脚本只能检查其中一部分（target 存在性 + 边），**products 是否齐全靠人**。两个桥是 products（宿主必须 `import` 它们），但它们**不得**成为任何包内 target 的依赖。
 - `SingleFlightTokenRefresh.token()` 在 **actor 内部** `await` 自己的 `Task`，`defer` 的清理要等 `await` 返回后才生效——不要"优化"成 `withCheckedContinuation` + 手写等待队列，也不要把它改成 `class + NSLock`（`NSLock` 跨 `await` 持有是死锁，编译器也会拦）。
 - 桥的测试用 `URLProtocol` 桩（`StubURLProtocol` / `InterceptorStubURLProtocol`）而不是 mock 掉 `URLSessionHttpClient`：断言的是"第二次真的发了什么 header"，只有真 `URLSession` 才证明这件事。桩是**静态可变状态**，每个测试的 `setUp` 必须 `reset`，否则用例之间会互相污染。
-- `LogKit` 的 `stats()` / `flushBlocking()` 内部用 `writerQueue.sync`，**不要在 writer 队列上调用**（会死锁）；`flushBlocking` 也不要在 UI 线程上调用，它存在的意义就是给"马上要崩/马上要退出"的场景用。
+- `LogKit` 的 `stats()` / `flushBlocking()` / `export(to:)` 内部用 `writerQueue.sync`，**不要在 writer 队列上调用**（会死锁）；`flushBlocking` 也不要在 UI 线程上调用，它存在的意义就是给"马上要崩/马上要退出"的场景用。
+- **`ios/Tests/Fixtures/` 故意放在每个 target 目录之外。** 它是 golden vector 的共享 fixture（Swift 与 Kotlin 两边都读），不是 target 资源；放进 `Tests/AppKitLogKitTests/` 会被 SPM 当成"unhandled files"报警告，而声明成 `resources` 又要改 `Package.swift`（这份仓库不允许为测试夹具动它）。测试用 `#filePath` 往上两级找到它。**别把它挪进 target 目录。**
 - `Downloader` 是 `actor`；它的 `run(id:)` 失败时会把原因写进 `state` 并且仍然 `throw`，两条路都要看。
 - 改了 `BuiltInRecipientKey` 之后，**旧私钥仍能解旧档**，别把旧私钥丢了。
