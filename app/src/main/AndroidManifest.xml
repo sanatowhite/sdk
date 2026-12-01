@@ -12,6 +12,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.AppTemplate.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -22,6 +23,10 @@
 
         <!-- 反馈页的 FileProvider(${applicationId}.feedback.fileprovider)+
              SEND_MULTIPLE 的 <queries> 声明都在 :feature-feedback 自己的
-             manifest 里,manifest merge 自动生效,这里不需要重复声明。 -->
+             manifest 里,manifest merge 自动生效,这里不需要重复声明。
+             LogKit 调试面板的"导出并分享"也用同一个 provider(它的
+             <cache-path path="." /> 覆盖 cacheDir 根目录,导出包就写在那儿),
+             所以这里同样不需要再声明一个 —— 多声明一个同 android:name 的
+             provider 会直接让 manifest merger 报冲突。 -->
     </application>
 </manifest>

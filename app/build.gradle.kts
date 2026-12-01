@@ -1,3 +1,4 @@
+import java.io.File
 plugins {
     alias(libs.plugins.sanato.android.application)
     alias(libs.plugins.sanato.android.hilt)
@@ -18,6 +19,46 @@ android {
 
     buildFeatures {
         compose = true
+    }
+}
+
+// The demo's `sdk-bom` row asserts that the demo covers every *published* module. The list has to
+// come from the build, not from a hand-maintained copy in the demo code, so it is generated from
+// the same fact `verifySdkModuleList` gates on (which subprojects apply `maven-publish`) and
+// shipped as a raw resource. `:logkit` rides along because it ships in the app even though it is
+// not published.
+abstract class GenerateSdkModulesResource : DefaultTask() {
+    @get:Input
+    abstract val modules: ListProperty<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        // The variant API hands us a `res` *root*; AGP only indexes typed subdirectories.
+        val rawDirectory = File(outputDir.get().asFile, "raw").apply { mkdirs() }
+        rawDirectory.resolve("sdk_modules.txt").writeText(modules.get().joinToString("\n") + "\n")
+    }
+}
+
+val generateSdkModulesResource =
+    tasks.register<GenerateSdkModulesResource>("generateSdkModulesResource") {
+        description = "Writes the published-module list the demo's sdk-bom row asserts against."
+        modules.set(
+            providers.provider {
+                rootProject.subprojects
+                    .filter { it.plugins.hasPlugin("maven-publish") }
+                    .map { it.path }
+                    .sorted() + ":logkit"
+            },
+        )
+    }
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.res
+            ?.addGeneratedSourceDirectory(generateSdkModulesResource, GenerateSdkModulesResource::outputDir)
     }
 }
 
@@ -71,6 +112,15 @@ dependencies {
     // ui/download/，见 downloadkit/README.md、downloadkit-hilt/README.md。
     implementation(project(":downloadkit"))
     implementation(project(":downloadkit-hilt"))
+    // The four-tab demo (demo/) exercises every published module, so the app now depends on the
+    // ones the old Home/WebSocket/Download screens did not need.
+    implementation(project(":backupkit"))
+    implementation(project(":backupkit-drive"))
+    implementation(project(":core-files"))
+    implementation(project(":core-flags"))
+    implementation(project(":core-i18n"))
+    implementation(project(":permissionkit"))
+    implementation(project(":safemodekit"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

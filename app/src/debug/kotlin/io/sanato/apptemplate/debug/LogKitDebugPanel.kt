@@ -159,7 +159,15 @@ internal fun LogKitDebugPanel() {
         onClick = {
             val file = File(context.cacheDir, "logkit-export-${System.currentTimeMillis()}.zip")
             if (LogKit.export(file)) {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                // 复用 :feature-feedback 已经声明好的 FileProvider,而不是再声明一个:
+                // 它的 authority 是 `${applicationId}.feedback.fileprovider`,路径配置是
+                // `<cache-path path="." />` —— 正好覆盖 cacheDir 根目录(导出包就写在那儿),
+                // 而且它在每个 variant 里都已经 merge 进来了,release APK 不会因此多出
+                // 任何 provider。原来这里用的 "${context.packageName}.fileprovider" 是个
+                // 谁都没声明过的 authority,所以每次点击都抛 IllegalArgumentException
+                // ("Couldn't find meta-data for provider with authority …")。在 :app 里
+                // 再声明一个同 android:name 的 provider 会直接让 manifest merger 报冲突。
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.feedback.fileprovider", file)
                 val sendIntent =
                     Intent(Intent.ACTION_SEND).apply {
                         type = "application/zip"
