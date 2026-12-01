@@ -17,6 +17,10 @@ public struct LogKitConfig {
     public var maxFileBytes: Int
     public var totalBudgetBytes: Int
     public var maxFileCount: Int
+    /// Records are grouped into frames until this much plaintext accumulates, matching Android's
+    /// `maxFrameBytes` default. It is a frame *policy*, not a format limit — the format's own bound
+    /// is `LogFormat.maxPlaintextBytes`.
+    public var maxFrameBytes: Int
     /// Truncate an over-long message rather than dropping the line.
     public var maxMessageBytes: Int
     /// Mirror every line to `os.Logger` as well. Debug builds only in practice.
@@ -38,6 +42,7 @@ public struct LogKitConfig {
         maxFileBytes: Int = 1 * 1024 * 1024,
         totalBudgetBytes: Int = 5 * 1024 * 1024,
         maxFileCount: Int = 24,
+        maxFrameBytes: Int = 32 * 1024,
         maxMessageBytes: Int = 8192,
         mirrorToOSLog: Bool = false,
         recipientPublicKeyBase64: String = BuiltInRecipientKey.publicKeyBase64,
@@ -49,6 +54,7 @@ public struct LogKitConfig {
         self.maxFileBytes = max(1024, maxFileBytes)
         self.totalBudgetBytes = max(self.maxFileBytes, totalBudgetBytes)
         self.maxFileCount = max(1, maxFileCount)
+        self.maxFrameBytes = max(1024, maxFrameBytes)
         self.maxMessageBytes = max(128, maxMessageBytes)
         self.mirrorToOSLog = mirrorToOSLog
         self.recipientPublicKeyBase64 = recipientPublicKeyBase64

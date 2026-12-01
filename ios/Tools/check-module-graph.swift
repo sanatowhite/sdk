@@ -97,6 +97,17 @@ let allowedDependencies: [String: Set<String>] = [
     "AppKitNetTelemetryBridge": ["AppKitNet", "AppKitTelemetry"],
 ]
 
+/// Executable targets (tooling, not SDK surface) — name → its exact allowed edges.
+///
+/// Same reasoning as the allow-list above, with two extra rules that only make sense for an
+/// executable: a tool has no test target (it is asserted by *running* it, see README's steps), and
+/// **no library may depend on it** — otherwise a support tool would become a link-time dependency
+/// of the SDK that ships to hosts.
+let executableTargets: [String: Set<String>] = [
+    // The offline decrypt CLI, mirroring `tools/logkit-decrypt` on the Android side.
+    "LogKitDecrypt": ["AppKitLogKit"],
+]
+
 /// Named rules that must hold even if the table above is edited carelessly.
 ///
 /// Stated as forbidden edges rather than only as an allow-list, because the failure message is
@@ -208,8 +219,10 @@ let verbose = CommandLine.arguments.contains("--verbose")
 var violations: [String] = []
 
 let targets = loadTargets()
-let libraryTargets = targets.filter { !$0.isTest }
+let executableNames = Set(executableTargets.keys)
+let libraryTargets = targets.filter { !$0.isTest && !executableNames.contains($0.name) }
 let testTargets = targets.filter { $0.isTest }
+let executableManifestTargets = targets.filter { executableNames.contains($0.name) }
 let byName = Dictionary(uniqueKeysWithValues: libraryTargets.map { ($0.name, $0) })
 
 // 1. Every required target exists.
@@ -299,6 +312,24 @@ for (bridge, sides) in bridgeSides.sorted(by: { $0.key < $1.key }) {
     }
 }
 
+// 7. Executable targets: exact edges, and nothing may depend on them.
+for (name, allowed) in executableTargets.sorted(by: { $0.key < $1.key }) {
+    guard let target = executableManifestTargets.first(where: { $0.name == name }) else {
+        violations.append("missing executable target `\(name)` — it is listed in `executableTargets` but absent from Package.swift")
+        continue
+    }
+    let declared = Set(target.dependencyNames.filter { dependency in libraryTargets.contains { $0.name == dependency } })
+    for edge in declared.subtracting(allowed).sorted() {
+        violations.append("illegal edge: \(name) → \(edge) (a tool may only touch what it is listed with: \(allowed.sorted().joined(separator: ", ")))")
+    }
+    for missing in allowed.subtracting(declared).sorted() {
+        violations.append("missing edge: \(name) → \(missing) is listed as allowed but not declared in Package.swift (keep both in sync)")
+    }
+    for library in libraryTargets where library.dependencyNames.contains(name) {
+        violations.append("forbidden edge: \(library.name) → \(name) — an executable tool must never become a link-time dependency of the SDK")
+    }
+}
+
 // MARK: - Report
 
 if verbose {
@@ -309,7 +340,8 @@ if verbose {
 }
 
 if violations.isEmpty {
-    print("✓ module graph OK — \(libraryTargets.count) library targets, \(testTargets.count) test targets, no illegal edges")
+    let tools = executableManifestTargets.isEmpty ? "" : ", \(executableManifestTargets.count) executable tool(s)"
+    print("✓ module graph OK — \(libraryTargets.count) library targets, \(testTargets.count) test targets\(tools), no illegal edges")
     exit(0)
 }
 

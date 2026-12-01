@@ -1,102 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// Big-endian byte helpers for the archive format.
-///
-/// Hand-rolled because the format spec is normative: the Android writer uses
-/// `DataOutputStream`'s big-endian primitives, and a decryptor must read exactly the same
-/// bytes. `JSONEncoder`/`PropertyListEncoder` would hide the layout and make a future
-/// wire-compatible reader impossible.
-struct ByteWriter {
-    private(set) var data = Data()
-
-    mutating func u8(_ value: UInt8) { data.append(value) }
-
-    mutating func u16(_ value: UInt16) {
-        data.append(UInt8(truncatingIfNeeded: value >> 8))
-        data.append(UInt8(truncatingIfNeeded: value))
-    }
-
-    mutating func u32(_ value: UInt32) {
-        for shift in stride(from: 24, through: 0, by: -8) {
-            data.append(UInt8(truncatingIfNeeded: value >> UInt32(shift)))
-        }
-    }
-
-    mutating func u64(_ value: UInt64) {
-        for shift in stride(from: 56, through: 0, by: -8) {
-            data.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    mutating func bytes(_ value: Data) { data.append(value) }
-
-    mutating func fixed(_ value: String, count: Int) {
-        let utf8 = Array(value.utf8.prefix(count))
-        data.append(contentsOf: utf8)
-        if utf8.count < count {
-            data.append(contentsOf: [UInt8](repeating: 0, count: count - utf8.count))
-        }
-    }
-}
-
-struct ByteReader {
-    private let data: Data
-    private(set) var offset: Int
-
-    init(_ data: Data, offset: Int = 0) {
-        self.data = data
-        self.offset = offset
-    }
-
-    var remaining: Int { data.count - offset }
-
-    mutating func u8() throws -> UInt8 {
-        guard remaining >= 1 else { throw LogFormatError.truncated }
-        defer { offset += 1 }
-        return data[data.startIndex + offset]
-    }
-
-    mutating func u16() throws -> UInt16 {
-        guard remaining >= 2 else { throw LogFormatError.truncated }
-        defer { offset += 2 }
-        let base = data.startIndex + offset
-        return UInt16(data[base]) << 8 | UInt16(data[base + 1])
-    }
-
-    mutating func u32() throws -> UInt32 {
-        guard remaining >= 4 else { throw LogFormatError.truncated }
-        defer { offset += 4 }
-        var value: UInt32 = 0
-        for index in 0..<4 {
-            value = value << 8 | UInt32(data[data.startIndex + offset + index])
-        }
-        return value
-    }
-
-    mutating func u64() throws -> UInt64 {
-        guard remaining >= 8 else { throw LogFormatError.truncated }
-        defer { offset += 8 }
-        var value: UInt64 = 0
-        for index in 0..<8 {
-            value = value << 8 | UInt64(data[data.startIndex + offset + index])
-        }
-        return value
-    }
-
-    mutating func bytes(_ count: Int) throws -> Data {
-        guard count >= 0, remaining >= count else { throw LogFormatError.truncated }
-        defer { offset += count }
-        let start = data.startIndex + offset
-        return data[start..<(start + count)]
-    }
-
-    mutating func skip(_ count: Int) throws {
-        guard count >= 0, remaining >= count else { throw LogFormatError.truncated }
-        offset += count
-    }
-}
-
 public enum LogFormatError: Error, LocalizedError {
     case truncated
     case badMagic
@@ -110,7 +14,7 @@ public enum LogFormatError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .truncated: return "Archive is truncated."
-        case .badMagic: return "Not an AppKit log archive."
+        case .badMagic: return "Not a logkit archive."
         case let .unsupportedVersion(version): return "Unsupported format version \(version)."
         case let .unsupportedAlgorithm(id, kind): return "Unsupported \(kind) id \(id)."
         case let .keyIDMismatch(expected, found):
@@ -122,56 +26,104 @@ public enum LogFormatError: Error, LocalizedError {
     }
 }
 
-/// The archive's normative constants.
+/// The archive's normative constants — **byte-identical to Android `:logkit`'s `LKF1`.**
 ///
-/// ⚠️ **Not wire-compatible with Android's `:logkit`.** The Android format is `LKF1` with
-/// ECIES-P256 over a *raw deflate* frame pipeline and its own HKDF; this is `LKFI` with
-/// CryptoKit's AES-GCM and zlib per frame. Sharing a format is a TODO (it needs a shared
-/// golden-vector test suite across the two toolchains, plus an iOS decrypt CLI); until then a
-/// reader for one platform must never be pointed at the other's files, and both magic strings
-/// differ precisely so that mistake fails loudly instead of decrypting garbage.
+/// This is a shared on-disk format, not a lookalike: a file written on iOS must decrypt on
+/// Android and vice versa. Every value here has a counterpart in
+/// `logkit/src/main/java/io/sanato/logkit/format/` (`FileHeaderCodec` / `FrameCodec` /
+/// `RecordCodec` / `Envelope`), and `logkit/README.md`'s "归档格式" section is the spec.
+///
+/// Changing anything in this file without regenerating **both** golden fixtures under
+/// `Tests/AppKitLogKitTests/Fixtures/` silently breaks the other platform. That is what
+/// `logkit/src/test/.../GoldenVectors.kt` and `LogFormatGoldenVectorTests` exist to catch.
 enum LogFormat {
-    static let magic: [UInt8] = Array("LKFI".utf8)
-    static let formatVersion: UInt8 = 1
-    static let kemID: UInt8 = 1 // ECIES P-256 + HKDF-SHA256
-    static let aeadID: UInt8 = 1 // AES-256-GCM, 12-byte nonce, 16-byte tag
-    static let compressionID: UInt8 = 1 // zlib (raw deflate per frame)
+    static let magic: [UInt8] = Array("LKF1".utf8)
+    static let frameMagic: [UInt8] = Array("LKFR".utf8)
 
-    /// 4 magic + 1 version + 1 kem + 1 aead + 1 compression + 4 headerLength + 4 keyID
-    /// + 12 wrap nonce + 48 wrapped key + 65 ephemeral public key + 4 metadataLength.
-    static let fixedHeaderLength = 4 + 1 + 1 + 1 + 1 + 4 + 4 + 12 + 48 + 65 + 4
+    static let formatVersion: UInt8 = 1
+    static let kemIDECIESP256: UInt8 = 1
+    static let aeadIDAES256GCM: UInt8 = 1
+    static let compressionIDRawDeflate: UInt8 = 1
+
+    /// 4 magic + 1 version + 1 kem + 1 aead + 1 compression + 4 headerLength + 4 keyId
+    /// + 4 nonceSalt + 8 createdAtWallMillis + 8 createdAtElapsedNanos + 8 fileSeq + 4 pid
+    /// + 2 processTagLen + 2 wrappedKeyLen + 2 metadataLen + 2 reserved0
+    /// + 4 headerCrc32 + 4 reserved1.
+    static let fixedHeaderLength = 64
     static let headerAlignment = 16
-    static let wrapNonceLength = 12
+    /// Where `headerCrc32` lives; also the end of the CRC's first covered run.
+    static let headerCrcOffset = 56
+    /// `reserved1` sits between the CRC and the tail; the second covered run starts here.
+    static let headerCrcResumeOffset = 64
+
+    static let nonceSaltLength = 4
+    static let keyWrapNonceLength = 12
     static let contentKeyLength = 32
     static let tagLength = 16
-    static let ephemeralKeyLength = 65
+    static let ephemeralPointLength = 65
+    /// ephPoint(65) ‖ kwNonce(12) ‖ ciphertext‖tag(48).
+    static let wrappedKeyLength = ephemeralPointLength + keyWrapNonceLength + contentKeyLength + tagLength
 
-    static let hkdfInfo = Data("AppKitLogKit/v1/key-wrap".utf8)
+    static let frameHeaderLength = 40
+    /// `frameFlags` bit 0: the payload was deflated before it was sealed.
+    static let frameFlagDeflated: UInt8 = 0x01
+    /// `frameFlags` bit 1: this frame was pushed out by a flush barrier, not by the linger timer.
+    static let frameFlagFlushInduced: UInt8 = 0x02
 
-    /// Frame flags.
-    static let flagCompressed: UInt8 = 0x01
+    /// Hard bound on one frame's plaintext. A decryptor sees this length *before* authenticating
+    /// anything, so it is an attack-surface limit, not a tuning knob.
+    static let maxPlaintextBytes = 4 * 1024 * 1024
+
+    /// HKDF parameters for the key-wrap KEK — ASCII, and part of the wire format.
+    /// `info = prefix ‖ 0x00 ‖ keyId(4) ‖ fileSeq(8)`.
+    static let hkdfSalt = Data("logkit/v1/salt".utf8)
+    static let hkdfInfoPrefix = Data("logkit/v1/filekey".utf8)
+
+    static let maxTagBytes = 255
+    static let maxThreadNameBytes = 65_535
+}
+
+/// The injectable randomness seam.
+///
+/// Production uses the system generator. Tests (and the golden-vector writer) pass a fixed
+/// sequence so the resulting file is byte-reproducible — otherwise "the committed fixture still
+/// matches what this writer produces" would be unassertable.
+struct LogRandom {
+    var bytes: (Int) -> Data
+
+    static let system = LogRandom { count in
+        var generator = SystemRandomNumberGenerator()
+        return Data((0..<max(0, count)).map { _ in UInt8.random(in: 0...255, using: &generator) })
+    }
 }
 
 /// ECIES-P256 key wrapping — the piece that makes "private key offline" actually true.
 ///
-/// Why ECIES and not RSA-OAEP: the Android module's ADR-length reasoning applies verbatim, and
-/// on Apple's side `CryptoKit` makes the choice strictly better — a P-256 ECDH + HKDF agreement
-/// has a single, versioned derivation path, whereas `SecKeyCreateEncryptedData`'s OAEP digest
-/// parameter has the same "which digest did the platform actually use" ambiguity Android's JCE
-/// had. Losing that ambiguity is worth the ~40 lines here.
+/// Mirrors `logkit/.../format/Envelope.kt` parameter for parameter:
+///
+/// ```
+/// eph  = one-shot EC(secp256r1) key pair
+/// z    = ECDH(ephPrivate, recipientPublic)                     32-byte shared secret
+/// kek  = HKDF-SHA256(salt="logkit/v1/salt", ikm=z,
+///                    info="logkit/v1/filekey"‖0x00‖keyId‖fileSeq, L=32)
+/// blob = ephPubPoint(65) ‖ kwNonce(12) ‖ AES-256-GCM(kek, kwNonce, aad).seal(contentKey)
+/// aad  = ephPubPoint ‖ keyId(4) ‖ fileSeq(8)
+/// ```
+///
+/// Why ECIES and not RSA-OAEP: Android's JCE providers historically ignored the requested OAEP
+/// MGF1 digest and defaulted to SHA-1 while desktop JVMs used SHA-256 — files encrypted on a
+/// device were then *permanently* undecryptable on a developer machine, discovered weeks later.
+/// ECIES pins the curve, KDF and AEAD by the bytes above, so there is no such ambiguity. On
+/// Apple's side `CryptoKit` makes the choice strictly better as well: one versioned derivation
+/// path instead of `SecKeyCreateEncryptedData`'s OAEP-digest parameter.
 enum LogCrypto {
-    /// Derives the key-wrapping key: ECDH(ephemeral private, recipient public) →
-    /// HKDF-SHA256(salt = wrap nonce, info = fixed label) → 32 bytes.
-    static func wrapKey(
-        sharedSecret: SharedSecret,
-        salt: Data
-    ) -> SymmetricKey {
-        sharedSecret.hkdfDerivedSymmetricKey(
-            using: SHA256.self,
-            salt: salt,
-            sharedInfo: LogFormat.hkdfInfo,
-            outputByteCount: LogFormat.contentKeyLength
-        )
+    static func keyID(for publicKey: P256.KeyAgreement.PublicKey) -> UInt32 {
+        sha256Prefix4(publicKey.derRepresentation)
+    }
+
+    static func sha256Prefix4(_ data: Data) -> UInt32 {
+        let digest = SHA256.hash(data: data)
+        return digest.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
     }
 
     static func recipientPublicKey(fromBase64 spkiDer: String) throws -> P256.KeyAgreement.PublicKey {
@@ -183,43 +135,156 @@ enum LogCrypto {
         }
     }
 
-    /// Builds a 12-byte AES-GCM nonce: 4-byte file prefix + 8-byte big-endian counter.
+    /// `kek = HKDF-SHA256(salt, ikm=ECDH secret, info=prefix‖0x00‖keyId‖fileSeq, L=32)`.
+    static func wrapKey(
+        sharedSecret: SharedSecret,
+        keyID: UInt32,
+        fileSeq: Int64
+    ) -> SymmetricKey {
+        var info = LogFormat.hkdfInfoPrefix
+        info.append(0)
+        info.append(BigEndian.bytes(keyID))
+        info.append(BigEndian.bytes(fileSeq))
+        return sharedSecret.hkdfDerivedSymmetricKey(
+            using: SHA256.self,
+            salt: LogFormat.hkdfSalt,
+            sharedInfo: info,
+            outputByteCount: LogFormat.contentKeyLength
+        )
+    }
+
+    /// Wraps `contentKey` for `recipient` and returns the 125-byte `wrappedKey` blob.
     ///
-    /// Deterministic on purpose — the counter is stored implicitly (a reader knows the frame
-    /// index), so each frame costs no nonce bytes on disk. Safe because the content key is
-    /// fresh per file; the prefix only guards against a key being reused by a buggy rotation.
-    static func nonce(prefix: Data, counter: UInt64) -> AES.GCM.Nonce {
-        var writer = ByteWriter()
-        writer.bytes(prefix.prefix(4))
-        writer.u64(counter)
-        // `AES.GCM.Nonce(data:)` only fails for an invalid length, and this is always 12.
-        return try! AES.GCM.Nonce(data: writer.data)
+    /// `fileSeq` is folded into both the HKDF `info` and the AAD, so one file's `wrappedKey`
+    /// cannot be spliced onto another file's header.
+    static func wrap(
+        recipient: P256.KeyAgreement.PublicKey,
+        contentKey: Data,
+        keyID: UInt32,
+        fileSeq: Int64,
+        random: LogRandom
+    ) throws -> Data {
+        precondition(contentKey.count == LogFormat.contentKeyLength, "content key must be 32 bytes")
+        let ephemeral = makeEphemeralPrivateKey(random: random)
+        let ephemeralPoint = ephemeral.publicKey.x963Representation
+        let shared = try ephemeral.sharedSecretFromKeyAgreement(with: recipient)
+        let kek = wrapKey(sharedSecret: shared, keyID: keyID, fileSeq: fileSeq)
+        let kwNonce = try nonceData(random: random, length: LogFormat.keyWrapNonceLength)
+        let aad = ephemeralPoint + BigEndian.bytes(keyID) + BigEndian.bytes(fileSeq)
+
+        let sealed = try AES.GCM.seal(
+            contentKey,
+            using: kek,
+            nonce: try AES.GCM.Nonce(data: kwNonce),
+            authenticating: aad
+        )
+        return ephemeralPoint + kwNonce + sealed.ciphertext + sealed.tag
     }
 
-    static func seal(_ plaintext: Data, using key: SymmetricKey, nonce: AES.GCM.Nonce) throws -> Data {
-        let box = try AES.GCM.seal(plaintext, using: key, nonce: nonce)
-        return box.ciphertext + box.tag
-    }
+    /// The inverse. A wrong key, a tampered blob or a mismatched AAD all throw
+    /// `LogFormatError.decryptionFailed`.
+    static func unwrap(
+        recipientPrivateKey: P256.KeyAgreement.PrivateKey,
+        wrappedKey: Data,
+        keyID: UInt32,
+        fileSeq: Int64
+    ) throws -> Data {
+        guard wrappedKey.count == LogFormat.wrappedKeyLength else { throw LogFormatError.decryptionFailed }
+        let ephemeralPoint = wrappedKey.prefix(LogFormat.ephemeralPointLength)
+        let kwNonce = wrappedKey.prefix(LogFormat.ephemeralPointLength + LogFormat.keyWrapNonceLength)
+            .suffix(LogFormat.keyWrapNonceLength)
+        let sealed = wrappedKey.suffix(LogFormat.contentKeyLength + LogFormat.tagLength)
 
-    static func open(_ sealed: Data, using key: SymmetricKey, nonce: AES.GCM.Nonce) throws -> Data {
-        guard sealed.count >= LogFormat.tagLength else { throw LogFormatError.truncated }
-        let ciphertext = sealed.prefix(sealed.count - LogFormat.tagLength)
+        let ephemeral: P256.KeyAgreement.PublicKey
+        do {
+            ephemeral = try P256.KeyAgreement.PublicKey(x963Representation: ephemeralPoint)
+        } catch {
+            throw LogFormatError.invalidRecipientKey
+        }
+        let shared = try recipientPrivateKey.sharedSecretFromKeyAgreement(with: ephemeral)
+        let kek = wrapKey(sharedSecret: shared, keyID: keyID, fileSeq: fileSeq)
+        let aad = Data(ephemeralPoint) + BigEndian.bytes(keyID) + BigEndian.bytes(fileSeq)
+        let ciphertext = sealed.prefix(LogFormat.contentKeyLength)
         let tag = sealed.suffix(LogFormat.tagLength)
         do {
-            let box = try AES.GCM.SealedBox(nonce: nonce, ciphertext: ciphertext, tag: tag)
-            return try AES.GCM.open(box, using: key)
+            let box = try AES.GCM.SealedBox(
+                nonce: try AES.GCM.Nonce(data: kwNonce),
+                ciphertext: ciphertext,
+                tag: tag
+            )
+            return try AES.GCM.open(box, using: kek, authenticating: aad)
         } catch {
             throw LogFormatError.decryptionFailed
         }
     }
 
-    static func sha256Prefix4(_ data: Data) -> UInt32 {
-        let digest = SHA256.hash(data: data)
-        return digest.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+    /// A fresh per-file AES-256-GCM content key.
+    static func generateContentKey(random: LogRandom) -> Data {
+        (try? nonceData(random: random, length: LogFormat.contentKeyLength)) ?? Data()
+    }
+
+    /// `nonce = nonceSalt(4) ‖ frameIndex(8)` — all 12 bytes on the wire are zero, because a
+    /// reader derives the index from the frame's position/header. Safe because the content key is
+    /// fresh per file and `frameIndex` strictly increases within one file (the writer never
+    /// appends to an existing file — see `LogStore`).
+    static func frameNonce(salt: Data, frameIndex: UInt64) throws -> AES.GCM.Nonce {
+        var writer = ByteWriter()
+        writer.bytes(salt.prefix(LogFormat.nonceSaltLength))
+        writer.u64(frameIndex)
+        return try AES.GCM.Nonce(data: writer.data)
+    }
+
+    /// `sealed = ciphertext ‖ tag`, the layout the frame payload uses.
+    static func seal(
+        _ plaintext: Data,
+        using key: SymmetricKey,
+        nonce: AES.GCM.Nonce,
+        authenticating aad: Data
+    ) throws -> Data {
+        let box = try AES.GCM.seal(plaintext, using: key, nonce: nonce, authenticating: aad)
+        return box.ciphertext + box.tag
+    }
+
+    static func open(
+        _ sealed: Data,
+        using key: SymmetricKey,
+        nonce: AES.GCM.Nonce,
+        authenticating aad: Data
+    ) throws -> Data {
+        guard sealed.count >= LogFormat.tagLength else { throw LogFormatError.truncated }
+        let ciphertext = sealed.prefix(sealed.count - LogFormat.tagLength)
+        let tag = sealed.suffix(LogFormat.tagLength)
+        do {
+            let box = try AES.GCM.SealedBox(nonce: nonce, ciphertext: ciphertext, tag: tag)
+            return try AES.GCM.open(box, using: key, authenticating: aad)
+        } catch {
+            throw LogFormatError.decryptionFailed
+        }
+    }
+
+    /// A random ephemeral key, *or* a deterministic one when the caller supplied a fixed random
+    /// source. `rawRepresentation` validates the scalar, so an unlucky fixed sample falls back to
+    /// a system key rather than failing the whole file.
+    private static func makeEphemeralPrivateKey(random: LogRandom) -> P256.KeyAgreement.PrivateKey {
+        let raw = random.bytes(32)
+        if raw.count == 32, let key = try? P256.KeyAgreement.PrivateKey(rawRepresentation: raw) {
+            return key
+        }
+        return P256.KeyAgreement.PrivateKey()
+    }
+
+    private static func nonceData(random: LogRandom, length: Int) throws -> Data {
+        let data = random.bytes(length)
+        guard data.count == length else { throw LogFormatError.decryptionFailed }
+        return data
     }
 }
 
-/// zlib helpers — the "compression" half of "compressed and encrypted".
+/// Raw-deflate helpers — the "compressed" half of "compressed and encrypted".
+///
+/// `NSData.CompressionAlgorithm.zlib` is a *raw* DEFLATE stream (RFC 1951), with no zlib header
+/// and no Adler-32 trailer, which is exactly what Android's `Deflater(DEFAULT_COMPRESSION, true)`
+/// produces. A zlib-wrapped stream here would make every frame unreadable on the other platform.
 enum LogCompression {
     static func compress(_ data: Data) throws -> Data {
         try (data as NSData).compressed(using: .zlib) as Data

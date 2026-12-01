@@ -6,8 +6,8 @@ import os
 
 /// The rolling, encrypted, order-consistent log pipeline.
 ///
-/// Behavioural contract (this text *is* the API — it mirrors Android `:logkit`'s contract
-/// point for point, because a consumer switching platforms must not have to relearn it):
+/// Behavioural contract (this text *is* the API — it mirrors Android `:logkit`'s contract point
+/// for point, because a consumer switching platforms must not have to relearn it):
 ///
 /// - `install` returns `false` if already installed, `true` otherwise. **It never throws and
 ///   never crashes** — a logging library that can take the app down is worse than no logging.
@@ -20,10 +20,14 @@ import os
 ///   process that can be killed at any time, and a published API is additive-only, so a
 ///   wrongly-designed `shutdown()` would be permanent. Durability is `flushBlocking`'s job.
 ///
+/// The on-disk format is `LKF1`, byte-compatible with Android `:logkit` — a file written on
+/// either platform decrypts on the other. See `LogFormat` and the golden-vector tests.
+///
 /// Threading: any thread may call any method. Records are ordered by the order in which they
-/// were accepted by the queue (a single lock acquisition), and a single serial writer drains
-/// that queue — so a record can never appear before one that was enqueued before it, and a
-/// record is never interleaved with another.
+/// were accepted by the queue (a single lock acquisition) and carry a strictly increasing `seq`,
+/// which is the format's real total order; a single serial writer drains that queue — so a record
+/// can never appear before one that was enqueued before it, and a record is never interleaved
+/// with another.
 public final class LogKit: @unchecked Sendable {
     public static let shared = LogKit()
 
@@ -37,6 +41,7 @@ public final class LogKit: @unchecked Sendable {
 
     private let stateLock = NSLock()
     private let writerQueue = DispatchQueue(label: "io.sanato.appkit.logkit.writer")
+    private let seams: LogWriterSeams
 
     private var store: LogStore?
     private var config: LogKitConfig = LogKitConfig()
@@ -44,12 +49,23 @@ public final class LogKit: @unchecked Sendable {
     private var droppedRecords: Int = 0
     private var isDraining = false
     private var installed = false
+    /// The record sequence — the format's only total order. Assigned under `stateLock` together
+    /// with the queue append, so `seq` order == acceptance order even under concurrency.
+    private var nextSequence: Int64 = 0
 
     #if canImport(os)
     private var osLogger: Logger?
     #endif
 
-    public init() {}
+    public init() {
+        self.seams = .production
+    }
+
+    /// Determinism seam for tests and the golden-vector writer. Internal on purpose: a published
+    /// initializer taking a clock and a RNG would freeze that shape into the API forever.
+    internal init(seams: LogWriterSeams) {
+        self.seams = seams
+    }
 
     // MARK: - Lifecycle
 
@@ -67,7 +83,7 @@ public final class LogKit: @unchecked Sendable {
         defer { stateLock.unlock() }
         guard !installed else { return false }
         do {
-            let store = try LogStore(directory: directory, config: config)
+            let store = try LogStore(directory: directory, config: config, seams: seams)
             self.store = store
             self.config = config
             self.installed = true
@@ -114,11 +130,16 @@ public final class LogKit: @unchecked Sendable {
         }
         let truncated = Self.truncate(message, limit: config.maxMessageBytes)
         let record = LogRecord(
+            seq: nextSequence,
             level: level,
             tag: tag,
             message: truncated,
-            timestampMillis: Int64(Date().timeIntervalSince1970 * 1000)
+            threadID: seams.threadID(),
+            threadName: seams.threadName(),
+            timestampMillis: seams.wallMillis(),
+            elapsedNanos: seams.elapsedNanos()
         )
+        nextSequence += 1
         if pending.count >= config.queueCapacity {
             // Drop the **oldest** — the newest lines are the crash context that matters.
             pending.removeFirst()
@@ -233,14 +254,34 @@ public final class LogKit: @unchecked Sendable {
         return writerQueue.sync { store.purge() }
     }
 
-    /// Where the archives live — hand these to a share sheet. Bundling them into one zip (what
-    /// Android's `export(destination:)` does) is not implemented yet.
+    /// Where the archives live — hand these to a share sheet.
     public func archiveURLs() -> [URL] {
         stateLock.lock()
         let directory = store?.directory
         stateLock.unlock()
         guard let directory else { return [] }
         return LogDirectory.existingFiles(in: directory).map(\.url)
+    }
+
+    /// Packs every archive into a zip at `destination` (Android's `export(destination:)`).
+    ///
+    /// The active file is closed first, so the archive never contains a file that is still being
+    /// appended to — the same reason Android queues a `RotateBarrier` before exporting.
+    ///
+    /// ⚠️ Does IO proportional to the log budget (up to ~5 MB). Do not call it on the main thread.
+    /// The zip does **not** count against the log budget: peak is roughly twice the budget.
+    @discardableResult
+    public func export(to destination: URL) -> Bool {
+        stateLock.lock()
+        let store = self.store
+        stateLock.unlock()
+        guard let store else { return false }
+        return writerQueue.sync {
+            drainSynchronously()
+            store.flush()
+            store.closeCurrentFile()
+            return LogExportArchive.export(directory: store.directory, destination: destination)
+        }
     }
 
     // MARK: - Internals

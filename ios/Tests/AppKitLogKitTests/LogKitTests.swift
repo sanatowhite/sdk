@@ -203,6 +203,85 @@ final class LogKitTests: XCTestCase {
         XCTAssertTrue(kit.archiveURLs().isEmpty)
     }
 
+    /// `export(to:)` packs the archives into a zip with a `manifest.txt` — the same shape Android's
+    /// `LogKit.export(destination:)` produces, so one support runbook works on both platforms.
+    func testExportWritesAZipHoldingEveryArchivePlusAManifest() throws {
+        let kit = LogKit()
+        XCTAssertTrue(kit.install(directory: directory, config: config))
+        kit.info("exported line", tag: "export")
+        XCTAssertTrue(kit.flushBlocking(timeout: 5))
+
+        let archiveName = try XCTUnwrap(kit.archiveURLs().first?.lastPathComponent)
+        let destination = directory.deletingLastPathComponent()
+            .appendingPathComponent("logkit-export-\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: destination) }
+        XCTAssertTrue(kit.export(to: destination))
+
+        let entries = try Self.zipEntries(Data(contentsOf: destination))
+        XCTAssertEqual(entries.map(\.name), [archiveName, "manifest.txt"])
+
+        // The log file is copied byte-for-byte — the export must never re-wrap or truncate it.
+        let original = try Data(contentsOf: directory.appendingPathComponent(archiveName))
+        XCTAssertEqual(entries[0].contents, original)
+
+        let manifest = String(decoding: entries[1].contents, as: UTF8.self)
+        XCTAssertTrue(manifest.hasPrefix("logkit export manifest\n"))
+        XCTAssertTrue(manifest.contains("fileCount=1\n"))
+        XCTAssertTrue(manifest.contains("file=\(archiveName) bytes=\(original.count)\n"))
+
+        // Exporting closes the active file; the archive re-reads and later writes still work.
+        XCTAssertEqual(try LogArchiveReader.read(url: directory.appendingPathComponent(archiveName), privateKey: privateKey)
+            .map(\.message), ["exported line"])
+        kit.info("after export", tag: "export")
+        XCTAssertTrue(kit.flushBlocking(timeout: 5))
+        XCTAssertEqual(kit.archiveURLs().count, 2, "a closed file means the next write starts a new one")
+    }
+
+    func testExportWithoutAnInstallIsANoOp() {
+        let kit = LogKit()
+        let destination = directory.appendingPathComponent("nothing.zip")
+        XCTAssertFalse(kit.export(to: destination))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    /// Minimal zip reader: enough to prove the archive this module writes is well-formed (and that
+    /// unzip would agree — the container is little-endian, unlike everything else in this module).
+    ///
+    /// It walks the local headers forward and stops when the central directory starts, which keeps
+    /// the test independent of the central-directory arithmetic the writer is being tested on.
+    private static func zipEntries(_ data: Data) throws -> [(name: String, contents: Data)] {
+        // No archive comment, so the last 22 bytes must be the end-of-central-directory record.
+        var trailer = LittleEndianReader(data, offset: data.count - 22)
+        XCTAssertEqual(try trailer.u32(), 0x0605_4B50, "end of central directory signature")
+
+        var entries: [(name: String, contents: Data)] = []
+        var cursor = 0
+        while cursor + 4 <= data.count {
+            var header = LittleEndianReader(data, offset: cursor)
+            let signature = try header.u32()
+            guard signature == 0x0403_4B50 else {
+                XCTAssertEqual(signature, 0x0201_4B50, "stopped at the central directory")
+                return entries
+            }
+            try header.skip(22) // version, flags, method, time, date, crc, sizes
+            var methodReader = LittleEndianReader(data, offset: cursor + 8)
+            let method = try methodReader.u16()
+            var sizeReader = LittleEndianReader(data, offset: cursor + 18)
+            let compressedSize = Int(try sizeReader.u32())
+            let uncompressedSize = Int(try sizeReader.u32())
+            let nameLength = Int(try header.u16())
+            let extraLength = Int(try header.u16())
+            let name = String(decoding: try header.bytes(nameLength), as: UTF8.self)
+            try header.skip(extraLength)
+            let contents = try header.bytes(compressedSize)
+            XCTAssertEqual(method, 0, "entries are stored, not deflated")
+            XCTAssertEqual(compressedSize, uncompressedSize)
+            entries.append((name, contents))
+            cursor = header.offset
+        }
+        return entries
+    }
+
     func testInstallFailsGracefullyOnAnUnusableDirectory() {
         let kit = LogKit()
         var bad = config!

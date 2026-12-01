@@ -29,11 +29,20 @@ public enum LogLevel: Int, CaseIterable, Sendable, Comparable {
 }
 
 /// One log line, before it is serialized.
+///
+/// The field set is dictated by the shared `LKF1` record layout, not by what this module finds
+/// useful: `seq` is the record's total order (timestamps are display-only and may be out of order
+/// with respect to `seq`), `elapsedNanos` is a monotonic anchor, and `threadID`/`threadName` are
+/// what an Android engineer expects to see next to a line.
 struct LogRecord {
+    let seq: Int64
     let level: LogLevel
     let tag: String
     let message: String
+    let threadID: Int32
+    let threadName: String
     let timestampMillis: Int64
+    let elapsedNanos: Int64
 }
 
 /// A line read back out of an archive.

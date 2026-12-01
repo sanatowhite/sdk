@@ -51,6 +51,7 @@ let package = Package(
         // depends on them: the host's composition root is their only consumer.
         .library(name: "AppKitAuthNetBridge", targets: ["AppKitAuthNetBridge"]),
         .library(name: "AppKitNetTelemetryBridge", targets: ["AppKitNetTelemetryBridge"]),
+        .executable(name: "logkit-decrypt", targets: ["LogKitDecrypt"]),
     ],
     targets: [
         // ── Tier 1: capability ───────────────────────────────────────────────
@@ -104,6 +105,12 @@ let package = Package(
             name: "AppKitNetTelemetryBridge",
             dependencies: ["AppKitNet", "AppKitTelemetry"]
         ),
+
+        // ── Tooling (not part of the SDK surface) ────────────────────────────
+        // The offline decrypt CLI — the iOS counterpart of `tools/logkit-decrypt`. An executable
+        // target has no test target (it is asserted by actually running it, per README's steps)
+        // and no library may depend on it; both rules live in check-module-graph.swift.
+        .executableTarget(name: "LogKitDecrypt", dependencies: ["AppKitLogKit"]),
 
         // ── Tests: one XCTest target per library target ──────────────────────
         .testTarget(name: "AppKitCommonTests", dependencies: ["AppKitCommon"]),
