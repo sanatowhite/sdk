@@ -19,9 +19,21 @@ permissions:
   contents: read
 
 env:
-  # JDK 17 统一——不是 21/26,原因见 gradle/gradle-daemon-jvm.properties 的注释
+  # JDK 17 统一——不是 21/26,原因见 android/gradle/gradle-daemon-jvm.properties 的注释
   # (JitPack 容器 + 本地 Homebrew + CI 三处都只保证有 17)。
   JAVA_VERSION: "17"
+
+# 仓库布局是 android/ + ios/ + 根级共享文档/版本号，Android 构建整棵树在 android/
+# 里（gradlew、settings.gradle.kts、所有模块）。所以这里把 run 步骤的默认工作目录
+# 定在 android/，只有两个例外显式覆盖：
+#   * api-snapshot-guard —— 它 git 操作的是仓库根路径（pathspec / git show 都用
+#     仓库根相对路径），必须在根目录跑；
+#   * ios-guard —— Swift 包在 ios/。
+# ⚠️ `uses:` 步骤的输入（upload-artifact 的 path、action-gh-release 的 files）不受
+#    defaults.run 影响，仍然相对仓库根——那些路径要带 android/ 前缀。
+defaults:
+  run:
+    working-directory: android
 
 jobs:
   secret-scan:
@@ -60,6 +72,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # 覆盖上面的 workflow 默认值：本 job 的 pathspec 与 `git show origin/BASE:$file`
+    # 都是仓库根相对路径，必须在根目录执行。
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,7 +132,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Test + apiCheck + module graph + publish-set consistency
@@ -128,10 +145,10 @@ jobs:
       - name: List published artifacts for manual diffing in the log
         run: find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort
       - name: consumer-smoke (local mode, against the mavenLocal artifacts just published)
-        # 完全独立的 Gradle build(见 checks/consumer-smoke/README.md)——唯一能
+        # 完全独立的 Gradle build(见 android/checks/consumer-smoke/README.md)——唯一能
         # 捕获 api()/implementation 判定错误和 Hilt 跨模块聚合在真实 AAR 消费下
         # 是否依然成立的机制,project() 依赖的 :app 测不出这类问题。
-        working-directory: checks/consumer-smoke
+        working-directory: android/checks/consumer-smoke
         run: ./gradlew :app:assembleDebug :kits:assembleDebug -PsmokeVersion=0.0.0-smoke --stacktrace
 
   logkit-guard:
@@ -149,7 +166,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       # :logkit-decrypt:test 是这里承重的一项——encrypt-in-:logkit →
@@ -174,7 +191,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Assemble, test, lint, format, module graph
@@ -195,7 +212,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Verify screenshot baselines
@@ -308,7 +325,7 @@ jobs:
           name: quality-reports
           path: |
             **/build/reports/detekt/**
-            build/reports/kover/**
+            android/build/reports/kover/**
           retention-days: 14
 
   ios-guard:

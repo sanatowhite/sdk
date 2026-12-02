@@ -66,7 +66,7 @@ the two "ask" values. That is the bug it removes.
 // settings.gradle: JitPack
 dependencyResolutionManagement { repositories { maven { url 'https://jitpack.io' } } }
 
-// module — <version> is the repo-wide SDK version (gradle/version.properties: sdkVersion), the same
+// module — <version> is the repo-wide SDK version (version.properties: sdkVersion), the same
 // one every other :core-*/:feature-*/kit module publishes at
 dependencies { implementation 'com.github.sanatowhite.sdk:permissionkit:<version>' }
 ```

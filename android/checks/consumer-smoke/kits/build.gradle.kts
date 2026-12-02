@@ -8,9 +8,9 @@ plugins {
 val smokeVersion: String =
     providers.gradleProperty("smokeVersion").orNull
         ?: Properties()
-            .apply { rootDir.resolve("../../gradle/version.properties").inputStream().use(::load) }
+            .apply { rootDir.resolve("../../../version.properties").inputStream().use(::load) }
             .getProperty("sdkVersion")
-        ?: error("gradle/version.properties is missing sdkVersion=")
+        ?: error("version.properties is missing sdkVersion=")
 
 /**
  * 这个模块存在的唯一理由：锁住"纯 Kotlin 的 SDK 模块必须能在 compileSdk 37.0 上被消费"

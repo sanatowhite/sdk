@@ -1,6 +1,9 @@
 *.iml
+# 仓库布局:android/ 里是 Gradle 构建,ios/ 是 Swift 包,版本号/文档在根。
+# 下面这些全是"哪一层都可能出现"的模式,刻意不加 `/` 根锚点——根锚点在
+# android/ 下等于失效(这正是 2026-12 分目录时差点让 local.properties 被提交的那个坑)。
 .gradle
-/local.properties
+local.properties
 .idea/
 .DS_Store
 # 通配而不是逐模块硬编码：新增模块（core-*/app/debug-tools/benchmark/...）
@@ -13,7 +16,7 @@
 # 密钥,固定路径,不受这里的通配影响,见其旁边的 README 说明)。
 logkit-private-*.pem
 logkit-public-*.der
-/logkit-keys/
+logkit-keys/
 
 # 发布签名材料。本地（Signing.kt 读仓库根的 keystore.properties）和 CI
 # （.github/workflows/release.yml 往 $RUNNER_TEMP 写）都会产生这些名字，

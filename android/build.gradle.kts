@@ -179,7 +179,7 @@ tasks.register("verifySdkModuleList") {
                 throw GradleException(
                     "scripts/bootstrap.sh PUBLISHED_MODULES drift: " +
                         "missing=${(expected - listed).sorted()} extra=${(listed - expected).sorted()}. " +
-                        "Update the list in scripts/bootstrap.sh.",
+                        "Update the list in android/scripts/bootstrap.sh.",
                 )
             }
         }

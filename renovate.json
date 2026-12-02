@@ -39,7 +39,7 @@
     {
       "description": ":updatechecker deliberately pins coroutines to 1.9.0 (lower version = fewer constraints on consumers) — never let Renovate bump it, that's a manual, deliberate decision documented in updatechecker/README.md.",
       "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-coroutines-core"],
-      "matchFileNames": ["updatechecker/build.gradle.kts"],
+      "matchFileNames": ["android/updatechecker/build.gradle.kts"],
       "enabled": false
     },
     {

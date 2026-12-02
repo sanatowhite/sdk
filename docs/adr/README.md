@@ -1,5 +1,14 @@
 # Architecture Decision Records
 
+> **Layout note (2026-12).** The Android Gradle build — `gradlew`, `settings.gradle.kts`,
+> `build.gradle.kts`, `build-logic/`, and every `app`/`core-*`/`feature-*`/`*kit` module — now lives
+> under **`android/`**; `ios/` sits beside it as its own Swift package, and the repo-wide
+> `version.properties` plus `docs/` stayed at the root. The ADRs below were written before that move,
+> so **paths in their prose are the layout of the time they were written** (e.g. `gradle/version.properties`
+> is now `version.properties`, `checks/consumer-smoke` is now `android/checks/consumer-smoke`, and a bare
+> `./gradlew` means `cd android && ./gradlew`). The decisions themselves are unchanged; the ADRs are
+> historical records and are deliberately not rewritten.
+
 Lightweight ADRs (context / decision / consequences) for the choices made while turning `version-check-sdk` into `android-app-template`, and later while turning its `core-*`/`feature-*` modules into real published SDK artifacts. These record *why*, not *what* — the code and per-module READMEs already show what was built.
 
 - [0001 — Monorepo template, SDK mirrored out via `git subtree`](0001-monorepo-with-subtree-sdk-mirror.md) — ⚠️ superseded by 0008

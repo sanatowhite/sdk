@@ -68,13 +68,13 @@
 5. **`drainSynchronously()` 不可重入**（`isDrainInProgress` 守卫）：`LogStore.append` 不是可重入的——内层调用会在外层还没给 `active` 赋值时再开一个文件。
 6. **没有 `shutdown()`，也不要加。** 见"它做什么/不做什么"。
 7. **队列满了丢最旧的。** `pending.count >= queueCapacity` → `removeFirst()` 并 `droppedRecords += 1`；丢最新的会丢掉崩溃现场，而那是日志唯一的意义。被丢的记录**仍然消耗掉了自己的 `seq`**（`seq` 在入队前分配），所以幸存记录的 `seq` 是严格递增但有缺口——`logkit-decrypt --verify-seq` 因此把缺口只当 WARN。
-8. **`seq` 是格式里的唯一全序，且必须等于接受顺序。** `nextSequence` 的自增与 `pending.append` 在**同一次** `stateLock` 里完成——这正是 Android 侧那个"先打号再入队导致乱序"的 bug 的修法（`logkit/README.md` 的"经验教训"）。**不要**把这两步拆开。
+8. **`seq` 是格式里的唯一全序，且必须等于接受顺序。** `nextSequence` 的自增与 `pending.append` 在**同一次** `stateLock` 里完成——这正是 Android 侧那个"先打号再入队导致乱序"的 bug 的修法（`android/logkit/README.md` 的"经验教训"）。**不要**把这两步拆开。
 9. **写失败绝不退化成明文。** 加密/写盘失败 → `lastWriteFailed = true` + 关闭当前文件，异常**不**向外传播（日志是旁路）。
 10. **`metadata` 是明文。** 只放"app 版本/型号"这类无隐私信息；PII 进 `message`（有加密），不进 `metadata`。
 
 ### `LKF1` 磁盘格式契约（发布格式，双端共享）
 
-`LKF1` 是 Android `:logkit` **已经发布**的格式；iOS 侧是它的 Swift 实现，读/写都必须逐字节对齐。规范在 `logkit/README.md` 的"归档格式"，常量在 `LogFormat`：
+`LKF1` 是 Android `:logkit` **已经发布**的格式；iOS 侧是它的 Swift 实现，读/写都必须逐字节对齐。规范在 `android/logkit/README.md` 的"归档格式"，常量在 `LogFormat`：
 
 - 大端；`magic = "LKF1"`（帧 magic `"LKFR"`）；`formatVersion = 1`。
 - **文件头**：64 字节固定 + 变长尾（`headerLength` 对齐 16，读方必须按它跳，**不得**按结构体大小推算）。`headerCrc32` 覆盖 `[0,56) ∪ [64,headerLength)`（跳过 CRC 字段自己和 `reserved1`）。
@@ -229,7 +229,7 @@ LOGKIT_GOLDEN_WRITE=1 swift test   # 全量跑，按 suite 名 grep "Test Suite 
 
 ## 与 Android 的差异
 
-按 `../../README.md` 差异清单（编号引用它）与 `logkit/README.md`：
+按 `../../README.md` 差异清单（编号引用它）与 `android/logkit/README.md`：
 
 1. **帧边界是"每个 drain 批次"，不是"每 200ms linger"**（`../../README.md` 差异 8）：iOS 没有常驻写线程，一次 drain 的批次就是一个（或按 `maxFrameBytes` 切开的几个）帧。磁盘格式不受影响（帧本来就允许任意 `recordCount`）。所以 **iOS 没有 `frameLingerMillis` 配置项**，`maxFrameBytes` 有。
 2. **`processTag` 来源不同**（差异 9）：Android 取进程名（多进程宿主靠它互不覆盖），iOS 取 `ProcessInfo.processInfo.processName` 并做同样的清洗；格式里位置与规则一致，Android 读 iOS 的档案不需要特判。

@@ -8,15 +8,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// 默认从仓库根目录的 gradle/version.properties 读 sdkVersion——本地跑
+// 默认从仓库根的 version.properties 读 sdkVersion——本地跑
 // `publishSdkToMavenLocal`(不传 -Pversion)时用的就是这个值,两边自动对上。
 // CI probe 场景需要一个临时版本号时,`-PsmokeVersion=X` 覆盖。
 val smokeVersion: String =
     providers.gradleProperty("smokeVersion").orNull
         ?: Properties()
-            .apply { rootDir.resolve("../../gradle/version.properties").inputStream().use(::load) }
+            .apply { rootDir.resolve("../../../version.properties").inputStream().use(::load) }
             .getProperty("sdkVersion")
-        ?: error("gradle/version.properties is missing sdkVersion=")
+        ?: error("version.properties is missing sdkVersion=")
 
 android {
     namespace = "io.sanato.appkit.smoke"

@@ -53,7 +53,7 @@ android {
 
 // maven-publish 的 apply、singleVariant("release") { withSourcesJar() }、
 // artifactId（默认取 project.name = "updatechecker"）、group/version（读
-// gradle/version.properties 的 sdkGroup/sdkVersion，-Pversion 可覆盖）全部由
+// version.properties 的 sdkGroup/sdkVersion，-Pversion 可覆盖）全部由
 // sanato.android.library.published 提供——不再需要这个模块自己手写
 // publishing{}/afterEvaluate{}。旧坐标 com.github.sanatowhite:version-check-sdk
 // 的"只留一个 artifact 保坐标"机制已随本次改造作废（仓库改名 + 老坐标不再

@@ -10,13 +10,42 @@ Two things live in one repo, on purpose, and must stay decoupled:
 
 1. **The SDK: 33 published modules** — `:updatechecker` plus 32 `core-*`/`feature-*`/`-hilt` companion/vendor-backed/`:downloadkit`/`:safemodekit`/`:sdk-bom` modules, all published to JitPack under `com.github.sanatowhite.sdk:<module>:<version>` (see ADR 0008). Real, independently-versioned AARs a consumer `implementation(...)`s — never source they copy and edit. `:updatechecker` in particular keeps zero third-party deps beyond `core-ktx`/`coroutines-android`, zero internal module deps, additive-only public API.
 2. **`:logkit`** — a second standalone Android library (multi-threaded, order-preserving, encrypted-and-compressed rolling log SDK; see "The five `:logkit` rules" below). Modeled on `:updatechecker`'s rules but **not currently published** — not part of the `sdkModules` set above (it's young enough that its crypto/format hasn't earned an additive-only-forever freeze yet). If it ever needs to publish, it just joins `sdkModules` like everything else — ADR 0008 retired the old subtree-mirror escape hatch along with the single-artifact coordinate it was protecting.
-3. **`:app` + `:benchmark` + `:baselineprofile`** — a fork-able Android app template: Compose + Hilt + Navigation, performance monitoring, wired up entirely from the published SDK modules above (plus `:logkit`) via `project(...)` dependencies (see `docs/adr/` for why `project()` and not the Maven coordinates, even though `:app` lives in the same repo). Someone forks this repo, runs `scripts/bootstrap.sh`, and gets a runnable app.
+3. **`:app` + `:benchmark` + `:baselineprofile`** — a fork-able Android app template: Compose + Hilt + Navigation, performance monitoring, wired up entirely from the published SDK modules above (plus `:logkit`) via `project(...)` dependencies (see `docs/adr/` for why `project()` and not the Maven coordinates, even though `:app` lives in the same repo). Someone forks this repo, runs `scripts/bootstrap.sh` (a thin forwarder at the repo root; the real script is `android/scripts/bootstrap.sh`), and gets a runnable app.
 
 These two halves are published on **different tag namespaces** (bare semver `*.*.*` for the SDK, `app-v*` for the app) and must never develop a dependency in either direction — an SDK module depending on `:app` would be a `verifyModuleGraph` failure by construction (`:app` isn't in the publishable set).
 
+## Repository layout
+
+Two independent builds, side by side, one repo:
+
+```
+android/            the whole Gradle build — gradlew, settings.gradle.kts, build.gradle.kts,
+                    build-logic/, every module (:app, core-*, feature-*, *-hilt, *kit,
+                    :sdk-bom, :updatechecker, :logkit, :logkit-decrypt under tools/),
+                    checks/consumer-smoke/, and the Android-only scripts
+ios/                the Swift package (SanatoAppKit) + its Demo package, its own toolchain
+docs/               cross-platform docs: adr/, demo-parity.md, templates/
+scripts/            cross-platform scripts (compare-demo-matrix.sh) + thin forwarders
+                    (bootstrap.sh, …) for the ones that now live under android/scripts/
+version.properties  the single source of truth for BOTH version axes (app versionCode/
+                    versionName and sdkGroup/sdkVersion) — repo root, shared by both halves
+.github/            workflows (they run Gradle with working-directory: android)
+```
+
+Nothing in `android/` may depend on `ios/` and vice versa; the only shared artifacts are
+`version.properties`, `docs/`, and the committed cross-platform fixtures under `ios/Tests/Fixtures/`.
+
 ## Commands
 
+**All Gradle commands below run from `android/`** — the Android build (gradlew, `settings.gradle.kts`,
+`build.gradle.kts`, `build-logic/`, every `app`/`core-*`/`feature-*`/`*kit` module) lives there, the
+Swift package lives in `ios/`, and only repo-wide things (`version.properties`, `docs/`, `.github/`)
+stay at the root. So: `cd android && ./gradlew <task>`, or `(cd android && ./gradlew <task>)` when
+you are one-shotting it from the root.
+
 ```bash
+cd android        # ← every ./gradlew below assumes this cwd
+
 # SDK-only build (mirrors what JitPack actually runs)
 JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=probe
 find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the actual published artifact set
@@ -41,7 +70,7 @@ find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the 
 ./gradlew :core-net:testDebugUnitTest --tests "*.RetryInterceptorTest"
 
 # Baseline profile / benchmark (needs a physical device or API 28+ emulator; NOT reliable on shared CI for numbers)
-./gradlew :app:generateReleaseBaselineProfile          # regenerates app/src/release/generated/baselineProfiles/*.txt — commit the result, it's a build input
+./gradlew :app:generateReleaseBaselineProfile          # regenerates android/app/src/release/generated/baselineProfiles/*.txt — commit the result, it's a build input
 ./gradlew :benchmark:connectedBenchmarkAndroidTest      # macrobenchmark smoke test, not a perf gate
 
 # Dependency graph / module boundaries / publish-set consistency
@@ -50,13 +79,13 @@ find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the 
 ./gradlew verifySdkBomConstraints                     # fails if sdk-bom's constraint list drifts from sdkModules
 ./scripts/dep-graph.sh :app                            # human-readable dependency tree for one module
 
-# Consumer-side verification — a genuinely separate Gradle build, see checks/consumer-smoke/README.md
+# Consumer-side verification — a genuinely separate Gradle build, see android/checks/consumer-smoke/README.md
 (cd checks/consumer-smoke && ./gradlew :app:assembleDebug -PsmokeVersion=probe)   # after publishSdkToMavenLocal -Pversion=probe above
 ```
 
-JDK must be **17** (not 21, not the system default). If `./gradlew` can't find it locally, `gradle/gradle-daemon-jvm.properties` pins the daemon toolchain; for ad-hoc shell use, `export JAVA_HOME=".../Android Studio.app/Contents/jbr/Contents/Home"` (do not commit this).
+JDK must be **17** (not 21, not the system default). If `./gradlew` can't find it locally, `android/gradle/gradle-daemon-jvm.properties` pins the daemon toolchain; for ad-hoc shell use, `export JAVA_HOME=".../Android Studio.app/Contents/jbr/Contents/Home"` (do not commit this).
 
-SDK levels live in `gradle/libs.versions.toml` only: `compileSdk = 37` plus **two** minor-version keys — `compileSdkMinor = 0` (the default, applies to every module) and `composeCompileSdkMinor = 1` (Android 17 moved to minor SDK versions 37.0/37.1/37.2; compose 1.13's own AAR metadata demands 37.1). This split is not cosmetic: AGP copies a library's `compileSdkMinor` verbatim into its AAR's `minCompileMinorSdk`, which is a **hard floor for whoever consumes the AAR** — a global 1 would make `:updatechecker`/`:logkit`/`:backupkit` consumers upgrade Android SDK just because of a UI component library. The floor is raised only by `sanato.android.library.compose` and `sanato.android.application` (`buildlogic/AndroidCommon.kt`'s `applyComposeCompileSdkFloor`), i.e. structurally, never by a hand-written list. `checks/consumer-smoke/kits` pins the 37.0 boundary with a real build. `targetSdk = 37` is app-side only (`:app`/`:benchmark`/`:baselineprofile`/consumer-smoke); library modules deliberately don't set it (AGP 9 deprecates it there and it follows compileSdk). Rationale and the full API 37 behavior-change audit: `docs/adr/0016-android-17-api-37-upgrade.md`.
+SDK levels live in `android/gradle/libs.versions.toml` only: `compileSdk = 37` plus **two** minor-version keys — `compileSdkMinor = 0` (the default, applies to every module) and `composeCompileSdkMinor = 1` (Android 17 moved to minor SDK versions 37.0/37.1/37.2; compose 1.13's own AAR metadata demands 37.1). This split is not cosmetic: AGP copies a library's `compileSdkMinor` verbatim into its AAR's `minCompileMinorSdk`, which is a **hard floor for whoever consumes the AAR** — a global 1 would make `:updatechecker`/`:logkit`/`:backupkit` consumers upgrade Android SDK just because of a UI component library. The floor is raised only by `sanato.android.library.compose` and `sanato.android.application` (`buildlogic/AndroidCommon.kt`'s `applyComposeCompileSdkFloor`), i.e. structurally, never by a hand-written list. `android/checks/consumer-smoke/kits` pins the 37.0 boundary with a real build. `targetSdk = 37` is app-side only (`:app`/`:benchmark`/`:baselineprofile`/consumer-smoke); library modules deliberately don't set it (AGP 9 deprecates it there and it follows compileSdk). Rationale and the full API 37 behavior-change audit: `docs/adr/0016-android-17-api-37-upgrade.md`.
 
 ## Architecture
 
@@ -118,13 +147,13 @@ Not part of the published sdkModules set (see "The five :logkit rules" below):
 :benchmark / :baselineprofile → only via targetProjectPath to :app
 ```
 
-`:core-ui` never depends on `:core-net`/`:core-data` — a UI component library that can pull in the network stack would slow down every screenshot test and blur where wiring happens. `verifyModuleGraph` also enforces a publish-correctness rule: **a publishable module must not depend on a non-publishable one** (would put an unresolvable coordinate in a published POM). Run `./gradlew verifyModuleGraph` after changing any module's dependencies; it inspects the actual `implementation`/`api` configurations, not just this diagram — and this diagram has to be kept in sync with the map in `build.gradle.kts` by hand (see ADR 0003).
+`:core-ui` never depends on `:core-net`/`:core-data` — a UI component library that can pull in the network stack would slow down every screenshot test and blur where wiring happens. `verifyModuleGraph` also enforces a publish-correctness rule: **a publishable module must not depend on a non-publishable one** (would put an unresolvable coordinate in a published POM). Run `(cd android && ./gradlew verifyModuleGraph)` after changing any module's dependencies; it inspects the actual `implementation`/`api` configurations, not just this diagram — and this diagram has to be kept in sync with the map in `build.gradle.kts` by hand (see ADR 0003).
 
 Two sibling drift-checks guard the other hand-written lists this graph depends on: `verifySdkModuleList` (the `sdkModules` array in `build.gradle.kts` vs. which subprojects actually apply `maven-publish`) and `verifySdkBomConstraints` (`sdk-bom`'s constraint list vs. `sdkModules`).
 
 ### The iOS half (`ios/`) mirrors the same graph in Swift
 
-`ios/` is a second, **independent** Swift Package (`SanatoAppKit`, `swift-tools-version:5.9`, **iOS 27.0** deployment target, `.iOS("27.0")` string form because `.v27` would require tools-version 6.x and that switches the package to the Swift 6 language mode) repeating this module graph 1:1 — `core-common` → `AppKitCommon`, `feature-settings` → `FeatureSettings`, and so on, 23 library targets + 23 XCTest targets (21 module mirrors + the two Tier-3 bridges `AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`, mirroring `:auth-net-hilt` / `:net-telemetry-hilt`), plus one executable tool target `LogKitDecrypt` (`swift run logkit-decrypt`, the counterpart of the Android `tools/logkit-decrypt` CLI — flags, output and exit codes are identical, and no library may depend on it). It shares *rules*, not code: `:core-ui`'s "never depends on net/data", the zero-internal-dependency `*kit` set, "base layers never depend on `Feature*`", and "only additive public API" all carry over; Kotlin/Compose/Hilt become Swift/SwiftUI/protocol-plus-composition-root. Nothing in `ios/` is published (no tag, no registry, no `.podspec`) and it has no dependency edge in either direction with the Gradle build — the two halves only share `docs/adr/`.
+`ios/` is a second, **independent** Swift Package (`SanatoAppKit`, `swift-tools-version:5.9`, **iOS 27.0** deployment target, `.iOS("27.0")` string form because `.v27` would require tools-version 6.x and that switches the package to the Swift 6 language mode) repeating this module graph 1:1 — `core-common` → `AppKitCommon`, `feature-settings` → `FeatureSettings`, and so on, 23 library targets + 23 XCTest targets (21 module mirrors + the two Tier-3 bridges `AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`, mirroring `:auth-net-hilt` / `:net-telemetry-hilt`), plus one executable tool target `LogKitDecrypt` (`swift run logkit-decrypt`, the counterpart of the Android `android/tools/logkit-decrypt` CLI — flags, output and exit codes are identical, and no library may depend on it). It shares *rules*, not code: `:core-ui`'s "never depends on net/data", the zero-internal-dependency `*kit` set, "base layers never depend on `Feature*`", and "only additive public API" all carry over; Kotlin/Compose/Hilt become Swift/SwiftUI/protocol-plus-composition-root. Nothing in `ios/` is published (no tag, no registry, no `.podspec`) and it has no dependency edge in either direction with the Gradle build — the two halves only share `docs/adr/`.
 
 - **AI entry point for the iOS half: `ios/Docs/`.** `ios/Docs/README.md` is the routing index (24 per-target module docs + a task table: "I want to change X → read these"); `ios/Docs/USAGE.md` is the host-facing recipe book (network / logging / update / settings / auth / backup / download / safe mode, every snippet runnable). Read the index before touching a target, and keep the per-module doc in sync — the graph script fails when a library target or the tool has no `ios/Docs/modules/<Target>.md`.
 - **`ios/Tools/check-module-graph.swift` is the iOS `verifyModuleGraph`.** It reads `Package.swift` through `swift package dump-package` (not regex over the text — the regex version silently passes after someone reorders the file) and fails on illegal edges. Run it after touching `ios/Package.swift`.
@@ -140,7 +169,7 @@ This repo defaults to being built for AI consumption first, not just human devel
 1. **A per-module `<module>/CLAUDE.md`.** Claude Code auto-loads directory-scoped `CLAUDE.md` files when working inside that directory, so this is the mechanism that gets a future AI session the module's specific gotchas (its convention-plugin choice, its dependency-direction rules, its testing quirks) without that AI having to first rediscover them by reading source or by this root file growing an ever-longer per-module digression. Keep it scoped to what's specific to that module — anything already true repo-wide (JDK version, spotless, the four gate commands) belongs here in the root file, not duplicated in every module's copy.
 2. **An AI-executable section in `<module>/README.md`.** Not just a human-oriented description — concrete copy-pasteable commands/steps, explicit exit-code/success criteria, and callouts for "don't do X" design decisions so a future AI doesn't silently "optimize" them away. `:updatechecker/README.md`'s "完整发布步骤" and `:auth-firebase/README.md`'s "为什么这个模块可以带三方依赖" (walking through ADR 0011's four conditions against this module's actual code) are the two shapes to imitate — a runnable recipe, and a reasoning trail for a non-obvious constraint.
 
-Both are checked by hand at PR review time, not mechanically — there is no `verifyModuleDocs` task. When scaffolding a new `core-*` module via `scripts/new-module.sh`, fill in both files it generates before considering the module done; for module shapes that script doesn't cover (`feature-*`, `-hilt` companions, vendor-backed leaves), copy the nearest existing module's `CLAUDE.md`/README structure as the starting point rather than writing from a blank page.
+Both are checked by hand at PR review time, not mechanically — there is no `verifyModuleDocs` task. When scaffolding a new `core-*` module via `android/scripts/new-module.sh`, fill in both files it generates before considering the module done; for module shapes that script doesn't cover (`feature-*`, `-hilt` companions, vendor-backed leaves), copy the nearest existing module's `CLAUDE.md`/README structure as the starting point rather than writing from a blank page.
 
 ### The four `:updatechecker` rules
 
@@ -151,21 +180,21 @@ Both are checked by hand at PR review time, not mechanically — there is no `ve
 3. **Applies only the two purely-additive publishing mix-ins** (`sanato.android.library.published`, `sanato.api.check`), never `sanato.android.library` itself or any other convention plugin. Those two are structurally incapable of injecting a dependency or changing `consumerProguardFiles`/`namespace` — see `SanatoPublishedLibraryConventionPlugin.kt`'s own doc comment for why that's true by construction, not by care. Anything else risks silently changing the published artifact.
 4. **Only additions, never removals or signature changes**, to its public API — same `apiCheck` gate every other non-Compose-heavy SDK module now has (`sanato.api.check`, ADR 0009), just applied here first. Java bytecode target stays 11 for **every** published module now (not just `:updatechecker` — see the Java version note below), since consumers may still be on older AGP.
 
-If you touch anything under `updatechecker/`, run `./gradlew :updatechecker:test :updatechecker:apiCheck` before anything else.
+If you touch anything under `android/updatechecker/`, run `(cd android && ./gradlew :updatechecker:test :updatechecker:apiCheck)` before anything else.
 
 ### The five `:logkit` rules
 
 `:logkit` is the second standalone module, modeled on `:updatechecker`'s four rules plus one specific to what this SDK is:
 
 1. **Zero internal module dependencies.** Same enforcement as `:updatechecker` (`verifyModuleGraph`'s `allowedProjectDeps` maps it to `emptySet()`), for a different reason: it's not protecting a publish pipeline (this module isn't published yet) — it's a candidate for the ADR-0008 subtree-mirror path, and the mirrored single-module repo has no `:core-common` to depend on.
-2. **Zero third-party dependencies** — JDK + `android.*` framework only (`javax.crypto`, `java.security`, `java.util.zip`, `android.util.Log`). No Tink, no BouncyCastle, no OkHttp. The HKDF implementation is hand-rolled specifically because of this rule — see `logkit/src/main/java/io/sanato/logkit/format/Hkdf.kt` and the risk notes in `logkit/README.md`.
+2. **Zero third-party dependencies** — JDK + `android.*` framework only (`javax.crypto`, `java.security`, `java.util.zip`, `android.util.Log`). No Tink, no BouncyCastle, no OkHttp. The HKDF implementation is hand-rolled specifically because of this rule — see `android/logkit/src/main/java/io/sanato/logkit/format/Hkdf.kt` and the risk notes in `android/logkit/README.md`.
 3. **No convention plugin.** Same reasoning as `:updatechecker` — a `sanato.android.library` convention plugin would silently add Compose/testFixtures/packaging excludes that change the module's shape.
 4. **Additive-only public API**, mechanically enforced by its own copy of the `apiDump`/`apiCheck` javap-based tasks (deliberately duplicated from `updatechecker/build.gradle.kts` rather than shared via `build-logic` — sharing would violate rule 3 and the subtree-mirror path).
 5. **It is a pipeline, not a detector.** `:logkit` never installs a `Thread.UncaughtExceptionHandler`, never runs an ANR watchdog, never registers a `ContentProvider`, never reads `UserSettings`/DataStore. Crash/ANR/jank *detection* is `:core-telemetry`'s job; `:core-telemetry` writes into `:logkit` through the app-level bridge described below, not the other way around. This is what keeps its public API frozen-small and keeps `CrashRecorder` as the repo's only crash handler.
 
-If you touch anything under `logkit/` or `tools/logkit-decrypt/`, run `./gradlew :logkit:test :logkit:apiCheck :logkit-decrypt:test` before anything else — the last one is the real encrypt-in-`:logkit` → decrypt-in-tool round trip and is the only thing that catches format drift.
+If you touch anything under `android/logkit/` or `android/tools/logkit-decrypt/`, run `(cd android && ./gradlew :logkit:test :logkit:apiCheck :logkit-decrypt:test)` before anything else — the last one is the real encrypt-in-`:logkit` → decrypt-in-tool round trip and is the only thing that catches format drift.
 
-**Two-channel bridge to `:core-telemetry`** (`app/src/main/kotlin/io/sanato/apptemplate/logging/`): `LogKitTelemetry` is bound `@IntoSet Telemetry` and gets every `startup`/`frame`/`networkRequest`/`crash`/`anr`/`screenView`/`event` signal for free — zero `:core-telemetry` changes needed. The only signals `Telemetry` structurally can't carry are handled by `:core-telemetry`'s own `DiagnosticLogSink` interface (mirrors `:core-net`'s `NetworkMetricsSink` pattern so `:core-telemetry` still doesn't depend on `:logkit`): the crash handler (`CrashRecorder.install(context, logSink)` — a defaulted constructor param, not a mutable static, because the call site in `AppTemplateApp.attachBaseContext` is already hand-written and Hilt doesn't exist yet) and the ANR trace bytes (`AnrExitInfoReaper.readAnrTrace()` — a separate, non-consuming method; `reapNewAnrExits()` itself is destructively consuming and must have exactly one caller per launch, see its KDoc).
+**Two-channel bridge to `:core-telemetry`** (`android/app/src/main/kotlin/io/sanato/apptemplate/logging/`): `LogKitTelemetry` is bound `@IntoSet Telemetry` and gets every `startup`/`frame`/`networkRequest`/`crash`/`anr`/`screenView`/`event` signal for free — zero `:core-telemetry` changes needed. The only signals `Telemetry` structurally can't carry are handled by `:core-telemetry`'s own `DiagnosticLogSink` interface (mirrors `:core-net`'s `NetworkMetricsSink` pattern so `:core-telemetry` still doesn't depend on `:logkit`): the crash handler (`CrashRecorder.install(context, logSink)` — a defaulted constructor param, not a mutable static, because the call site in `AppTemplateApp.attachBaseContext` is already hand-written and Hilt doesn't exist yet) and the ANR trace bytes (`AnrExitInfoReaper.readAnrTrace()` — a separate, non-consuming method; `reapNewAnrExits()` itself is destructively consuming and must have exactly one caller per launch, see its KDoc).
 
 ### DI boundary
 
@@ -188,7 +217,7 @@ Both scripts exit non-zero when any row is `FAIL`:
 
 ```bash
 cd ios && ./Demo/run-demo.sh          # build → install → 4 tabs → screenshots → matrix table
-./run-android-demo.sh                 # same, on an emulator
+./run-android-demo.sh                 # same, on an emulator (root forwarder → android/scripts/…)
 scripts/compare-demo-matrix.sh ios.json android.json   # rows only on one side / status differs
 ```
 
@@ -204,7 +233,7 @@ A release build must be structurally incapable of honouring a local override: `F
 
 `build-logic/convention` is a composite build of Gradle precompiled script plugins (mostly `.gradle.kts`, with `:app`'s specific one written as a class-based plugin — see `SanatoAndroidApplicationConventionPlugin.kt` — since it needs to parameterize signing/build types/applicationId in one place). AGP 9's built-in-Kotlin model means **no module applies `org.jetbrains.kotlin.android`** — Kotlin is a runtime dependency of AGP, not a plugin you apply. Compose still needs its own compiler plugin applied explicitly (`org.jetbrains.kotlin.plugin.compose`); built-in Kotlin does not replace it.
 
-Two of these plugins are pure additive mix-ins for publishing, not full library-module conventions: `sanato.android.library.published` (`maven-publish` + release single-variant + sources jar + POM metadata + group/version from `gradle/version.properties`) and `sanato.api.check` (`apiDump`/`apiCheck` tasks backed by `ApiSnapshotTask.kt`, a real incremental `DefaultTask`). Both are structurally incapable of adding a dependency or touching `defaultConfig`/`consumerProguardFiles` — that's the whole reason `:updatechecker` can apply them without violating its "no convention plugin" rule (see above). `:logkit` deliberately does **not** apply either — it isn't part of the published set (see "The five `:logkit` rules"), `sanato.android.library.published` wiring publishing it doesn't need doesn't make sense to apply, and its own hand-rolled `apiDump`/`apiCheck` tasks (`logkit/build.gradle.kts`) are a duplicate of the pre-`sanato.api.check` javap approach, kept independent on purpose per rule 3 below.
+Two of these plugins are pure additive mix-ins for publishing, not full library-module conventions: `sanato.android.library.published` (`maven-publish` + release single-variant + sources jar + POM metadata + group/version from the repo-root `version.properties`) and `sanato.api.check` (`apiDump`/`apiCheck` tasks backed by `ApiSnapshotTask.kt`, a real incremental `DefaultTask`). Both are structurally incapable of adding a dependency or touching `defaultConfig`/`consumerProguardFiles` — that's the whole reason `:updatechecker` can apply them without violating its "no convention plugin" rule (see above). `:logkit` deliberately does **not** apply either — it isn't part of the published set (see "The five `:logkit` rules"), `sanato.android.library.published` wiring publishing it doesn't need doesn't make sense to apply, and its own hand-rolled `apiDump`/`apiCheck` tasks (`logkit/build.gradle.kts`) are a duplicate of the pre-`sanato.api.check` javap approach, kept independent on purpose per rule 3 below.
 
 ### Compatibility guarantees, and where they stop
 
@@ -237,7 +266,7 @@ Two gates keep the "additive only" promise honest:
   `:<module>:apiCheck` is vacuous for the one case it exists to prevent: a PR may edit the
   public signature *and* regenerate the snapshot, and `apiCheck` compares against the tree
   it just changed.
-- **`./gradlew verifyModuleGraph`** also enforces that a publishable module never depends on
+- **`verifyModuleGraph`** (in the `android/` build) also enforces that a publishable module never depends on
   a non-publishable one, which is the other way a published POM can become unresolvable.
 
 ### Spotless and Kover treat `:logkit` differently from `:updatechecker`
@@ -246,7 +275,7 @@ Root `build.gradle.kts` excludes `updatechecker/**` from spotless (avoiding a on
 
 ### Debug-only code, zero release residue
 
-`:debug-tools` is `debugImplementation` only, with `app/src/{debug,release,staging}` facade files providing the same `@Composable` entry point (`DebugOverlay`) — release/staging's version is an inline no-op. CI's `release-smoke` job asserts via `apkanalyzer dex packages` that no debug-only symbols leak into the release APK; don't rely on `debugImplementation` alone without that check.
+`:debug-tools` is `debugImplementation` only, with `android/app/src/{debug,release,staging}` facade files providing the same `@Composable` entry point (`DebugOverlay`) — release/staging's version is an inline no-op. CI's `release-smoke` job asserts via `apkanalyzer dex packages` that no debug-only symbols leak into the release APK; don't rely on `debugImplementation` alone without that check.
 
 ### Signing
 
@@ -257,9 +286,9 @@ That tolerance is **opt-out for releases only**, via two Gradle properties that 
 | Property | What it turns from silent-warning into hard-failure | Why it exists |
 |---|---|---|
 | `-PrequireReleaseSigning` | Release signing material missing/unreadable. | `store.file` used to be `../release.keystore` while the keystore was written to the repo root, so `rootProject.file()` resolved one directory too high, `Signing.kt` warned, and **every tagged release shipped signed with a fresh ephemeral debug key** — uninstallable as an update, while `apksigner verify` happily passed. The workflow additionally asserts the signer certificate is not `CN=Android Debug`. |
-| `-PrequireRecipientKeyRotation` | `:logkit` still using the template's throwaway recipient public key. | Its private half is committed at `logkit/keys/debug-private-key.pem`, so a fork that forgets `scripts/logkit-keygen.sh` encrypts every user's logs to a key anyone with this repo can decrypt. Gate: `:app:verifyRecipientKeyRotation`. |
+| `-PrequireRecipientKeyRotation` | `:logkit` still using the template's throwaway recipient public key. | Its private half is committed at `android/logkit/keys/debug-private-key.pem`, so a fork that forgets `android/scripts/logkit-keygen.sh` encrypts every user's logs to a key anyone with this repo can decrypt. Gate: `:app:verifyRecipientKeyRotation`. |
 
-Both are also enforced in `scripts/bootstrap.sh` (as loud warnings plus a hard stop if it is
+Both are also enforced in `android/scripts/bootstrap.sh` (as loud warnings plus a hard stop if it is
 about to stage an unignored `keystore.properties`) so a fork meets them before its first tag.
 
 Secret scanning is a required CI job (`secret-scan`, `gitleaks detect` over **full history**).
@@ -280,10 +309,10 @@ rule — that is what flagged `ios/Tests/Fixtures/golden-p256-private-key.pem`.
 - Roborazzi screenshot baselines are recorded in CI only (`screenshot-record.yml`, manual trigger), never locally — local machine's font rendering differs from the CI container's.
 - `release-smoke` (assembleRelease) is a **required** PR check, not optional — the R8 + `kotlinx.serialization` keep rules for Retrofit and the type-safe Navigation routes only break in a minified build; debug builds hide this class of bug completely.
 
-### Bootstrap script (`scripts/bootstrap.sh`)
+### Bootstrap script (`android/scripts/bootstrap.sh`)
 
-Renames `io.sanato.apptemplate` → the fork's own applicationId everywhere (packages, `namespace`/`applicationId` — including the one hardcoded in `SanatoAndroidApplicationConventionPlugin.kt`, which is why `build-logic/` is **not** excluded from the Step 2 text sweep, only from Step 1's directory move, which has nothing to rename there anyway — manifest, proguard, `google-services.json`, baseline profile JVM descriptors, docs). It is designed so that `io.sanato.apptemplate` diverges from every published module's namespace at the third path segment — `io.sanato.updatechecker` (the standalone SDK), `io.sanato.appkit.*` (all 18 other SDK modules — see ADR 0008), and `io.sanato.logkit` (not published, protected the same way — see `UNPUBLISHED_PROTECTED_MODULES` in the script). The replacement token is always three segments, so even if a path-exclude glob were wrong, no protected module could be accidentally rewritten; `PUBLISHED_MODULES` (must match the root `build.gradle.kts` `sdkModules` list) plus `UNPUBLISHED_PROTECTED_MODULES` (currently just `logkit`) also carry an explicit per-module `git status --porcelain` assertion as defense in depth, not reliance on the token happening to be absent. `gradle/version.properties` is updated line-by-line (`versionCode=`/`versionName=` only via `perl -pi`), never overwritten wholesale — that file also carries `sdkGroup=`/`sdkVersion=` (ADR 0008), which a full-file overwrite would silently delete and break every module applying `sanato.android.library.published`. Any assertion failure inside the script rolls back via `git reset --hard HEAD && git clean -fd` on the branch being abandoned, then switches back to `main` and deletes the branch — `git switch` alone does not discard staged changes made on the branch you're leaving.
+Renames `io.sanato.apptemplate` → the fork's own applicationId everywhere (packages, `namespace`/`applicationId` — including the one hardcoded in `SanatoAndroidApplicationConventionPlugin.kt`, which is why `build-logic/` is **not** excluded from the Step 2 text sweep, only from Step 1's directory move, which has nothing to rename there anyway — manifest, proguard, `google-services.json`, baseline profile JVM descriptors, docs). It is designed so that `io.sanato.apptemplate` diverges from every published module's namespace at the third path segment — `io.sanato.updatechecker` (the standalone SDK), `io.sanato.appkit.*` (all 18 other SDK modules — see ADR 0008), and `io.sanato.logkit` (not published, protected the same way — see `UNPUBLISHED_PROTECTED_MODULES` in the script). The replacement token is always three segments, so even if a path-exclude glob were wrong, no protected module could be accidentally rewritten; `PUBLISHED_MODULES` (must match the root `build.gradle.kts` `sdkModules` list) plus `UNPUBLISHED_PROTECTED_MODULES` (currently just `logkit`) also carry an explicit per-module `git status --porcelain` assertion as defense in depth, not reliance on the token happening to be absent. `version.properties` (repo root, read through `../version.properties` from the Android build) is updated line-by-line (`versionCode=`/`versionName=` only via `perl -pi`), never overwritten wholesale — that file also carries `sdkGroup=`/`sdkVersion=` (ADR 0008), which a full-file overwrite would silently delete and break every module applying `sanato.android.library.published`. Any assertion failure inside the script rolls back via `git reset --hard HEAD && git clean -fd` on the branch being abandoned, then switches back to `main` and deletes the branch — `git switch` alone does not discard staged changes made on the branch you're leaving.
 
-`:logkit` adds one more fork-checklist step that isn't mechanical: `scripts/logkit-keygen.sh` generates a fresh keypair and the new public key has to be pasted into `BuiltInRecipientKey.kt` by hand, then `logkit/keys/debug-private-key.pem` deleted. A fork that ships the template's committed debug key is encrypting its users' logs to a key the template author can also decrypt — `scripts/bootstrap.sh` cannot detect or enforce this, so it's called out loudly in `TEMPLATE.md`'s fork checklist and in `logkit/keys/README.md` instead.
+`:logkit` adds one more fork-checklist step that isn't mechanical: `android/scripts/logkit-keygen.sh` generates a fresh keypair and the new public key has to be pasted into `BuiltInRecipientKey.kt` by hand, then `android/logkit/keys/debug-private-key.pem` deleted. A fork that ships the template's committed debug key is encrypting its users' logs to a key the template author can also decrypt — `android/scripts/bootstrap.sh` cannot detect or enforce this, so it's called out loudly in `TEMPLATE.md`'s fork checklist and in `android/logkit/keys/README.md` instead.
 
 Test changes to this script only inside an isolated clone/copy in a scratch directory, never against this working tree — and test against the repo's actual **current** state (including uncommitted changes, if any), not just the last commit, since a plain `git clone` from local `HEAD` silently skips whatever hasn't been committed yet.

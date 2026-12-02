@@ -13,7 +13,7 @@
 #      靠正则匹配 AGP 报错文案 "requires Java 17 to run" 才临时补装 JDK 17。
 #      升级到 Gradle 9 后，Gradle 自己会先用不同措辞拒绝启动（"Gradle requires JVM 17
 #      or later"），JitPack 的补救逻辑匹配不到，会直接硬失败。显式声明 jdk 消除这个依赖。
-#   2. 只构建可发布模块：settings.gradle.kts 的 JITPACK gate 已经排除了 :app /
+#   2. 只构建可发布模块：android/settings.gradle.kts 的 JITPACK gate 已经排除了 :app /
 #      :benchmark / :baselineprofile（签名/google-services/aboutlibraries/
 #      baselineprofile 插件，对发布链路纯粹是失败面），这里的 install 命令
 #      只调用聚合任务 publishSdkToMavenLocal，不依赖不带路径的全量 publish。
@@ -34,15 +34,16 @@ env:
 install:
   # ⚠️ 刻意【不】传 -Pgroup。Gradle 会把 -Pgroup=X 直接写进 project.group，而
   # JitPack 注入的 $GROUP 是 com.github.sanatowhite（少了 .sdk 后缀）——用它会把
-  # 所有 artifact 发到一个 JitPack 永远不会去索引的路径。group 由
-  # gradle/version.properties 的 sdkGroup 唯一决定（见 SdkCoordinates.kt）。
+  # 所有 artifact 发到一个 JitPack 永远不会去索引的路径。group 由仓库根
+  # version.properties 的 sdkGroup 唯一决定（见 SdkCoordinates.kt）。
   #
   # -Pversion=$VERSION 必须传：$VERSION 就是 tag 名，逐字变成每个模块的 Maven
   # version 字符串。
   #
   # 不加 -x test / -x lint：publishSdkToMavenLocal 的任务图里本来就没有它们，
   # 对不在图里的任务用 -x 会被 Gradle 报 "Task not found" 直接失败。
-  - ./gradlew publishSdkToMavenLocal -Pversion=$VERSION --no-daemon --stacktrace
+  # Android 构建整棵树在 android/ 里（ios/ 与版本文档在外层），所以先 cd 进去。
+  - cd android && ./gradlew publishSdkToMavenLocal -Pversion=$VERSION --no-daemon --stacktrace
   # 把 JitPack 实际会索引的东西打印出来——构建日志里能一眼核对坐标对不对、
-  # 有没有多出 -test-fixtures 之类不该发的 artifact。
+  # 有没有多出 -test-fixtures 之类不该发的 artifact。绝对路径，不需要 cd。
   - find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort
