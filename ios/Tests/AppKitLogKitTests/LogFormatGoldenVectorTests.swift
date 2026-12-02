@@ -15,12 +15,26 @@ import XCTest
 /// reproducible. Without the injection neither archive could be re-derived, and "the committed
 /// fixture still matches what this writer produces" would be an unchecked claim.
 ///
-/// See `Tests/Fixtures/README.md` for the fixture contract and the regeneration procedure.
+/// See `logkit/fixtures/README.md` for the fixture contract and the regeneration procedure.
 final class LogFormatGoldenVectorTests: XCTestCase {
-    private static let fixturesDirectory = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .appendingPathComponent("Fixtures", isDirectory: true)
+    /// The golden vectors live in the `logkit` **module** directory (`logkit/fixtures/`), not
+    /// inside any SPM target — they are shared with Android's `:logkit` tests, which is the whole
+    /// point of the contract. Resolved by walking up from this file until the directory exists, so
+    /// it survives both halves being moved under the module-first layout.
+    private static func locateFixturesDirectory() -> URL {
+        var candidate = URL(fileURLWithPath: #filePath)
+        while candidate.path != "/" {
+            candidate.deleteLastPathComponent()
+            let fixtures = candidate.appendingPathComponent("logkit/fixtures", isDirectory: true)
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: fixtures.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                return fixtures
+            }
+        }
+        fatalError("could not locate logkit/fixtures from \(#filePath)")
+    }
+
+    private static let fixturesDirectory = locateFixturesDirectory()
 
     private static let androidFixtureName = "android-written-lkf1.logkit"
     private static let iosFixtureName = "ios-written-lkf1.logkit"
