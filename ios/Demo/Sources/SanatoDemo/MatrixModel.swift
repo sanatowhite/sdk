@@ -62,6 +62,7 @@ struct CapabilityRow: Identifiable, Equatable {
         CapabilityRow(id: "download", module: "AppKitDownloadKit", androidModule: ":downloadkit", tier: .tier0),
         CapabilityRow(id: "safemode", module: "AppKitSafeModeKit", androidModule: ":safemodekit", tier: .tier0),
         CapabilityRow(id: "permission", module: "AppKitPermissionKit", androidModule: ":permissionkit", tier: .tier0),
+        CapabilityRow(id: "integrity", module: "AppKitIntegrity", androidModule: ":integritykit", tier: .tier0),
         // Tier 2 — screens
         CapabilityRow(id: "feature-settings", module: "FeatureSettings", androidModule: ":feature-settings", tier: .tier2),
         CapabilityRow(id: "feature-feedback", module: "FeatureFeedback", androidModule: ":feature-feedback", tier: .tier2),

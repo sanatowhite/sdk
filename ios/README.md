@@ -11,7 +11,7 @@
 **平台要求**：部署目标 **iOS 27.0**（`.iOS("27.0")`），和 Android 侧把 `targetSdk` 顶到最新 API level 的思路一致——这套脚手架只支持当前 iOS 大版本，不背兼容矩阵，因此可以直接用最新 API。写法用字符串而不是 `.iOS(.v27)`：`.v27` 要求 `swift-tools-version >= 6.x`，而抬 tools-version 会顺带把整包切到 Swift 6 语言模式（严格并发），那是另一次迁移。
 `macOS(.v13)` 只是为了让整包能在 macOS 宿主上 `swift build` / `swift test`（不需要模拟器），不是产品平台；所有 UIKit 相关代码都在 `#if canImport(UIKit)` 里并带非 UIKit 分支。
 
-**当前状态**：23 个 library target + 23 个 XCTest target，全部 `swift build` / `swift test` 通过（macOS 宿主工具链）。**不发布**——iOS 侧没有任何 tag、没有 SwiftPM registry、没有 `.podspec`，作为源码包跟随本仓库走。
+**当前状态**：24 个 library target + 24 个 XCTest target，全部 `swift build` / `swift test` 通过（macOS 宿主工具链）。**不发布**——iOS 侧没有任何 tag、没有 SwiftPM registry、没有 `.podspec`，作为源码包跟随本仓库走。
 
 其中 2 个是 **Tier 3 桥 target**（`AppKitAuthNetBridge`、`AppKitNetTelemetryBridge`），对应 Android 的 `:auth-net-hilt` / `:net-telemetry-hilt`，见下面"Tier 3 桥"一节。
 
@@ -19,7 +19,7 @@
 
 ```
 ios/
-├── Package.swift                     -- 23 个 library target + 23 个 test target + 1 个可执行工具（唯一的依赖真相）
+├── Package.swift                     -- 24 个 library target + 24 个 test target + 1 个可执行工具（唯一的依赖真相）
 ├── README.md                         -- 本文件
 ├── CLAUDE.md                         -- 给未来 AI 会话的模块级约定
 ├── Docs/                             -- 面向 AI 的文档：README.md（索引/路由）、USAGE.md（宿主手册）、modules/（每 target 一份）
@@ -51,6 +51,7 @@ ios/
 | `AppKitFlags` | `:core-flags` | `Flag<T>` + `Flags`（`LocalOverride(debug) > Remote > Cache > Default`，类型不符降级并记诊断） | `AppKitCommon` |
 | `AppKitI18n` | `:core-i18n` | `LanguageTag`/`LanguageResolver`（覆盖>系统>默认，永不返回不支持的语言）/`RightToLeft`/`LocaleFormatter`/`LanguagePreference` | `AppKitCommon` |
 | `AppKitPermissionKit` | `:permissionkit` | `PermissionDecision` 状态机 + `PermissionCoordinator` + 系统 gateway（相机/麦克风/相册/通知/ATT） | （无）← **Tier 0** |
+| `AppKitIntegrity` | `:integritykit` | `Integrity.check`（签名身份比对 + 越狱证据分级）+ `IntegrityProbing` 系统接缝 + `SystemIntegrityProber` | （无）← **Tier 0** |
 | `AppKitAuth` | `:core-auth` | `AuthUser`/`AuthState`/`AuthError`/`AuthProvider`/`AuthRepository`/`AuthTokenProvider`/`SessionScopedStore`+`Registry`/`KeychainTokenStore` | `AppKitCommon` |
 | `AppKitUpdateChecker` | `:updatechecker` | `UpdateInfo`/`UpdateResult`/`UpdateChecker`/`ConfigFetcher`/`CurrentVersionReader`/`VersionCompare`/`SkippedVersionStore` | 无 |
 | `AppKitLogKit` | `:logkit` | `LogKit`/`LogKitConfig`/`LogLevel`/`LogKitStats`/`LogArchiveReader`/`LogExportArchive`（多线程有序、滚动、加密压缩管道；磁盘格式 `LKF1` **与 Android 双向兼容**） | 无 |
@@ -94,7 +95,7 @@ swift run logkit-decrypt --private-key k.hex --in a.logkit --json > records.json
 规则照抄 [ADR 0008](../docs/adr/0008-sdk-publishing-architecture.md) 的 Tier 0/1/2 + `verifyModuleGraph` 的语义（外加本仓库 Android 侧同样存在的两座 Tier 3 桥），只是把 Gradle 的 `allowedProjectDeps` 换成了 SwiftPM 的 target 依赖表：
 
 1. **`AppKitUI` 不得依赖 `AppKitNet` / `AppKitData`**。一个能拉进网络栈的 UI 组件库会拖慢每一次 SwiftUI preview 和截图测试，并且让"谁负责装配"变得含糊（`core-ui` 在 Android 侧是同一条规则）。
-2. **`AppKitUpdateChecker` / `AppKitLogKit` / `AppKitBackupKit` / `AppKitSafeModeKit` 零内部依赖**（Tier 0 的 `*Kit` 铁律）。
+2. **`AppKitUpdateChecker` / `AppKitLogKit` / `AppKitBackupKit` / `AppKitSafeModeKit` / `AppKitIntegrity` 零内部依赖**（Tier 0 的 `*Kit` 铁律）。
 3. **`AppKitCommon` / `AppKitInit` 零内部依赖**。
 4. **基础层（`AppKit*`）永远不依赖页面层（`Feature*`）**，且 `Feature*` 之间互不依赖。
 5. **每个 library target 必须有同名 `…Tests` test target 并且依赖它**——"每个模块至少证明自己一个核心行为"。
@@ -188,8 +189,8 @@ cd ios && ./Tools/build-test.sh
 | Gate | 成功判据 | 当前实测 |
 |---|---|---|
 | `swift build` | 退出码 0，最后一行 `Build complete!` | ✅ `Build complete!` |
-| `swift test` | 退出码 0，每个 bundle 的 `Executed N tests, with 0 failures` | ✅ 23 个 test bundle，全部用例 0 failure |
-| `check-module-graph` | 退出码 0，打印 `✓ module graph OK — 23 library targets, 23 test targets, no illegal edges` | ✅ 同左 |
+| `swift test` | 退出码 0，每个 bundle 的 `Executed N tests, with 0 failures` | ✅ 24 个 test bundle，全部用例 0 failure |
+| `check-module-graph` | 退出码 0，打印 `✓ module graph OK — 24 library targets, 24 test targets, no illegal edges` | ✅ 同左 |
 | `./Tools/build-test.sh` | 退出码 0，最后一行 `==> all gates passed` | ✅ 同左 |
 
 失败长什么样（违规时脚本打印违规边并以非零码退出，这是真的跑出来过的输出）：
@@ -232,7 +233,7 @@ Tier 3 桥违规长什么样（同样是真的跑出来过的输出——临时�
 
 `Demo/` 是一个**独立的** SPM 包（`ios/Demo/Package.swift`，按路径依赖本包，因此消费的是真实的
 已发布 product，不是副本）。它现在是**能力矩阵**，而不是"四个示例页"：一个库 target 一行，共 24 行
-（23 个 library target + 1 个工具），每行做一次真实往返并显示它产出的值。
+（24 个 library target + 1 个工具），每行做一次真实往返并显示它产出的值。
 
 四个 tab（Android demo 是同一套 id / 顺序 / 文案，见 `Demo/README.md` 的契约）：
 

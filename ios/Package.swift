@@ -43,6 +43,7 @@ let package = Package(
         .library(name: "AppKitDownloadKit", targets: ["AppKitDownloadKit"]),
         .library(name: "AppKitSafeModeKit", targets: ["AppKitSafeModeKit"]),
         .library(name: "AppKitPermissionKit", targets: ["AppKitPermissionKit"]),
+        .library(name: "AppKitIntegrity", targets: ["AppKitIntegrity"]),
         // Tier 2 — standard pages.
         .library(name: "FeatureSettings", targets: ["FeatureSettings"]),
         .library(name: "FeatureFeedback", targets: ["FeatureFeedback"]),
@@ -81,6 +82,7 @@ let package = Package(
         .target(name: "AppKitDownloadKit", dependencies: ["AppKitCommon", "AppKitNet"]),
         .target(name: "AppKitSafeModeKit"),
         .target(name: "AppKitPermissionKit"),
+        .target(name: "AppKitIntegrity"),
 
         // ── Tier 2: standard pages ───────────────────────────────────────────
         .target(
@@ -137,6 +139,7 @@ let package = Package(
         .testTarget(name: "AppKitDownloadKitTests", dependencies: ["AppKitDownloadKit"]),
         .testTarget(name: "AppKitSafeModeKitTests", dependencies: ["AppKitSafeModeKit"]),
         .testTarget(name: "AppKitPermissionKitTests", dependencies: ["AppKitPermissionKit"]),
+        .testTarget(name: "AppKitIntegrityTests", dependencies: ["AppKitIntegrity"]),
         .testTarget(name: "FeatureSettingsTests", dependencies: ["FeatureSettings", "AppKitCommon", "AppKitData"]),
         .testTarget(name: "FeatureFeedbackTests", dependencies: ["FeatureFeedback", "AppKitTelemetry"]),
         .testTarget(name: "FeatureLicensesTests", dependencies: ["FeatureLicenses"]),

@@ -21,7 +21,7 @@
 | [`../README.md`](../README.md) | 人（架构） | 为什么是这个模块图、和 Android 怎么对应 | 想理解设计取向时 |
 | [`../CLAUDE.md`](../CLAUDE.md) | AI（铁律） | 三条命令、四层规则、工具链陷阱 | 第一次进 `ios/` 时 |
 
-## 模块索引（20 份文档，一个 target 一份）
+## 模块索引（25 份文档，一个 target 一份）
 
 Tier 1 能力层（`core-*` 的对应物）：
 
@@ -48,6 +48,7 @@ Tier 0 独立 SDK（零内部依赖，可单独拿出去用）：
 | [`AppKitDownloadKit`](modules/AppKitDownloadKit.md) | 并发下载队列（续传、暂停/恢复、进度汇总） | `:downloadkit` |
 | [`AppKitSafeModeKit`](modules/AppKitSafeModeKit.md) | 安全模式（伪装页 + 长按解锁 + 生物识别） | `:safemodekit` |
 | [`AppKitPermissionKit`](modules/AppKitPermissionKit.md) | 权限门面（状态机 + 不漏 request 的协调器 + 系统 gateway） | `:permissionkit` |
+| [`AppKitIntegrity`](modules/AppKitIntegrity.md) | 运行时完整性自检（签名身份比对 + 越狱证据分级，只上报不阻止） | `:integritykit` |
 
 Tier 3 桥（**只有宿主的组合根可以用**）：
 
@@ -85,6 +86,7 @@ Tier 2 页面层（无状态，状态归宿主）：
 | 要本地存业务数据（缓存、离线对象、文件） | `modules/AppKitFiles.md` | 它里面的 `ObjectStore` / `DirectoryMigrator` 两节 |
 | 加一个特性开关 / 灰度 / 远程配置 | `modules/AppKitFlags.md` | `modules/AppKitFiles.md`（缓存适配器的推荐写法） |
 | 加一个登录方式的内存态/页面 | `modules/FeatureAuth.md` | `modules/AppKitAuth.md` |
+| 判断"这个包/这台设备是不是被动过" | `modules/AppKitIntegrity.md` | `USAGE.md` 第 12 节 |
 | 让某个页面能跳去另一个 feature | `modules/FeatureSettings.md` 的"跨 feature 跳转" | `../CLAUDE.md` 的 `Feature*` 不变量 |
 | 接入/排障（宿主视角） | `USAGE.md` | `../README.md` 的"跑一下 demo" |
 | 看某个能力到底去哪了（和 Android 对照） | `../README.md` 的"差异清单" | `../../docs/adr/0017-*.md` |

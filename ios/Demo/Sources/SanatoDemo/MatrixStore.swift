@@ -6,6 +6,7 @@ import AppKitFiles
 import AppKitFlags
 import AppKitI18n
 import AppKitInit
+import AppKitIntegrity
 import AppKitNet
 import AppKitPermissionKit
 import AppKitTelemetry
@@ -149,6 +150,7 @@ final class MatrixStore: ObservableObject {
         case "download": return await download(server)
         case "safemode": return safeModeRow()
         case "permission": return await checkPermission()
+        case "integrity": return checkIntegrity()
         case "feature-settings": return await FeatureProbes.settings()
         case "feature-feedback": return await FeatureProbes.feedback()
         case "feature-licenses": return await FeatureProbes.licenses()
@@ -821,8 +823,113 @@ final class MatrixStore: ObservableObject {
             : .fail("permission decision table or coordinator single-flight did not hold", facts)
     }
 
-    // MARK: - Tier 3 and tooling
+    // MARK: - integrity
 
+    /// Runs the real self-check against this binary.
+    ///
+    /// What this row can and cannot prove on a simulator — measured, not assumed:
+    ///
+    /// `run-demo.sh` hand-assembles the `.app` around an SPM binary whose *signature* is ad-hoc
+    /// (`codesign -dv`: `Signature=adhoc`, `TeamIdentifier=not set`). The identity is still readable:
+    /// Xcode writes the build's entitlements into the binary's `__TEXT,__entitlements` section, so
+    /// `application-identifier` and the team id are really there on a machine with a signing account
+    /// (`87K75YWRC3.demo.SanatoDemo` on the machine this was written on). Hand re-signing the bundle
+    /// with `codesign --entitlements` is *not* an option — it makes `simctl launch` fail.
+    ///
+    /// So `signature` is `.match` when the identity is readable and `.unknown` when it is not (a
+    /// machine without a signing team). Both branches are asserted: what is never allowed is an
+    /// unreadable identity reporting `.match`, or a *readable* one failing to contradict a wrong
+    /// expectation — the latter is what proves the comparison runs on real `SecCode`/Mach-O data
+    /// rather than on the injected fakes the unit tests use.
+    private func checkIntegrity() -> CapabilityOutcome {
+        var facts: [String] = []
+        let prober = SystemIntegrityProber()
+        let identity = prober.signingFacts()
+        let bundleID = Bundle.main.bundleIdentifier ?? "io.sanato.demo"
+
+        facts.append("bundle identifier = \(bundleID)")
+        if let identity {
+            facts.append("signed identity: team=\(identity.teamIdentifier ?? "nil") certs=\(identity.certificateDigests.count) appID=\(identity.applicationIdentifier ?? "nil")")
+        } else {
+            facts.append("signed identity: none readable (ad-hoc / unsigned build)")
+        }
+
+        // ① The identity this binary actually claims, compared against itself.
+        let readableTeam = identity?.teamIdentifier.flatMap { $0.isEmpty ? nil : $0 }
+        let readableCerts = identity?.certificateDigests ?? []
+        let selfExpectation: SigningExpectation
+        if let readableTeam {
+            selfExpectation = .teamIdentifier(readableTeam, bundleIdentifier: bundleID)
+        } else if !readableCerts.isEmpty {
+            selfExpectation = .certificateDigests(readableCerts, bundleIdentifier: bundleID)
+        } else {
+            selfExpectation = .teamIdentifier("DEMO000000", bundleIdentifier: bundleID)
+        }
+        let report = Integrity.check(selfExpectation)
+        facts.append("self expectation = \(selfExpectation.requirement) bundleID=\(selfExpectation.bundleIdentifier)")
+        facts.append("signature = \(report.signature)")
+        facts.append("rootConfidence = \(report.rootConfidence.rawValue), signals = \(report.signals.count) \(report.signals.map(\.id))")
+        facts.append("isDebuggable = \(report.isDebuggable), installerPackageName = \(String(describing: report.installerPackageName))")
+
+        // ② A readable identity must contradict a wrong bundle id — the substitution check.
+        let wrongBundle = Integrity.check(.teamIdentifier(readableTeam ?? "DEMO000000", bundleIdentifier: "com.example.not-this-app"))
+        facts.append("wrong bundle id → \(wrongBundle.signature)")
+
+        // ③ A wrong team must be caught too, when a team is readable at all.
+        let wrongTeam = identity.map { SignatureVerifier.verify($0, against: .teamIdentifier("ZZZZZ99999", bundleIdentifier: bundleID)) }
+        facts.append("wrong team → \(String(describing: wrongTeam))")
+
+        // ④ A half-configured expectation is `.unknown`, never `.match`.
+        let incomplete = Integrity.check(.teamIdentifier("", bundleIdentifier: ""))
+        facts.append("incomplete expectation → \(incomplete.signature)")
+
+        // ⑤ The report agrees with the pure evaluator it was built from.
+        let observation = IntegrityObservation.collect(using: prober)
+        let recount = JailbreakEvaluator.confidence(for: JailbreakEvaluator.signals(for: observation))
+        facts.append("independent re-evaluation of the probes → \(recount.rawValue)")
+
+        let identityIsReadable = readableTeam != nil || !readableCerts.isEmpty
+        let selfVerdictOK = identityIsReadable ? (report.signature == .match) : {
+            if case .unknown = report.signature { return true }
+            return false
+        }()
+        let wrongBundleCaught = {
+            if case .mismatch = wrongBundle.signature { return true }
+            return false
+        }()
+        let wrongTeamCaught = wrongTeam.map { state in
+            if case .mismatch = state { return true }
+            return false
+        } ?? true
+        let incompleteIsUnknown = {
+            if case .unknown = incomplete.signature { return true }
+            return false
+        }()
+        let confidenceMatchesRecount = report.rootConfidence == recount
+        // An unreadable identity must be *visible* in `signals`, not just absent from `.match`.
+        let signatureSignalOK = identityIsReadable
+            ? !report.signals.contains { $0.id == IntegritySignalID.signatureUnknown }
+            : report.signals.contains { $0.id == IntegritySignalID.signatureUnknown }
+        let compromisedRuleHolds: Bool = {
+            let expected: Bool = {
+                if case .mismatch = report.signature { return true }
+                return report.rootConfidence == .strong
+            }()
+            return report.isCompromised == expected
+        }()
+
+        let ok = selfVerdictOK && wrongBundleCaught && wrongTeamCaught && incompleteIsUnknown
+            && confidenceMatchesRecount && compromisedRuleHolds && report.installerPackageName == nil
+            && signatureSignalOK
+
+        let summary = "signature=\(report.signature) root=\(report.rootConfidence.rawValue) "
+            + "signals=\(report.signals.count) identity=\(identityIsReadable ? "readable" : "ad-hoc/unknown")"
+        return ok
+            ? .pass(summary, facts)
+            : .fail("integrity invariants did not hold (selfOK=\(selfVerdictOK) wrongBundle=\(wrongBundleCaught) wrongTeam=\(wrongTeamCaught) incomplete=\(incompleteIsUnknown))", facts)
+    }
+
+    // MARK: - Tier 3 and tooling
     private func authNetBridge(_ server: DemoHTTPServer?) async -> CapabilityOutcome {
         guard let server else { return .fail("loopback server did not start") }
         let lab = await AuthNetBridgeLab.run(server: server)
