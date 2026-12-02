@@ -7,6 +7,8 @@ public final class io.sanato.appkit.download.DownloadConfig {
   public final int getMaxConcurrent();
   public final io.sanato.appkit.download.DownloadRetryPolicy getRetryPolicy();
   public final boolean getNotificationsEnabled();
+  public final java.util.Set<java.lang.String> getAllowedRedirectHosts();
+  public final void setAllowedRedirectHosts(java.util.Set<java.lang.String>);
   public final java.io.File component1();
   public final int component2();
   public final io.sanato.appkit.download.DownloadRetryPolicy component3();
@@ -303,8 +305,11 @@ public interface io.sanato.appkit.download.engine.DownloadEngine {
 Compiled from "OkHttpDownloadEngine.kt"
 public final class io.sanato.appkit.download.engine.OkHttpDownloadEngine implements io.sanato.appkit.download.engine.DownloadEngine {
   public static final int BUFFER_SIZE;
-  public io.sanato.appkit.download.engine.OkHttpDownloadEngine(okhttp3.OkHttpClient);
+  public static final int MAX_REDIRECT_HOPS;
+  public io.sanato.appkit.download.engine.OkHttpDownloadEngine(okhttp3.OkHttpClient, kotlin.jvm.functions.Function0<? extends java.util.Set<java.lang.String>>);
+  public io.sanato.appkit.download.engine.OkHttpDownloadEngine(okhttp3.OkHttpClient, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public java.lang.Object download(java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.io.File, io.sanato.appkit.download.engine.ResumeInfo, kotlin.jvm.functions.Function1<? super io.sanato.appkit.download.engine.ResponseInfo, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Long, kotlin.Unit>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public io.sanato.appkit.download.engine.OkHttpDownloadEngine(okhttp3.OkHttpClient);
 }
 
 

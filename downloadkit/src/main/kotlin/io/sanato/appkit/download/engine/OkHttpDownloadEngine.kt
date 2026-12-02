@@ -8,6 +8,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -22,10 +23,38 @@ import java.io.RandomAccessFile
  * because getting it wrong doesn't fail loudly — it silently produces a
  * corrupted file that only a [DownloadError.ChecksumMismatch] (if the caller
  * even asked for one) would catch.
+ *
+ * ### Redirects are followed here, not by OkHttp
+ *
+ * The derived client runs with `followRedirects(false)` so this class can see
+ * every hop, because a redirect is a resume-correctness problem, not a
+ * transport detail: `Range`/`resumeFrom` describe the **initial** URL, so a hop
+ * to another origin can splice a different server's bytes into a `.part` named
+ * after the first one, and it hands the request's headers (an `Authorization`,
+ * a signed cookie) to whoever the `Location` names. The policy is
+ * same-scheme/same-host by default, plus whatever the host listed in
+ * [io.sanato.appkit.download.DownloadConfig.allowedRedirectHosts]. Deriving the
+ * client (rather than trusting the injected one) is deliberate: a caller that
+ * passes `OkHttpClient()` with defaults must not silently get "follow anything".
  */
-internal class OkHttpDownloadEngine(
-    private val client: OkHttpClient,
+internal class OkHttpDownloadEngine @JvmOverloads constructor(
+    client: OkHttpClient,
+    /**
+     * Hosts (case-insensitive, port-insensitive) whose redirects may be followed
+     * even though they are not the initial URL's origin — the pre-signed-URL →
+     * CDN case. Read per hop, so [io.sanato.appkit.download.DownloadConfig]'s
+     * body property can be changed after construction.
+     */
+    private val allowedRedirectHosts: () -> Set<String> = { emptySet() },
 ) : DownloadEngine {
+    private val client: OkHttpClient =
+        client
+            .newBuilder()
+            // Shares the dispatcher/connection pool of the injected client, so this
+            // costs no extra threads — it only changes who follows 3xx.
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
     override suspend fun download(
         url: String,
         headers: Map<String, String>,
@@ -111,12 +140,7 @@ internal class OkHttpDownloadEngine(
             if (cause is CancellationException) call.cancel()
         }
 
-        val response =
-            try {
-                call.executeSuspending()
-            } catch (e: IOException) {
-                throw DownloadError.Network(e)
-            }
+        val response = executeFollowingRedirects(call)
 
         response.use {
             when (response.code) {
@@ -250,6 +274,89 @@ internal class OkHttpDownloadEngine(
     }
 
     /**
+     * Executes [initial] and follows its redirects **only** as far as the policy
+     * allows, returning the first non-3xx response (body unread) or throwing.
+     *
+     * Each hop is a fresh [Call] built from the previous request with only the URL
+     * replaced, so the method, `Range`, `If-Range` and every caller-supplied header
+     * survive — that is what makes a same-origin hop transparent to the resume
+     * logic. Cross-origin hops are refused before the request is sent, so the new
+     * host never sees the credentials.
+     */
+    private suspend fun executeFollowingRedirects(initial: Call): Response {
+        var call = initial
+        var request = initial.request()
+        var hops = 0
+        while (true) {
+            val response =
+                try {
+                    call.executeSuspending()
+                } catch (e: IOException) {
+                    throw DownloadError.Network(e)
+                }
+            if (response.code !in 300..399) return response
+
+            val location = response.header("Location")
+            if (location == null) return response // a 3xx with no target: let the caller report the status
+            val target = request.url.resolve(location)
+            response.close()
+            if (target == null) {
+                throw DownloadError.UnexpectedResponse(response.code, "redirect to an unusable location: $location")
+            }
+            if (hops >= MAX_REDIRECT_HOPS) {
+                throw DownloadError.UnexpectedResponse(response.code, "too many redirects: $target")
+            }
+            requireFollowable(request.url, target, response.code)
+
+            hops++
+            request = request.newBuilder().url(target).build()
+            call = client.newCall(request)
+            currentCoroutineContext().job.invokeOnCompletion { cause ->
+                if (cause is CancellationException) call.cancel()
+            }
+        }
+    }
+
+    /**
+     * Same scheme + same host, or an explicitly allowlisted host — never a
+     * `https` → `http` downgrade.
+     *
+     * Ports are ignored on purpose: a different port on the same host is the same
+     * credentials audience and the same bytes-provenance question as the same port
+     * (and pre-signed CDN URLs routinely move only the host). The scheme is *not*
+     * ignored, because following it would silently downgrade the transfer.
+     *
+     * Kept in sync with the iOS half's `DownloadRedirectPolicy.isSameOrigin`
+     * (`AppKitDownloadKit/DownloadTransport.swift`) — same rule, and the two cannot
+     * share an implementation: AppKitNet is a dependency of AppKitDownloadKit, so a
+     * shared helper cannot live on this side of that edge.
+     */
+    private fun requireFollowable(
+        from: HttpUrl,
+        to: HttpUrl,
+        statusCode: Int,
+    ) {
+        val sameOrigin =
+            from.scheme.equals(to.scheme, ignoreCase = true) &&
+                from.host.equals(to.host, ignoreCase = true)
+        val allowlisted = allowedRedirectHosts().any { it.equals(to.host, ignoreCase = true) }
+        if (!sameOrigin && !allowlisted) {
+            throw DownloadError.UnexpectedResponse(
+                statusCode,
+                "redirect to another origin ($from -> $to) was refused: the resume offset and the " +
+                    "request headers belong to $from. Add ${to.host} to " +
+                    "DownloadConfig.allowedRedirectHosts if this hop is legitimate (pre-signed URL -> CDN)",
+            )
+        }
+        if (from.isHttps && !to.isHttps) {
+            throw DownloadError.UnexpectedResponse(
+                statusCode,
+                "redirect from https to ${to.scheme} ($to) was refused: it would downgrade the transfer",
+            )
+        }
+    }
+
+    /**
      * `Call.execute()` blocks the calling thread — safe here because the
      * whole function already runs on [Dispatchers.IO] via the outer
      * `withContext`, but it must still observe cooperative cancellation
@@ -272,6 +379,8 @@ internal class OkHttpDownloadEngine(
 
     private companion object {
         const val BUFFER_SIZE = 16 * 1024
+        /** OkHttp's own default cap is 20; a short chain is enough for a pre-signed URL and bounds a redirect loop. */
+        const val MAX_REDIRECT_HOPS = 10
         val CONTENT_RANGE_REGEX = Regex("""bytes (\d+)-(\d+)/(\d+)""")
     }
 }

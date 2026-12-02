@@ -38,6 +38,43 @@ data class DownloadConfig(
      */
     val notificationsEnabled: Boolean = true,
 ) {
+    /**
+     * Extra hosts whose redirects a transfer may follow, beyond the initial
+     * request's own origin. **Empty by default = same scheme + same host only.**
+     *
+     * This exists because a redirect is not a cosmetic detail for a download:
+     * `Range`/`resumeFrom` are computed against the *initial* URL, so a hop to
+     * another origin can splice one server's bytes into a `.part` named after a
+     * different one, and it hands the request's headers (an `Authorization` on a
+     * private file) to whatever host the `Location` names. `:downloadkit` used to
+     * inherit OkHttp's "follow any 3xx" default, which made every 3xx from a
+     * compromised/hijacked origin a silent credential hand-off.
+     *
+     * The one legitimate cross-origin case is a pre-signed URL: the storage
+     * provider 302s to a CDN host. That host goes here, explicitly:
+     *
+     * ```kotlin
+     * val config = DownloadConfig.default(context).also {
+     *     it.allowedRedirectHosts = setOf("cdn.example.com")
+     * }
+     * ```
+     *
+     * Host matching is case-insensitive and **port-insensitive** (same host, same
+     * credentials audience). Schemes are compared: a hop from `https` to `http` is
+     * refused even for an allowlisted host, because it downgrades the transfer.
+     *
+     * ⚠️ Why this is a `var` in the class body instead of a primary-constructor
+     * parameter: `DownloadConfig` is a published `data class`, and adding a
+     * primary-constructor parameter deletes the existing `copy(...)` JVM
+     * signature (and the existing constructor) — a binary break this module's
+     * additive-only API rule forbids. The cost of the body property is that
+     * `copy()`/`equals()`/`hashCode()` do **not** carry it: a copy of a config
+     * reverts to "same origin only", i.e. it fails **closed**, which is the
+     * direction a forgotten field has to fail in. Read live per request, so
+     * changing it after `Downloader(...)` was constructed takes effect.
+     */
+    var allowedRedirectHosts: Set<String> = emptySet()
+
     init {
         require(maxConcurrent >= 1) { "maxConcurrent must be >= 1, was $maxConcurrent" }
     }
