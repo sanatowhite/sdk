@@ -119,6 +119,48 @@ downloader.cancel(id)     // 删除 .part/.meta，状态 → Canceled（不可�
 downloader.cancelAll()
 ```
 
+### 安全边界（磁盘上的四件事）
+
+`:downloadkit` 会在 `downloadDir` 里留下 `.part`（字节）和 `<id>.meta`（JSON
+checkpoint）。这个目录里的内容**每次启动都按不可信输入处理**，原因和规则如下。
+
+1. **默认目录是内部存储**：`DownloadConfig.default(context)` 是
+   `context.filesDir/downloadkit`。不再是 `getExternalFilesDir`——API 24–28 上
+   任何持 `READ_EXTERNAL_STORAGE` 的应用都能读 `/sdcard/Android/data/<pkg>/…`，
+   而 `.meta` 会带上请求头。要放到外部存储（比如换张 SD 卡存大文件）是宿主的
+   显式选择：自己构造 `DownloadConfig(downloadDir = …)`。
+2. **外部存储上不落凭据头**：当 `DownloadConfig.isOnExternalStorage(context, dir)`
+   为真时，`.meta` 里的 `Authorization` / `Cookie` / `Proxy-Authorization` /
+   `Set-Cookie`（大小写不敏感）会被剥掉，并给该 checkpoint 标上"凭据已被剥离"。
+   **代价**：这样的任务在进程重启后无法续传，恢复出来就是
+   `DownloadState.Failed(DownloadError.CredentialsUnavailable)`，不会拿空请求头
+   去撞一串 401。要让带凭据的下载跨重启，`Downloader.enqueue` 重新入队一次
+   （带上新请求头）即可——`enqueue` 对这类失败任务是**替换**而不是幂等跳过。
+   内部存储目录不受影响，凭据头照常持久化、照常续传。
+3. **文件名是文件名，不是路径**：`DownloadRequest.fileName` 在构造时就校验
+   （`IllegalArgumentException`）——不允许路径分隔符、`.`/`..`、控制字符、
+   超长、空串。要放到子目录请用 `DownloadRequest.destDir`。同一条规则在
+   `TaskStore.destinationFile` 和恢复路径上各执行一次（`store/FileNamePolicy.kt`）。
+4. **恢复不执行任何东西**：`TaskStore.loadAll()` 只接受文件名与 id 一致、
+   id 与 `url`+`fileName` 推导结果一致、`fileName` 合规、`destDir` 落在
+   `downloadDir` 内的 checkpoint，并且**一律把 `QUEUED` 降级为 `PAUSED`**
+   （`QUEUED` 只存在于内存里）。也就是说：别的应用往目录里塞一个 `.meta`
+   不会导致宿主机下次启动自动下载/自动写入，也不会被执行。
+
+**完成发布是原子的**：`.part` 变成最终文件是一次 `rename`（同目录时直接改名，
+跨目录时先写目标目录里的临时文件再改名）。`File.copyTo(overwrite = true)`
+那种"先删旧的再逐块写"的语义在这里是禁止的——中途被杀/磁盘满会同时丢掉旧文件
+和新字节。失败时旧文件保持完好，任务进 `Failed`，`.part` 还在，可以 `resume`。
+
+### 进程重启之后会发生什么
+
+- 有 `.part` 的任务恢复成 `Paused`（字节数从磁盘读回），**不会自动开始**：
+  `resume(id)` 才继续；`enqueue` 同一个请求是幂等的（不会重复下载，也不会
+  替你启动）。
+- 凭据被剥离过的任务恢复成 `Failed(CredentialsUnavailable)`：需要重新
+  `enqueue` 带上请求头。
+- 目录里不合规的 `.meta` 直接忽略（不恢复、不报错、不删除）。
+
 ### 不要做的事
 
 - **不要**自己拼 `Range`/`If-Range` 头调用 `OkHttpDownloadEngine`——那是
@@ -130,6 +172,10 @@ downloader.cancelAll()
   的派生 client 模式）。
 - **不要**假设 `DownloadState.Failed` 是终态——`.part` 文件还在，`resume()`
   可以从断点继续；真正不可恢复的终态只有 `Completed`/`Canceled`。
+  （唯一例外是 `CredentialsUnavailable`：见上面的安全边界第 2 条。）
+- **不要**把 `fileName` 当成相对路径传（`"sub/dir.bin"`、`"../x"`）——构造
+  请求时就会抛 `IllegalArgumentException`。
+- **不要**把 `downloadDir` 指到外部存储后又指望带凭据的下载能跨重启续传。
 
 ## 公开 API
 
@@ -138,10 +184,12 @@ downloader.cancelAll()
   `hasNotificationPermission()`、公开构造器 `Downloader(context, config, client, notifier)`
   (独立实例)、`companion.getInstance()`(进程单例)/`downloadOkHttpClient()`。
 - `DownloadRequest` — `url`/`fileName`/`destDir`/`sha256`/`headers`/`allowMetered`/`priority`。
+  `fileName` 是**文件名**，构造时校验（见"安全边界"第 3 条）。
 - `DownloadTask` / `DownloadState`（`Queued`/`Running`/`Paused`/`Completed`/`Failed`/`Canceled`，sealed）。
   `Running`/`Paused`/`Completed` 都有 `progress: Float`（`-1f` = 总大小未知）。
-- `DownloadConfig` / `DownloadRetryPolicy`。
-- `DownloadError`（sealed，`Http`/`Network`/`Io`/`UnexpectedResponse`/`ChecksumMismatch`/`Canceled`/`MaxRetriesExceeded`/`Unknown`）。
+- `DownloadConfig` / `DownloadRetryPolicy`；`DownloadConfig.default(context)`（内部存储）与
+  `DownloadConfig.isOnExternalStorage(context, dir)`（要不要剥凭据头的判据）。
+- `DownloadError`（sealed，`Http`/`Network`/`Io`/`UnexpectedResponse`/`ChecksumMismatch`/`Canceled`/`CredentialsUnavailable`/`MaxRetriesExceeded`/`Unknown`）。
 - `notify.DownloadNotifier` — 通知栏渲染接口，`notify.AndroidDownloadNotifier` 是默认实现，均可替换。
 
 ## 已知限制 / 不要做的事
@@ -154,3 +202,12 @@ downloader.cancelAll()
   `notify/DownloadService.kt` 的 KDoc。
 - 断点续传依赖服务端支持 `Range`/`If-Range`；服务端不支持时会整段重下（有先
   例保护：不会因为不支持续传就报错，只是效率退化）。
+- ⚠️ `DownloadRequest.allowMetered` 目前**存了但没人读**（`TaskMetadata` 里有，
+  `DownloadQueue` 不判断）——"仅 Wi-Fi 下载"在 Android 侧还是假开关。iOS 侧
+  （`AppKitDownloadKit`）已经通过 `URLSessionConfiguration.allowsCellularAccess`
+  真的生效；Android 要接得往 `DownloadQueue.scheduleNext` 注入
+  `ConnectivityManager` 的网络状态，本轮没做（不在这次安全修复的范围内，
+  不想留一个"有时生效"的半截判断）。
+- ⚠️ `destDir` 指向 `downloadDir` 之外的目录时，任务**不能跨进程重启续传**：
+  `TaskStore.loadAll()` 只恢复落在 `downloadDir` 内的任务（安全边界第 4 条），
+  这样的 checkpoint 会被忽略，重新 `enqueue` 会从头下一遍。

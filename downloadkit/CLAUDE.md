@@ -45,7 +45,46 @@ already tore it down.
 - `Downloader.getInstance(...)` is a real process-wide singleton (`companion.instance`). Robolectric only spins up a fresh classloader when `@Config` actually differs between test methods in the same class — otherwise the singleton persists across methods. Any test calling `Downloader.getInstance(...)` must call `Downloader.resetForTesting()` in `@After`, or a later test silently inherits an earlier test's `Downloader` pointed at an already-deleted `TemporaryFolder` directory. The public `Downloader(context, config, …)` constructor is *not* the singleton — tests that need isolation and no shared state should prefer it (each instance owns its queue, so there is nothing to reset).
 - `AndroidDownloadNotifier`/`DownloadService` tests need `testOptions.unitTests.isIncludeAndroidResources = true` (already set in `build.gradle.kts`) — they read real string resources under Robolectric.
 
+## On-disk trust boundary — read before touching `store/`
+
+`downloadDir` is the module's own working area; **the files inside it are untrusted
+input on every launch**. Two invariants, both of which were missing and both of
+which are load-bearing:
+
+1. **`TaskStore.loadAll()` validates before it restores.** A sidecar is accepted only
+   when `file.name == "<id>.meta"`, `id == taskIdFor(url, fileName)`, `fileName`
+   passes `store/FileNamePolicy.kt`, and `destDir` is inside `downloadDir`. It then
+   downgrades every `QUEUED` to `PAUSED`. Reason: on API 24–28 anything with
+   `WRITE_EXTERNAL_STORAGE` can write into an external download directory, so a
+   planted `evil.meta` used to make the next launch fetch attacker content into
+   `/data/user/0/<pkg>/files/databases/app.db` with no user interaction. `QUEUED`
+   is an in-memory phase — never let it survive a restart, or the downgrade above
+   is all that stands between "planted file" and "executed task".
+2. **Credential headers never reach external storage.** `DownloadConfig.default`
+   uses `filesDir` (not `getExternalFilesDir`), and when
+   `DownloadConfig.isOnExternalStorage` is true `TaskStore.save` strips
+   `Authorization`/`Cookie`/`Proxy-Authorization`/`Set-Cookie` and marks the sidecar
+   `credentialsStripped`, which `DownloadQueue` turns into
+   `Failed(CredentialsUnavailable)` on restore — **not** a retry loop of `401`s.
+   The documented recovery is `enqueue` with fresh headers, which is why
+   `handleEnqueue` replaces (rather than idempotently skips) such an entry.
+
+Two more things the same rule covers:
+
+- **`fileName` is a file name, not a path.** `DownloadRequest.init` throws on
+  separators/`.`/`..`/control characters/blank/too long, and `FileNamePolicy` runs
+  again in `TaskStore.destinationFile` and in `loadAll`. It is a module-local copy
+  on purpose: `:downloadkit`'s only internal dependency is `:core-net` (ADR 0013),
+  and a dependency on `:core-files` for ~20 pure-function lines would be paid by
+  every consumer of a download library.
+- **The final publish is one `rename`, never `copyTo(overwrite = true)`.**
+  `TaskStore.publish` renames same-directory (POSIX atomic) or writes a temp file
+  in the destination directory first. `File.copyTo(overwrite = true)` deletes the
+  target before streaming, so a crash or a full disk used to leave a truncated file
+  *and* destroy the good copy that was there.
+
 ## The one command after touching this module
+
 
 ```bash
 ./gradlew :downloadkit:test :downloadkit:apiCheck :downloadkit:lintDebug

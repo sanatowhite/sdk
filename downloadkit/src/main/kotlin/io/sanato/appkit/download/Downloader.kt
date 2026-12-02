@@ -52,6 +52,18 @@ import kotlin.time.Duration
  * ⚠️ Two instances pointed at the same [DownloadConfig.downloadDir] will fight
  * over the same `.part`/`.meta` files: give each one its own directory.
  *
+ * ### What a process restart does, and does not, resume
+ *
+ * Checkpoints found on disk come back as [DownloadState.Paused] and stay there
+ * until the host calls [resume] — a restored task never starts on its own (see
+ * `store/TaskStore.kt` for why that is a security property, not a convenience).
+ * The exceptions:
+ * - a checkpoint whose credential headers could not be written (download
+ *   directory on external storage) comes back as [DownloadState.Failed] with
+ *   [DownloadError.CredentialsUnavailable]; re-[enqueue] it with headers.
+ * - a checkpoint outside [DownloadConfig.downloadDir] (`destDir`) is not
+ *   restored at all.
+ *
  * Construction takes a real [Context] and wires a real [OkHttpClient] +
  * on-disk [store.TaskStore] + `queue.DownloadQueue`; the actual transfer work
  * runs on this instance's own [CoroutineScope], independent of any
@@ -81,7 +93,7 @@ class Downloader internal constructor(
         notifier: DownloadNotifier? = null,
     ) : this(
         context.applicationContext,
-        newQueue(config, client),
+        newQueue(context.applicationContext, config, client),
         notifier ?: AndroidDownloadNotifier(context.applicationContext),
         config.notificationsEnabled,
     )
@@ -94,6 +106,16 @@ class Downloader internal constructor(
      * (same [DownloadRequest.url] + [DownloadRequest.fileName] — e.g. after a
      * process restart) is idempotent: it resumes the existing task rather
      * than starting a duplicate transfer. Returns the derived task id.
+     *
+     * Two cases are deliberately *not* idempotent:
+     * - A task whose credentials were never persisted (external download
+     *   directory — see `store/TaskStore.kt`) comes back as
+     *   [DownloadState.Failed] with [DownloadError.CredentialsUnavailable];
+     *   calling this again **replaces** it with the fresh request, headers
+     *   included. This is the documented way to continue such a task.
+     * - A [DownloadRequest.fileName] that is a path (or `.`/`..`/blank/too long)
+     *   never reaches this method: [DownloadRequest]'s constructor throws
+     *   [IllegalArgumentException] at the call site.
      */
     fun enqueue(request: DownloadRequest): String {
         val id = queue.enqueue(request)
@@ -164,10 +186,17 @@ class Downloader internal constructor(
             }
 
         private fun newQueue(
+            context: Context,
             config: DownloadConfig,
             client: OkHttpClient,
         ): DownloadQueue {
-            val store = TaskStore(config.downloadDir)
+            // External storage is readable by other apps on API 24-28, so a
+            // sidecar there may not carry the request's credential headers.
+            val store =
+                TaskStore(
+                    downloadDir = config.downloadDir,
+                    redactCredentialHeaders = DownloadConfig.isOnExternalStorage(context, config.downloadDir),
+                )
             val engine = OkHttpDownloadEngine(client)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             return DownloadQueue(

@@ -44,6 +44,7 @@ final class ControlledTransport: DownloadTransport, @unchecked Sendable {
         let url: URL
         let resumeFrom: Int64
         let destination: URL
+        let allowsCellular: Bool
     }
 
     enum Step {
@@ -160,7 +161,13 @@ final class ControlledTransport: DownloadTransport, @unchecked Sendable {
         defer { lock.unlock() }
         let index = recordedCalls.count + 1
         recordedCalls.append(
-            Call(index: index, url: request.url, resumeFrom: request.resumeFrom, destination: request.destination)
+            Call(
+                index: index,
+                url: request.url,
+                resumeFrom: request.resumeFrom,
+                destination: request.destination,
+                allowsCellular: request.allowsCellular
+            )
         )
         active += 1
         peak = max(peak, active)

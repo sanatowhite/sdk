@@ -132,6 +132,14 @@ internal class DownloadQueue(
         /** Bumped every time a worker is (re)launched or torn down for this id. */
         val generation: Int = 0,
     ) {
+        /**
+         * A task restored from a sidecar that had its credential headers stripped
+         * (external download directory, see `store/TaskStore.kt`). There is
+         * nothing to resume *from disk*: the server will answer `401` forever.
+         */
+        val isAwaitingCredentials: Boolean
+            get() = phase == Phase.FAILED && lastError is DownloadError.CredentialsUnavailable
+
         fun toPublicState(): DownloadState =
             when (val p = phase) {
                 Phase.QUEUED -> DownloadState.Queued
@@ -155,12 +163,22 @@ internal class DownloadQueue(
                             allowMetered = meta.allowMetered,
                             priority = meta.priority,
                         ),
-                    phase = if (meta.state == PersistedState.QUEUED) Phase.QUEUED else Phase.PAUSED,
+                    phase =
+                        when {
+                            // Fails here rather than on the wire: the headers are
+                            // gone from disk and this process cannot invent them.
+                            meta.credentialsStripped -> Phase.FAILED
+
+                            meta.state == PersistedState.QUEUED -> Phase.QUEUED
+
+                            else -> Phase.PAUSED
+                        },
                     bytesDownloaded = meta.bytesDownloaded,
                     totalBytes = meta.totalBytes,
                     etag = meta.etag,
                     lastModified = meta.lastModified,
                     acceptRanges = meta.acceptRanges,
+                    lastError = if (meta.credentialsStripped) DownloadError.CredentialsUnavailable() else null,
                 )
         }
     }
@@ -249,7 +267,16 @@ internal class DownloadQueue(
         // progress untouched — this is what lets a caller re-`enqueue()` the
         // same request after a process restart and transparently resume
         // rather than starting a duplicate transfer.
-        val alreadyTracked = existing != null && existing.phase != Phase.CANCELED && existing.phase !is Phase.COMPLETED
+        //
+        // The one exception is a task that failed because its credentials were
+        // never written to disk: this call *is* the documented recovery, since a
+        // fresh request carries fresh headers. Resuming it in place would keep
+        // the empty header map that made it fail.
+        val alreadyTracked =
+            existing != null &&
+                existing.phase != Phase.CANCELED &&
+                existing.phase !is Phase.COMPLETED &&
+                !existing.isAwaitingCredentials
         if (alreadyTracked) return
 
         tasksById[id] = Entry(request = request, phase = Phase.QUEUED)
@@ -270,6 +297,10 @@ internal class DownloadQueue(
     private fun handleResume(id: String) {
         val entry = tasksById[id] ?: return
         if (entry.phase != Phase.PAUSED && entry.phase != Phase.FAILED) return
+        // Nothing to resume: the credentials this task needs are not on disk and
+        // not in this request. Re-queueing would spend the whole retry budget on
+        // `401`s and end in the same state. `enqueue` with headers is the way out.
+        if (entry.isAwaitingCredentials) return
         tasksById[id] = entry.copy(phase = Phase.QUEUED)
         publish()
         scheduleNext()
@@ -516,9 +547,7 @@ internal class DownloadQueue(
                     )
                     return@withContext
                 }
-                val finalFile = store.destinationFile(request.destDir, request.fileName)
-                destination.copyTo(finalFile, overwrite = true)
-                destination.delete()
+                val finalFile = store.publish(destination, request.destDir, request.fileName)
                 store.delete(id)
                 events.trySend(Event.Succeeded(id, generation, finalFile, latestInfo?.totalBytes ?: finalFile.length()))
             } catch (e: CancellationException) {

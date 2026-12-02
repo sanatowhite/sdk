@@ -22,6 +22,7 @@ public final class io.sanato.appkit.download.DownloadConfig {
 Compiled from "DownloadConfig.kt"
 public final class io.sanato.appkit.download.DownloadConfig$Companion {
   public final io.sanato.appkit.download.DownloadConfig default(android.content.Context);
+  public final boolean isOnExternalStorage(android.content.Context, java.io.File);
   public io.sanato.appkit.download.DownloadConfig$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
@@ -44,6 +45,12 @@ public final class io.sanato.appkit.download.DownloadError$ChecksumMismatch exte
   public io.sanato.appkit.download.DownloadError$ChecksumMismatch(java.lang.String, java.lang.String);
   public final java.lang.String getExpected();
   public final java.lang.String getActual();
+}
+
+
+Compiled from "DownloadError.kt"
+public final class io.sanato.appkit.download.DownloadError$CredentialsUnavailable extends io.sanato.appkit.download.DownloadError {
+  public io.sanato.appkit.download.DownloadError$CredentialsUnavailable();
 }
 
 
@@ -463,6 +470,7 @@ final class io.sanato.appkit.download.queue.DownloadQueue$Entry {
   public final boolean getAcceptRanges();
   public final io.sanato.appkit.download.DownloadError getLastError();
   public final int getGeneration();
+  public final boolean isAwaitingCredentials();
   public final io.sanato.appkit.download.DownloadState toPublicState();
   public final io.sanato.appkit.download.DownloadRequest component1();
   public final io.sanato.appkit.download.queue.DownloadQueue$Phase component2();
@@ -721,6 +729,15 @@ public final class io.sanato.appkit.download.queue.DownloadQueue$Phase$RUNNING i
 }
 
 
+Compiled from "FileNamePolicy.kt"
+public final class io.sanato.appkit.download.store.FileNamePolicy {
+  public static final io.sanato.appkit.download.store.FileNamePolicy INSTANCE;
+  public static final int MAX_LENGTH;
+  public final java.lang.String violation(java.lang.String);
+  public final void require(java.lang.String);
+}
+
+
 Compiled from "TaskMetadata.kt"
 public final class io.sanato.appkit.download.store.PersistedState extends java.lang.Enum<io.sanato.appkit.download.store.PersistedState> {
   public static final io.sanato.appkit.download.store.PersistedState$Companion Companion;
@@ -742,8 +759,8 @@ public final class io.sanato.appkit.download.store.PersistedState$Companion {
 Compiled from "TaskMetadata.kt"
 public final class io.sanato.appkit.download.store.TaskMetadata {
   public static final io.sanato.appkit.download.store.TaskMetadata$Companion Companion;
-  public io.sanato.appkit.download.store.TaskMetadata(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, boolean, int, long, long, java.lang.String, java.lang.String, boolean, io.sanato.appkit.download.store.PersistedState);
-  public io.sanato.appkit.download.store.TaskMetadata(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map, boolean, int, long, long, java.lang.String, java.lang.String, boolean, io.sanato.appkit.download.store.PersistedState, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.download.store.TaskMetadata(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, boolean, int, long, long, java.lang.String, java.lang.String, boolean, boolean, io.sanato.appkit.download.store.PersistedState);
+  public io.sanato.appkit.download.store.TaskMetadata(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map, boolean, int, long, long, java.lang.String, java.lang.String, boolean, boolean, io.sanato.appkit.download.store.PersistedState, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public final java.lang.String getId();
   public final java.lang.String getUrl();
   public final java.lang.String getFileName();
@@ -757,6 +774,7 @@ public final class io.sanato.appkit.download.store.TaskMetadata {
   public final java.lang.String getEtag();
   public final java.lang.String getLastModified();
   public final boolean getAcceptRanges();
+  public final boolean getCredentialsStripped();
   public final io.sanato.appkit.download.store.PersistedState getState();
   public final java.lang.String component1();
   public final java.lang.String component2();
@@ -771,14 +789,15 @@ public final class io.sanato.appkit.download.store.TaskMetadata {
   public final java.lang.String component11();
   public final java.lang.String component12();
   public final boolean component13();
-  public final io.sanato.appkit.download.store.PersistedState component14();
-  public final io.sanato.appkit.download.store.TaskMetadata copy(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, boolean, int, long, long, java.lang.String, java.lang.String, boolean, io.sanato.appkit.download.store.PersistedState);
-  public static io.sanato.appkit.download.store.TaskMetadata copy$default(io.sanato.appkit.download.store.TaskMetadata, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map, boolean, int, long, long, java.lang.String, java.lang.String, boolean, io.sanato.appkit.download.store.PersistedState, int, java.lang.Object);
+  public final boolean component14();
+  public final io.sanato.appkit.download.store.PersistedState component15();
+  public final io.sanato.appkit.download.store.TaskMetadata copy(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, boolean, int, long, long, java.lang.String, java.lang.String, boolean, boolean, io.sanato.appkit.download.store.PersistedState);
+  public static io.sanato.appkit.download.store.TaskMetadata copy$default(io.sanato.appkit.download.store.TaskMetadata, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map, boolean, int, long, long, java.lang.String, java.lang.String, boolean, boolean, io.sanato.appkit.download.store.PersistedState, int, java.lang.Object);
   public java.lang.String toString();
   public int hashCode();
   public boolean equals(java.lang.Object);
   public static final void write$Self$downloadkit(io.sanato.appkit.download.store.TaskMetadata, kotlinx.serialization.encoding.CompositeEncoder, kotlinx.serialization.descriptors.SerialDescriptor);
-  public io.sanato.appkit.download.store.TaskMetadata(int, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map, boolean, int, long, long, java.lang.String, java.lang.String, boolean, io.sanato.appkit.download.store.PersistedState, kotlinx.serialization.internal.SerializationConstructorMarker);
+  public io.sanato.appkit.download.store.TaskMetadata(int, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map, boolean, int, long, long, java.lang.String, java.lang.String, boolean, boolean, io.sanato.appkit.download.store.PersistedState, kotlinx.serialization.internal.SerializationConstructorMarker);
 }
 
 
@@ -791,14 +810,23 @@ public final class io.sanato.appkit.download.store.TaskMetadata$Companion {
 
 Compiled from "TaskStore.kt"
 public final class io.sanato.appkit.download.store.TaskStore {
-  public io.sanato.appkit.download.store.TaskStore(java.io.File);
+  public io.sanato.appkit.download.store.TaskStore(java.io.File, boolean);
+  public io.sanato.appkit.download.store.TaskStore(java.io.File, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public final java.io.File partFile(java.lang.String);
   public final java.io.File metaFile(java.lang.String);
   public final java.io.File destinationFile(java.io.File, java.lang.String);
   public final void save(io.sanato.appkit.download.store.TaskMetadata);
   public final io.sanato.appkit.download.store.TaskMetadata load(java.lang.String);
   public final java.util.List<io.sanato.appkit.download.store.TaskMetadata> loadAll();
+  public final java.io.File publish(java.io.File, java.io.File, java.lang.String);
   public final void delete(java.lang.String);
+}
+
+
+Compiled from "TaskStore.kt"
+final class io.sanato.appkit.download.store.TaskStore$Companion {
+  public final java.util.Set<java.lang.String> getCREDENTIAL_HEADERS();
+  public io.sanato.appkit.download.store.TaskStore$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 
