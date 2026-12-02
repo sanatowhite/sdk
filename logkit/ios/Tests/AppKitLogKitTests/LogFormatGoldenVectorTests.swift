@@ -323,10 +323,16 @@ final class LogFormatGoldenVectorTests: XCTestCase {
 }
 
 /// A fixed LCG: the same archive bytes on every run, on every machine.
-private final class DeterministicRandom {
+/// Same shape as `LogKitTestSupport.FixedRandom`: the `LogRandom` source is `@Sendable` and the
+/// writer may call it from more than one thread, so the shared LCG gets a real lock rather than
+/// only a conformance.
+private final class DeterministicRandom: @unchecked Sendable {
+    private let lock = NSLock()
     private var state: UInt64 = 0x4C4B_465F_31
 
     private func nextByte() -> UInt8 {
+        lock.lock()
+        defer { lock.unlock() }
         state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
         return UInt8(truncatingIfNeeded: state >> 33)
     }

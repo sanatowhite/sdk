@@ -20,8 +20,9 @@ final class WiringStubURLProtocol: URLProtocol {
     }
 
     private static let lock = NSLock()
-    private static var handler: ((URLRequest) -> Int)?
-    private static var storage: [Recorded] = []
+    // Only touched inside `lock` (see `reset`/`recorded`), so this is a statement about the lock.
+    private nonisolated(unsafe) static var handler: ((URLRequest) -> Int)?
+    private nonisolated(unsafe) static var storage: [Recorded] = []
 
     static func reset(handler: @escaping (URLRequest) -> Int) {
         lock.lock()

@@ -178,7 +178,9 @@ public enum DownloadError: Error, LocalizedError {
 
 /// `sealed`-style state — `failed` must carry *why*, `running`/`paused` must carry *how far*,
 /// so an enum rather than a flag set (same reasoning as the Android type).
-public enum DownloadState {
+/// `Sendable` for the same reason as `DownloadTask`: it travels out of the `Downloader` actor.
+/// Every payload is a value type (`URL`, `Int64`) or an `Error`, which already refines `Sendable`.
+public enum DownloadState: Sendable {
     /// Registered and submitted, **waiting for a concurrency slot** — no transfer is in flight and
     /// no request has been made. This is `DownloadConfig.maxConcurrent` in observable form: with a
     /// cap of 2 and five submitted tasks, three of them are `.queued`.
@@ -206,7 +208,10 @@ public enum DownloadState {
     }
 }
 
-public struct DownloadTask {
+/// `Sendable` because `Downloader` is an `actor`: every one of its methods that hands a task
+/// back crosses the actor boundary, and under Swift 6 that requires the value to be Sendable.
+/// Nothing about the type changed — all three fields are already immutable-or-value types.
+public struct DownloadTask: Sendable {
     public let id: String
     public let request: DownloadRequest
     public var state: DownloadState

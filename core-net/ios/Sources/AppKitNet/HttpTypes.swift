@@ -16,7 +16,9 @@ public enum HTTPMethod: String, Equatable, Sendable {
 /// struct whose API surface has drifted across OS releases, and exposing it would make
 /// `AppKitNet`'s public contract depend on Foundation's. Same reasoning as Android
 /// `:core-net` keeping OkHttp types out of most signatures.
-public struct HttpRequest {
+/// `Sendable`: a request is built in one isolation context and sent from another (build in a
+/// view, fire from a `Task`). All stored properties are value types.
+public struct HttpRequest: Sendable {
     public var url: URL
     public var method: HTTPMethod
     public var headers: [String: String]
@@ -69,7 +71,10 @@ public struct HttpRequest {
     }
 }
 
-public struct HttpResponse {
+/// `Sendable`: this is what an HTTP call returns, so it necessarily crosses isolation
+/// boundaries (a `Task` that fetches, then renders on the main actor). All three fields are
+/// value types, so the conformance is structural.
+public struct HttpResponse: Sendable {
     public var status: Int
     public var headers: [String: String]
     public var body: Data

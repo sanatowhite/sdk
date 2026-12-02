@@ -8,7 +8,12 @@ import Foundation
 /// default implementation is intentionally a no-op — a library that posts notifications
 /// without being asked would need the notification permission on its own behalf, which it
 /// cannot legitimately request.
-public protocol DownloadNotifier: AnyObject {
+/// `Sendable` because a notifier is stored by the `Downloader` actor and called from whichever
+/// isolation context the transfer runs on. Both implementations this module ships already are
+/// (`NoOpDownloadNotifier: Sendable`, `RecordingDownloadNotifier: @unchecked Sendable`); a host
+/// implementation must be too — which is the honest requirement, since it is going to be called
+/// off the main actor.
+public protocol DownloadNotifier: AnyObject, Sendable {
     /// Called at most a few times a second — implementations must not add their own throttling.
     func notifyProgress(_ summary: DownloadSummary)
     /// The transfer set was paused by the system (background time expired). Distinct from

@@ -15,8 +15,11 @@ final class InterceptorStubURLProtocol: URLProtocol {
     }
 
     private static let lock = NSLock()
-    private static var handler: ((URLRequest) -> Int)?
-    private static var storage: [Recorded] = []
+    // Same justification as `TransportTestSupport`: both fields are only ever read or written
+    // inside `lock.lock()`/`unlock()` (in `reset` and `recorded`), so `nonisolated(unsafe)` is a
+    // statement about the lock, not a way around the checker.
+    private nonisolated(unsafe) static var handler: ((URLRequest) -> Int)?
+    private nonisolated(unsafe) static var storage: [Recorded] = []
 
     static func reset(handler: @escaping (URLRequest) -> Int) {
         lock.lock()

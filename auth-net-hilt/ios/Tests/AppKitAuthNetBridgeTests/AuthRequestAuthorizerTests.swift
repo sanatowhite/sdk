@@ -21,8 +21,8 @@ final class StubURLProtocol: URLProtocol {
     }
 
     private static let lock = NSLock()
-    private static var handler: ((URLRequest) -> (status: Int, body: Data))?
-    private static var storage: [Recorded] = []
+    private nonisolated(unsafe) static var handler: ((URLRequest) -> (status: Int, body: Data))?
+    private nonisolated(unsafe) static var storage: [Recorded] = []
 
     static func reset(handler: @escaping (URLRequest) -> (status: Int, body: Data)) {
         lock.lock()
@@ -78,7 +78,13 @@ final class StubURLProtocol: URLProtocol {
 }
 
 /// Implements just enough of `AuthTokenProvider` to drive the authorizer.
-final class FakeAuthTokenProvider: AuthTokenProvider {
+///
+/// `@unchecked Sendable` because `AuthTokenProvider` now requires it (Swift 6): the authorizer
+/// hands the provider to an `actor` that coalesces concurrent refreshes. `refreshCountStorage` is
+/// guarded by `lock`; the four knobs below (`current`/`refreshed`/`*Error`/`refreshDelay`) are
+/// written by the test *before* the concurrent section starts and only read afterwards, which is
+/// the same contract the real provider has.
+final class FakeAuthTokenProvider: AuthTokenProvider, @unchecked Sendable {
     private let lock = NSLock()
     private var refreshCountStorage = 0
 
@@ -206,9 +212,12 @@ final class AuthRequestAuthorizerTests: XCTestCase {
         provider.refreshDelay = 0.2
         let client = makeClient(provider: provider)
 
+        // Bind the request outside the group: `group.addTask` takes a `sending` closure, and
+        // reading `self.url` inside it would capture the (non-Sendable) test case.
+        let request = HttpRequest(url: url)
         let statuses = try await withThrowingTaskGroup(of: Int.self) { group in
             for _ in 0..<10 {
-                group.addTask { try await client.send(HttpRequest(url: self.url)).status }
+                group.addTask { try await client.send(request).status }
             }
             var collected: [Int] = []
             for try await status in group { collected.append(status) }

@@ -43,11 +43,16 @@ final class FixedVersionReader: CurrentVersionReader {
 /// carrying quotes, newlines or emoji would otherwise need hand-escaped JSON, and a broken escape
 /// makes the test assert "my fixture is invalid" instead of the behaviour under test.
 enum UpdatePayload {
-    static let requiredFields: [String: Any] = [
-        "versionCode": 43,
-        "versionName": "1.4.0",
-        "app_store_id": "1234567890",
-    ]
+    /// A computed property, not `static let`: `[String: Any]` is not `Sendable`, so a stored
+    /// global of that type is rejected under Swift 6. Each access builds a fresh dictionary,
+    /// which is what the callers want anyway (`json(_:dropping:)` mutates its copy).
+    static var requiredFields: [String: Any] {
+        [
+            "versionCode": 43,
+            "versionName": "1.4.0",
+            "app_store_id": "1234567890",
+        ]
+    }
 
     static func json(
         _ overrides: [String: Any] = [:],

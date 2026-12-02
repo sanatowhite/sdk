@@ -42,10 +42,17 @@ class LogKitTestCase: XCTestCase {
 
     /// A fixed LCG, so two runs write the same bytes and a corruption test can splice at an offset
     /// it computed instead of one it guessed.
-    final class FixedRandom {
+    /// `@unchecked Sendable` **and** a real lock, not just the annotation: `LogRandom.source` is a
+    /// `@Sendable` closure handed to the writer, and the writer is allowed to call it from more
+    /// than one thread (that is the point of `:logkit`). The lock is what makes the shared LCG
+    /// safe; the conformance alone would only be a promise.
+    final class FixedRandom: @unchecked Sendable {
+        private let lock = NSLock()
         private var state: UInt64 = 0x9E37_79B9_7F4A_7C15
 
         private func nextByte() -> UInt8 {
+            lock.lock()
+            defer { lock.unlock() }
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return UInt8(truncatingIfNeeded: state >> 33)
         }

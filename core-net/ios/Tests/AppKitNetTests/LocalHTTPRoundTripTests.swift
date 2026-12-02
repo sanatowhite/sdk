@@ -18,7 +18,12 @@ import Network
 /// retry is really a second connection, that a timeout is the platform's timeout and not a value
 /// someone computed. Everything here is bound to loopback with an OS-assigned port, so it cannot
 /// collide with anything else on the machine and never leaves the host.
-final class LoopbackHTTPServer {
+/// `@unchecked Sendable` because `NWListener`'s handlers are `@Sendable` closures that capture
+/// this server (`stateUpdateHandler`/`newConnectionHandler`). Every mutable field — `script`,
+/// `cursor`, `requestsStorage`, `connections`, `ready` — is only read or written inside `lock`;
+/// `listener` and `queue` are `let`. The handlers run on `queue`, which is serial, so even the
+/// unlocked `listener.port` read is on a single thread.
+final class LoopbackHTTPServer: @unchecked Sendable {
     struct Request {
         let method: String
         let path: String
@@ -193,7 +198,8 @@ final class LoopbackHTTPServer {
 }
 
 /// First-caller-wins latch, so a state handler that fires twice cannot resume a continuation twice.
-private final class OnceLatch {
+/// Lock-guarded, and captured by the same `@Sendable` state handler — hence the conformance.
+private final class OnceLatch: @unchecked Sendable {
     private let lock = NSLock()
     private var claimed = false
 

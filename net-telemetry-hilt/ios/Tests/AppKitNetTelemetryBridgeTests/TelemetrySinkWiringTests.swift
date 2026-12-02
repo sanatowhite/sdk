@@ -10,8 +10,10 @@ import XCTest
 /// Answers from a script and records what arrived — the transport half of "does the wiring work".
 final class TelemetryWiringURLProtocol: URLProtocol {
     private static let lock = NSLock()
-    private static var script: [Int] = [200]
-    private static var cursor = 0
+    // Both fields are only read or written inside `lock` (see `reset`/`next`), so
+    // `nonisolated(unsafe)` is a statement about that lock, not a way around the checker.
+    private nonisolated(unsafe) static var script: [Int] = [200]
+    private nonisolated(unsafe) static var cursor = 0
 
     static func reset(_ script: [Int]) {
         lock.lock()
@@ -45,7 +47,11 @@ final class TelemetryWiringURLProtocol: URLProtocol {
 }
 
 /// Captures everything the bridge hands to `Telemetry`.
-private final class WiringTelemetrySpy: Telemetry {
+/// `@unchecked Sendable` because `Telemetry` now requires it (Swift 6): implementations are
+/// handed to collectors that write from whichever thread produced the signal. This is a
+/// single-threaded test double, so there is no lock to point at — saying that is more honest
+/// than adding one that never contends.
+private final class WiringTelemetrySpy: Telemetry, @unchecked Sendable {
     var isEnabled = true
     private(set) var networkReports: [NetworkRequestReport] = []
     private(set) var events: [(name: String, params: [String: String])] = []

@@ -38,10 +38,15 @@ final class ScriptedURLProtocol: URLProtocol {
     }
 
     private static let lock = NSLock()
-    private static var script: [Reply] = [.status(200)]
-    private static var cursor = 0
-    private static var storage: [Invocation] = []
-    private static var arrival = Signal()
+    // `nonisolated(unsafe)` on the four below, and the guarantee is the `lock` right above:
+    // every read and every write of these runs inside `lock.lock()`/`unlock()`, in `reset`,
+    // `next`, `invocations` and `waitForArrival`. Swift 6 requires a global `var` to say this
+    // out loud; there is nothing here to restructure into an actor without making the test
+    // bodies async for no benefit.
+    private nonisolated(unsafe) static var script: [Reply] = [.status(200)]
+    private nonisolated(unsafe) static var cursor = 0
+    private nonisolated(unsafe) static var storage: [Invocation] = []
+    private nonisolated(unsafe) static var arrival = Signal()
 
     static func reset(_ script: [Reply]) {
         lock.lock()
@@ -146,7 +151,10 @@ func stubSession(requestTimeout: TimeInterval = 2) -> URLSession {
 // MARK: - Recording doubles
 
 /// Records what the client asked to sleep, so backoff arithmetic is assertable without waiting.
-final class DelayRecorder {
+/// `@unchecked Sendable` because a `RetryPolicy`'s `sleep` closure is `@Sendable` and this
+/// recorder is what it captures. `storage` is only touched inside `lock`, so the conformance
+/// is a statement about the lock rather than a way around the checker.
+final class DelayRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var storage: [Double] = []
 

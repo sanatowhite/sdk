@@ -48,7 +48,11 @@ public enum HTTPRedirectPolicy: Sendable, Equatable {
     case sameOrigin
 }
 
-public final class URLSessionHttpClient: HttpClient {
+/// `Sendable` because a client is the thing you share between tasks — that is its whole job.
+/// Every stored property is a `let`; `URLSession` is documented as safe to use from multiple
+/// threads, `RetryInterceptor`/`HTTPRedirectPolicy` are value types, the sink and the request
+/// interceptor are used for the duration of a single call, and `sleeper` is already `@Sendable`.
+public final class URLSessionHttpClient: HttpClient, @unchecked Sendable {
     private let session: URLSession
     private let retryInterceptor: RetryInterceptor
     private let metricsSink: NetworkMetricsSink?

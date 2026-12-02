@@ -113,7 +113,9 @@ private final class TestClock {
     }
 }
 
-private final class MessageBox {
+/// `@unchecked Sendable` because it is captured by `Task { for await … }` closures. Every field
+/// is only touched inside `lock`, so this is a statement about the lock.
+private final class MessageBox: @unchecked Sendable {
     private let lock = NSLock()
     private var storage: [WebSocketMessage] = []
 
@@ -166,9 +168,13 @@ private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) async
 
 private let streamURL = URL(string: "wss://socket.example.com/v1/stream?access_token=secret")!
 private let streamEndpoint = "socket.example.com/v1/stream"
-private let timeoutFailure = Result<WebSocketConnection, any Error>.failure(
-    AppError.timeout(URLError(.timedOut))
-)
+// A computed property, not a `let`: `WebSocketConnection` is deliberately *not* `Sendable` (it is
+// a host-implementable protocol, and widening it is a breaking change for implementers that this
+// migration has no business making), so a global `let` of `Result<…>` over it is rejected. Each
+// access builds a fresh value, which the call sites want anyway.
+private var timeoutFailure: Result<WebSocketConnection, any Error> {
+    .failure(AppError.timeout(URLError(.timedOut)))
+}
 private let droppedByTransport = WebSocketState.closed(code: -1005, reason: "connection lost")
 
 /// One attempt, then give up: keeps every "exactly one terminal event" assertion stable, because a

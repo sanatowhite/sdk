@@ -70,7 +70,10 @@ final class FeedbackMailSenderTests: XCTestCase {
 
 // MARK: - Stubs
 
-private final class StubComposer: FeedbackMailComposer {
+// `@unchecked Sendable` because both protocols now require it (Swift 6). These are
+// single-threaded stubs: the mutating methods run on the test's own task, and the assertions
+// read `sent`/`callCount` after awaiting the call that wrote them.
+private final class StubComposer: FeedbackMailComposer, @unchecked Sendable {
     let canCompose: Bool
     private let outcome: FeedbackComposeOutcome
     private(set) var sent: FeedbackMail?
@@ -86,7 +89,7 @@ private final class StubComposer: FeedbackMailComposer {
     }
 }
 
-private final class StubAttachmentProvider: FeedbackLogAttachmentProvider {
+private final class StubAttachmentProvider: FeedbackLogAttachmentProvider, @unchecked Sendable {
     private let attachments: [FeedbackAttachment]
     private(set) var callCount = 0
 

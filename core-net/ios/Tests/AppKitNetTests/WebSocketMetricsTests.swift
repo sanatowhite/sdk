@@ -89,7 +89,10 @@ private final class TestClock {
     }
 }
 
-private final class MessageBox {
+/// Each test file has its own copy of this spy (that is why the two declarations exist);
+/// `@unchecked Sendable` because it is captured by `Task { for await … }`, and every field is
+/// only touched inside `lock`.
+private final class MessageBox: @unchecked Sendable {
     private let lock = NSLock()
     private var storage: [WebSocketMessage] = []
 
@@ -199,8 +202,11 @@ final class WebSocketMetricsTests: XCTestCase {
         let connection = makeConnection(sink: sink, clock: clock) { _ in fake }
 
         let box = MessageBox()
+        // Capture the `AsyncStream` (Sendable) rather than `connection` (a host-implementable
+        // protocol, deliberately not Sendable): the consumer only needs the stream.
+        let messages = connection.messages
         let consumer = Task {
-            for await message in connection.messages { box.append(message) }
+            for await message in messages { box.append(message) }
         }
 
         connection.connect()

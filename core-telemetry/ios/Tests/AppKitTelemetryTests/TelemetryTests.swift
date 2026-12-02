@@ -1,7 +1,12 @@
 import XCTest
 @testable import AppKitTelemetry
 
-private final class SpyTelemetry: Telemetry {
+/// `@unchecked Sendable` because `Telemetry` now requires it (Swift 6): the protocol's
+/// implementations are handed to collectors that write from whichever thread produced the
+/// signal. These are single-threaded test doubles — every field is touched from the test's own
+/// thread, one test at a time — so there is no lock to point at, and saying so is more honest
+/// than adding one that never contends.
+private final class SpyTelemetry: Telemetry, @unchecked Sendable {
     var isEnabled = true
     private(set) var events: [String] = []
     private(set) var crashes: [Bool] = []

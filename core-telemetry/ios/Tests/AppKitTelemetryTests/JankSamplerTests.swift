@@ -6,7 +6,12 @@ import XCTest
 /// Records what the sampler actually reported, per channel. Distinct name from the spy in
 /// `TelemetryTests.swift` on purpose — two `private` classes of the same name in one module is legal
 /// but makes a test failure's stack trace ambiguous to read.
-private final class JankSpy: Telemetry {
+/// `@unchecked Sendable` because `Telemetry` now requires it (Swift 6): the protocol's
+/// implementations are handed to collectors that write from whichever thread produced the
+/// signal. These are single-threaded test doubles — every field is touched from the test's own
+/// thread, one test at a time — so there is no lock to point at, and saying so is more honest
+/// than adding one that never contends.
+private final class JankSpy: Telemetry, @unchecked Sendable {
     struct Event: Equatable {
         let name: String
         let params: [String: String]

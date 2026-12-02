@@ -349,7 +349,11 @@ final class HttpClientTransportTests: XCTestCase {
         ScriptedURLProtocol.reset([.hang])
         let client = makeClient()
 
-        let task = Task { try await client.send(HttpRequest(url: url)) }
+        // `url` is a computed property on the test case; reading it *inside* the Task would
+        // capture `self` (not Sendable) and ask the runtime to send it across isolation. Bind it
+        // first so the closure captures only Sendables.
+        let request = HttpRequest(url: url)
+        let task = Task { try await client.send(request) }
         await ScriptedURLProtocol.firstArrival.wait()
         task.cancel()
 

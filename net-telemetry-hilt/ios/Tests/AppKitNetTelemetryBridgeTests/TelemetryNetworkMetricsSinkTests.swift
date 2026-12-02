@@ -7,7 +7,11 @@ import XCTest
 
 /// Captures the reports the bridge hands to `Telemetry`, so the mapping can be asserted field by
 /// field (the whole point of having a typed adapter instead of a closure the host writes).
-private final class SpyTelemetry: Telemetry {
+/// `@unchecked Sendable` because `Telemetry` now requires it (Swift 6): implementations are
+/// handed to collectors that write from whichever thread produced the signal. This is a
+/// single-threaded test double, so there is no lock to point at — saying that is more honest
+/// than adding one that never contends.
+private final class SpyTelemetry: Telemetry, @unchecked Sendable {
     var isEnabled = true
     private(set) var networkReports: [NetworkRequestReport] = []
 

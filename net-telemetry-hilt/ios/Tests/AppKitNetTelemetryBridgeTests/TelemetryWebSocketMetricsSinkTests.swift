@@ -7,7 +7,11 @@ import XCTest
 
 /// Captures the events the bridge hands to `Telemetry`, so the cross-platform field names can be
 /// asserted literally — that is the whole contract this adapter exists to hold.
-private final class WSWebSocketTelemetrySpy: Telemetry {
+/// `@unchecked Sendable` because `Telemetry` now requires it (Swift 6): implementations are
+/// handed to collectors that write from whichever thread produced the signal. This is a
+/// single-threaded test double, so there is no lock to point at — saying that is more honest
+/// than adding one that never contends.
+private final class WSWebSocketTelemetrySpy: Telemetry, @unchecked Sendable {
     var isEnabled = true
     private(set) var events: [(name: String, params: [String: String])] = []
 

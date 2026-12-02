@@ -8,7 +8,11 @@ import Foundation
 /// gesture + device-owner authentication succeed. The fields below therefore describe the
 /// gesture and the decoy, not component names — a difference that is genuinely platform-forced,
 /// not a simplification.
-public struct SafeModeConfig {
+/// `Sendable` because the whole struct is handed to `DecoyViewController` (a `@MainActor` type)
+/// across isolation. The one non-value field is `keepAliveWhile`, which the KDoc already
+/// constrains to "a pure in-memory check" — it is marked `@Sendable` for exactly that reason, so
+/// the requirement is now enforced instead of merely documented.
+public struct SafeModeConfig: Sendable {
     /// Loaded by the decoy page. `https`/`http` only — same restriction as the Android config,
     /// because a non-web scheme would let a URL decide to open arbitrary app content.
     public var decoyURL: URL
@@ -26,14 +30,14 @@ public struct SafeModeConfig {
     /// Host hook: "don't lock right now" (e.g. a video is playing). Must be a pure in-memory
     /// check — it is called from lifecycle callbacks. Returning `false` later requires the host
     /// to call `SafeMode.onKeepAliveEnded()` or safe mode will stay unlocked.
-    public var keepAliveWhile: () -> Bool
+    public var keepAliveWhile: @Sendable () -> Bool
 
     public init(
         decoyURL: URL = URL(string: "https://m.baidu.com")!,
         holdDurationMillis: Int = SafeModeDefaults.holdDurationMillis,
         gracePeriodMillis: Int = SafeModeDefaults.gracePeriodMillis,
         lockOnScreenOff: Bool = true,
-        keepAliveWhile: @escaping () -> Bool = { false }
+        keepAliveWhile: @escaping @Sendable () -> Bool = { false }
     ) {
         self.decoyURL = decoyURL
         self.holdDurationMillis = max(0, holdDurationMillis)
