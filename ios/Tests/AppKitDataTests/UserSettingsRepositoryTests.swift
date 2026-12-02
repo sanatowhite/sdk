@@ -22,7 +22,10 @@ final class UserDefaultsUserSettingsRepositoryTests: XCTestCase {
         let repository = UserDefaultsUserSettingsRepository(defaults: defaults, storageKey: "settings")
         XCTAssertEqual(repository.current, .defaults)
         XCTAssertEqual(repository.current.themeMode, .system)
-        XCTAssertTrue(repository.current.telemetryEnabled)
+        XCTAssertFalse(
+            repository.current.telemetryEnabled,
+            "diagnostics are opt-in: a fresh install must not consent on the user's behalf",
+        )
     }
 
     func testWriteIsReadBackFromASecondInstance() async {

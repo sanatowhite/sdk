@@ -86,9 +86,11 @@ object FirebaseAuthModule {
                 if (id != 0) application.getString(id) else null
             }
 
+    // No `@JvmOverloads` here: on a `@Provides` it emits one JVM method per arity and every
+    // overload keeps the annotation, so Dagger sees duplicate bindings for the same type
+    // (`:app`'s Hilt graph fails to compile). Consumers do not call these by hand.
     @Provides
     @Singleton
-    @JvmOverloads
     fun provideFirebaseAuthRepository(
         @ApplicationContext context: Context,
         googleWebClientId: String?,
@@ -98,10 +100,18 @@ object FirebaseAuthModule {
         // complain about an empty multibinding, nothing consumed it, and sign-out therefore
         // drained nothing a host had registered.
         //
-        // Defaulted + `@JvmOverloads` purely so the published three-argument JVM method survives
-        // (see [FirebaseAuthRepository]'s KDoc); Dagger always uses the four-argument signature,
-        // and the generated bridge carries no `@Provides`.
-        sessionScopedStores: Set<SessionScopedStore> = emptySet(),
+        // Defaulted so Kotlin callers keep the three-argument form. It is *not*
+        // `@JvmOverloads`: on a `@Provides` that emits one JVM method per arity and every
+        // overload keeps the annotation, which Dagger reads as duplicate bindings for
+        // `FirebaseAuthRepository` (`:app`'s Hilt graph fails to compile). The JVM-level
+        // three-argument form is therefore gone from the published API — no consumer calls a
+        // Hilt provider by hand, and `FirebaseAuthRepository`'s own constructor keeps its old
+        // arity via `@JvmOverloads`.
+        // `@JvmSuppressWildcards` matters: without it Kotlin maps this to
+        // `Set<? extends SessionScopedStore>` and Dagger cannot match it against the
+        // `@Multibinds Set<SessionScopedStore>` declaration (MissingBinding). Same
+        // pattern as `:core-telemetry-hilt`'s `Set<Telemetry>`.
+        sessionScopedStores: Set<@JvmSuppressWildcards SessionScopedStore> = emptySet(),
     ): FirebaseAuthRepository =
         FirebaseAuthRepository(
             context = context,
@@ -109,6 +119,24 @@ object FirebaseAuthModule {
             externalScope = scope,
             sessionStores = sessionScopedStores,
         )
+
+    /**
+     * The three-argument JVM form, kept only for binary compatibility (1.5.0 shipped it).
+     *
+     * `@Deprecated(HIDDEN)` rather than a plain overload: the method stays in the bytecode so a
+     * consumer compiled against the old artifact still links, but no Kotlin caller can reach it,
+     * and it is **not** `@Provides` — so Dagger is unaffected. Do not add a body that does
+     * anything other than delegate.
+     */
+    @Deprecated(
+        "The session-store set is now injected; this overload exists only for binary compatibility.",
+        level = DeprecationLevel.HIDDEN,
+    )
+    fun provideFirebaseAuthRepository(
+        @ApplicationContext context: Context,
+        googleWebClientId: String?,
+        @AuthExternalScope scope: CoroutineScope,
+    ): FirebaseAuthRepository = provideFirebaseAuthRepository(context, googleWebClientId, scope, emptySet())
 
     @Provides
     @Singleton

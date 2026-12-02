@@ -34,14 +34,14 @@ Compiled from "AuthNetModule.kt"
 public final class io.sanato.appkit.auth.net.hilt.AuthNetModule {
   public static final io.sanato.appkit.auth.net.hilt.AuthNetModule INSTANCE;
   public final io.sanato.appkit.auth.net.hilt.TokenRefresher provideTokenRefresher(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public final io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public final io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider);
   public final io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher);
   public static io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor$default(io.sanato.appkit.auth.net.hilt.AuthNetModule, io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher, int, java.lang.Object);
   public final io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher);
   public static io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator$default(io.sanato.appkit.auth.net.hilt.AuthNetModule, io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher, int, java.lang.Object);
   public final io.sanato.appkit.core.net.ws.WebSocketTokenProvider provideAuthWebSocketTokenProvider(io.sanato.appkit.core.auth.AuthTokenProvider);
   public final okhttp3.OkHttpClient provideAuthenticatedOkHttpClient(io.sanato.appkit.auth.net.hilt.AuthInterceptor, io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator, java.util.Optional<io.sanato.appkit.core.net.NetworkMetricsSink>, android.content.Context);
-  public final io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider);
-  public final io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider);
 }
 
 

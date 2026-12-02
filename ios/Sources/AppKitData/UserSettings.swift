@@ -27,7 +27,11 @@ public struct UserSettings: Equatable, Sendable, Codable {
         themeMode: ThemeMode = .system,
         dynamicColorEnabled: Bool = true,
         notificationsEnabled: Bool = true,
-        telemetryEnabled: Bool = true,
+        // opt-in, matching Android's `UserSettings.telemetryEnabled`. `true + consentVersion 0`
+        // encoded "never asked, therefore consented": events and crashes were already leaving the
+        // device before the user saw any prompt. Keep `consentVersion` to tell "not asked yet"
+        // from "said no" — those two are equal in effect, not in meaning.
+        telemetryEnabled: Bool = false,
         consentVersion: Int = 0,
         lastSeenWhatsNewVersionCode: Int = 0
     ) {

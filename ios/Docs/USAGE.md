@@ -137,7 +137,12 @@ for await value in monitor.isOnline() {  // 订阅一次就拿到当前值，然
 
 ```swift
 // 装（进程内一次；重复调用返回 false）
-_ = LogKit.shared.install(config: LogKitConfig(mirrorToOSLog: true, metadata: ["app": "Example"]))
+// `mirrorToOSLog` 只在 DEBUG 编译里生效：release 二进制里那条写 os_log 的调用根本不存在，
+// 传 true 不报错、也不生效（原因见 LogKitConfig 的注释——归档是加密的，os_log 是明文的，
+// 让它在 release 里可开等于把加密承诺旁路掉）。想在 DEBUG 里看 console 就传 buildInfo.isDebugBuild。
+_ = LogKit.shared.install(
+    config: LogKitConfig(mirrorToOSLog: buildInfo.isDebugBuild, metadata: ["app": "Example"])
+)
 
 // 写（未安装时是静默 no-op，不会崩）
 LogKit.shared.info("checkout started", tag: "checkout")

@@ -55,22 +55,44 @@ object AuthNetModule {
     fun provideTokenRefresher(tokenProvider: AuthTokenProvider): TokenRefresher = TokenRefresher(tokenProvider)
 
     /**
-     * `@JvmOverloads` + a defaulted trailing parameter, for the same reason the constructors use
-     * it: without both, this published `@Provides` loses its one-argument JVM form and `apiCheck`
-     * fails on a removal. Dagger always uses the full signature (it sees every parameter), and the
-     * generated one-argument bridge carries no `@Provides`, so there is no duplicate binding.
+     * The one-argument JVM forms, kept **only** for binary compatibility (1.5.0 shipped them).
+     *
+     * `@Deprecated(HIDDEN)` keeps the method in the bytecode so an already-compiled consumer
+     * still links, while hiding it from Kotlin source. Deliberately not `@Provides`: on a
+     * `@Provides`, `@JvmOverloads` emits one JVM method per arity and every overload keeps the
+     * annotation, so Dagger reports duplicate bindings for `AuthInterceptor` and `:app`'s Hilt
+     * graph stops compiling. Preserving a JVM overload belongs on the class constructor
+     * (`@JvmOverloads` there is fine — a constructor is not a binding), not on the provider.
      */
+    @Deprecated(
+        "The refresher is now injected; this overload exists only for binary compatibility.",
+        level = DeprecationLevel.HIDDEN,
+    )
+    fun provideAuthInterceptor(tokenProvider: AuthTokenProvider): AuthInterceptor =
+        provideAuthInterceptor(tokenProvider, TokenRefresher(tokenProvider))
+
+    @Deprecated(
+        "The refresher is now injected; this overload exists only for binary compatibility.",
+        level = DeprecationLevel.HIDDEN,
+    )
+    fun provideAuthTokenAuthenticator(tokenProvider: AuthTokenProvider): AuthTokenAuthenticator =
+        provideAuthTokenAuthenticator(tokenProvider, TokenRefresher(tokenProvider))
+
+    // No `@JvmOverloads` here: on a `@Provides` it emits one JVM method per arity and every
+    // overload keeps the annotation, so Dagger sees duplicate bindings for the same type
+    // (`:app`'s Hilt graph fails to compile). Consumers do not call these by hand.
     @Provides
     @Singleton
-    @JvmOverloads
     fun provideAuthInterceptor(
         tokenProvider: AuthTokenProvider,
         refresher: TokenRefresher = TokenRefresher(tokenProvider),
     ): AuthInterceptor = AuthInterceptor(tokenProvider, refresher = refresher)
 
+    // No `@JvmOverloads` here: on a `@Provides` it emits one JVM method per arity and every
+    // overload keeps the annotation, so Dagger sees duplicate bindings for the same type
+    // (`:app`'s Hilt graph fails to compile). Consumers do not call these by hand.
     @Provides
     @Singleton
-    @JvmOverloads
     fun provideAuthTokenAuthenticator(
         tokenProvider: AuthTokenProvider,
         refresher: TokenRefresher = TokenRefresher(tokenProvider),

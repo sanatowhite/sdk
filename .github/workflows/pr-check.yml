@@ -78,10 +78,23 @@ jobs:
           case "${{ join(github.event.pull_request.labels.*.name, ',') }}" in
             *api-change*) echo "::notice::api-change label present — removals allowed (reviewed break)."; exit 0 ;;
           esac
-          REMOVED=$(git diff -U0 "origin/$BASE_REF"...HEAD -- '*/api/*.api' | grep -cE '^-[^-]' || true)
-          if [ "${REMOVED:-0}" -gt 0 ]; then
-            echo "::error::$REMOVED public API line(s) removed or changed across the snapshots."
-            git diff -U0 "origin/$BASE_REF"...HEAD -- '*/api/*.api' | grep -E '^-[^-]' | head -40
+          # Compare as SORTED SETS, not as a positional diff. The snapshots list members in
+          # javap order, so moving a declaration (or adding one that sorts earlier) rewrites
+          # lines into a removal+addition pair without removing anything. Only a line that
+          # exists on the base side and not on the head side is a real removal.
+          failed=0
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            REMOVED=$(comm -23 \
+              <(git show "origin/$BASE_REF:$file" 2>/dev/null | grep -E '^[[:space:]]' | sed 's/[[:space:]]*$//' | sort -u) \
+              <(grep -E '^[[:space:]]' "$file" | sed 's/[[:space:]]*$//' | sort -u))
+            if [ -n "$REMOVED" ]; then
+              echo "::error file=$file::public API line(s) removed or changed:"
+              echo "$REMOVED" | head -20
+              failed=1
+            fi
+          done <<< "$CHANGED"
+          if [ "$failed" -ne 0 ]; then
             echo "::error::These modules promise additive-only public API. If breaking consumers is intended, add the 'api-change' label."
             exit 1
           fi

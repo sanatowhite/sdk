@@ -16,11 +16,11 @@ public final class io.sanato.appkit.auth.firebase.FirebaseAuthModule {
   public static final io.sanato.appkit.auth.firebase.FirebaseAuthModule INSTANCE;
   public final kotlinx.coroutines.CoroutineScope provideAuthExternalScope();
   public final java.lang.String provideGoogleWebClientId(android.app.Application, java.util.Optional<io.sanato.appkit.auth.firebase.GoogleWebClientIdOverride>);
-  public final io.sanato.appkit.auth.firebase.FirebaseAuthRepository provideFirebaseAuthRepository(android.content.Context, java.lang.String, kotlinx.coroutines.CoroutineScope, java.util.Set<? extends io.sanato.appkit.core.auth.SessionScopedStore>);
+  public final io.sanato.appkit.auth.firebase.FirebaseAuthRepository provideFirebaseAuthRepository(android.content.Context, java.lang.String, kotlinx.coroutines.CoroutineScope, java.util.Set<io.sanato.appkit.core.auth.SessionScopedStore>);
   public static io.sanato.appkit.auth.firebase.FirebaseAuthRepository provideFirebaseAuthRepository$default(io.sanato.appkit.auth.firebase.FirebaseAuthModule, android.content.Context, java.lang.String, kotlinx.coroutines.CoroutineScope, java.util.Set, int, java.lang.Object);
+  public final io.sanato.appkit.auth.firebase.FirebaseAuthRepository provideFirebaseAuthRepository(android.content.Context, java.lang.String, kotlinx.coroutines.CoroutineScope);
   public final io.sanato.appkit.core.auth.AuthRepository provideAuthRepository(io.sanato.appkit.auth.firebase.FirebaseAuthRepository);
   public final io.sanato.appkit.core.auth.AuthTokenProvider provideAuthTokenProvider(io.sanato.appkit.auth.firebase.FirebaseAuthRepository);
-  public final io.sanato.appkit.auth.firebase.FirebaseAuthRepository provideFirebaseAuthRepository(android.content.Context, java.lang.String, kotlinx.coroutines.CoroutineScope);
 }
 
 
