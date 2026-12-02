@@ -91,7 +91,7 @@ dependencies {
 
 ```bash
 ./gradlew :core-files:apiDump   # 只在你确认是"新增"而不是"修改/删除"公开 API 之后
-git diff core-files/api/core-files.api
+git diff core-files/android/api/core-files.api
 ```
 
 **不要做的事**(每一条都有人踩过或会踩):

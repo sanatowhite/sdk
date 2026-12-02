@@ -63,7 +63,7 @@ jobs:
         run: JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=${{ github.ref_name }} --stacktrace
 
       - name: consumer-smoke (local mode, against this dry-run's mavenLocal artifacts)
-        working-directory: android/checks/consumer-smoke
+        working-directory: checks/consumer-smoke
         run: ./gradlew :app:assembleDebug -PsmokeVersion=${{ github.ref_name }} --stacktrace
 
       - name: Ping JitPack to trigger the real build
@@ -103,5 +103,5 @@ jobs:
       - name: consumer-smoke (remote mode, against the real JitPack coordinates)
         # 唯一能验证"tag 发布之后坐标真的能被外部消费方解析"的手段——上面的
         # dry-run 只证明构建产物长这样,不证明 JitPack 真的把它们发出去了。
-        working-directory: android/checks/consumer-smoke
+        working-directory: checks/consumer-smoke
         run: ./gradlew :app:assembleDebug -PsmokeRemote=true -PsmokeVersion=${{ github.ref_name }} --stacktrace

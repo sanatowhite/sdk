@@ -1,7 +1,7 @@
 plugins {
     id("com.android.library")
     // 刻意没有 org.jetbrains.kotlin.android、没有 maven-publish —— 仿
-    // updatechecker/build.gradle.kts 的四条铁律,但本期 :logkit 不对外发布
+    // updatechecker/android/build.gradle.kts 的四条铁律,但本期 :logkit 不对外发布
     // (settings.gradle.kts 把它 gate 在 JITPACK != "true" 之外),所以连
     // maven-publish 插件都不需要套。
 }
@@ -60,7 +60,7 @@ dependencies {
 
 // ────────────────────────────────────────────────────────────────
 // 轻量级公开 API 快照——"只许新增"这条铁律的机械检查点。
-// 与 updatechecker/build.gradle.kts 的 apiDump/apiCheck 逐字节相同实现,
+// 与 updatechecker/android/build.gradle.kts 的 apiDump/apiCheck 逐字节相同实现,
 // 刻意重复而不是抽到 build-logic:抽出去既会破坏"不套 convention plugin"
 // 这条规则,也会破坏未来 :logkit 走 ADR-0001 subtree 镜像发布的可能性
 // (镜像出去的独立仓库里没有 build-logic)。AGP 版本升级导致下面这个

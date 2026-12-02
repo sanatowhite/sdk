@@ -2,7 +2,7 @@
 
 ## 这是什么 / 不是什么
 
-`:core-telemetry` 的 `Telemetry` 接口的 Firebase 实现(Analytics + Crashlytics),以及把它贡献进消费方 Hilt 图的 `@Module`。**这是 `:app` 模板默认的遥测后端**——`:app` 无条件依赖它、无条件 apply `google-services`/`firebase-crashlytics` 两个 Gradle 插件。仓库里提交的 `app/google-services.json` 指向一个真实的共享 demo 项目(`sanato-app-template`,同时也是 `:feature-auth` 登录能力的后端——见 `auth-firebase/README.md`),不是不可用的占位文件,让 `:app:assembleDebug`/`:app:assembleRelease` 开箱可编译/可运行,上报和登录也真的能用。fork 者应该把这个文件换成自己 Firebase 项目的 `google-services.json`(不需要改任何 Gradle/Kotlin 代码)——继续用共享 demo 项目意味着你的 Analytics/Crashlytics 数据和登录用户会和其他 clone 这个仓库的人混在一起,你也没有那个项目的控制台权限。
+`:core-telemetry` 的 `Telemetry` 接口的 Firebase 实现(Analytics + Crashlytics),以及把它贡献进消费方 Hilt 图的 `@Module`。**这是 `:app` 模板默认的遥测后端**——`:app` 无条件依赖它、无条件 apply `google-services`/`firebase-crashlytics` 两个 Gradle 插件。仓库里提交的 `app/android/google-services.json` 指向一个真实的共享 demo 项目(`sanato-app-template`,同时也是 `:feature-auth` 登录能力的后端——见 `auth-firebase/README.md`),不是不可用的占位文件,让 `:app:assembleDebug`/`:app:assembleRelease` 开箱可编译/可运行,上报和登录也真的能用。fork 者应该把这个文件换成自己 Firebase 项目的 `google-services.json`(不需要改任何 Gradle/Kotlin 代码)——继续用共享 demo 项目意味着你的 Analytics/Crashlytics 数据和登录用户会和其他 clone 这个仓库的人混在一起,你也没有那个项目的控制台权限。
 
 想要"零 Firebase"的消费方(不管是 fork 这个模板,还是只引用发布出去的 SDK 模块)只依赖 `:core-telemetry`(或 `:core-telemetry-hilt`),不引用这个模块即可——`Set<Telemetry>` 的 `@Multibinds` 保证空集是合法状态,不依赖这个模块的编译产物里完全不会出现 Firebase 相关代码。
 
@@ -10,15 +10,15 @@
 
 ## 如何换成自己的 Firebase 项目
 
-去 <https://console.firebase.google.com> 建一个项目,下载它的 `google-services.json`,覆盖 `app/google-services.json`。就这一步——包名(`applicationId`/三个 buildType 的 suffix)必须和你的 Firebase 项目里注册的 Android 应用包名一致,这是 `google-services` 插件的硬性校验,不是这个模块自己的逻辑。
+去 <https://console.firebase.google.com> 建一个项目,下载它的 `google-services.json`,覆盖 `app/android/google-services.json`。就这一步——包名(`applicationId`/三个 buildType 的 suffix)必须和你的 Firebase 项目里注册的 Android 应用包名一致,这是 `google-services` 插件的硬性校验,不是这个模块自己的逻辑。
 
 ## 如果想完全不要 Firebase
 
-从 `app/build.gradle.kts` 里删掉:
+从 `app/android/build.gradle.kts` 里删掉:
 1. `plugins {}` 块里的 `alias(libs.plugins.google.services)` / `alias(libs.plugins.firebase.crashlytics)`
 2. `dependencies {}` 里的 `implementation(project(":telemetry-firebase"))`
 
-以及根 `build.gradle.kts` `plugins {}` 块里对应的 `apply false` 两行(如果没有别的模块还在用)。删完之后 `app/google-services.json` 和 Firebase 依赖树都不会被触碰。
+以及根 `build.gradle.kts` `plugins {}` 块里对应的 `apply false` 两行(如果没有别的模块还在用)。删完之后 `app/android/google-services.json` 和 Firebase 依赖树都不会被触碰。
 
 ## 独立引入
 

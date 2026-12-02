@@ -10,7 +10,7 @@ plugins {
 android {
     namespace = "io.sanato.appkit.feature.update"
 
-    // 见 feature-settings/build.gradle.kts 同一条注释。
+    // 见 feature-settings/android/build.gradle.kts 同一条注释。
     resourcePrefix = "appkit_"
 
     // 没有 src/testFixtures 源码,关掉避免发布出一个空的 -test-fixtures.aar。
@@ -32,7 +32,7 @@ dependencies {
     // 用 project() 依赖,不需要额外的坐标替换(见 CLAUDE.md 里 :updatechecker
     // 加入统一发布集那条决策)。
     api(project(":updatechecker"))
-    // AppScaffold 等 Compose 类型/BOM 对齐——理由见 core-ui/build.gradle.kts。
+    // AppScaffold 等 Compose 类型/BOM 对齐——理由见 core-ui/android/build.gradle.kts。
     api(project(":core-ui"))
 
     implementation(libs.androidx.lifecycle.viewmodel.compose)

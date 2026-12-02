@@ -166,7 +166,7 @@ val applier = FrameworkLocaleApplier(context)        // 33+ 直接用；24–32 
 
 ### 和 `feature-settings` 的 `LocaleManager.kt` 是什么关系
 
-`feature-settings/src/main/kotlin/io/sanato/appkit/feature/settings/LocaleManager.kt` 是早期做法：
+`feature-settings/android/src/main/kotlin/io/sanato/appkit/feature/settings/LocaleManager.kt` 是早期做法：
 一个 `object` 直接调 `AppCompatDelegate.setApplicationLocales`，**没有**解析、没有 supported 列表、
 没有 `Source`、没有"降级/默认"的概念。本模块取代的是那部分**逻辑**（"现在该用哪个 tag"、"重启后该用
 哪个 tag"、"跟随系统到底解析成了什么"），而不是那一行 AppCompat 调用——那一行仍然是宿主示例（上面 B）。
@@ -230,7 +230,7 @@ cd <repo root>
 #    core-i18n/build/test-results/testDebugUnitTest/*.xml 里 failures="0" errors="0"
 ./gradlew :core-i18n:testDebugUnitTest
 
-# 2. 公开 API 快照。改了公开签名才需要 apiDump，然后把 core-i18n/api/core-i18n.api 一起提交
+# 2. 公开 API 快照。改了公开签名才需要 apiDump，然后把 core-i18n/android/api/core-i18n.api 一起提交
 ./gradlew :core-i18n:apiDump
 ./gradlew :core-i18n:apiCheck          # 判据：BUILD SUCCESSFUL（说明改动是纯增量）
 

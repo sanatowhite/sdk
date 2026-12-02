@@ -18,7 +18,7 @@ import java.util.Base64
 /**
  * Cross-toolchain golden vector for the `LKF1` disk format — the **Kotlin half**.
  *
- * `:logkit` and `ios/Sources/AppKitLogKit` must write byte-compatible files: same header layout,
+ * `:logkit` and `logkit/ios/Sources/AppKitLogKit` must write byte-compatible files: same header layout,
  * same frame layout, same record layout, same ECIES/HKDF parameters. "It looks identical" is not
  * evidence, so each half of the repo owns one committed fixture:
  *

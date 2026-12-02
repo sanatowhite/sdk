@@ -31,7 +31,7 @@ plugins {
     alias(libs.plugins.aboutlibraries) apply false
     // Firebase 是 :app 的默认遥测后端（见 telemetry-firebase/README.md）——
     // 不再是条件 classpath，和其余插件一样集中声明版本、apply false，
-    // 真正 apply 只在 app/build.gradle.kts。
+    // 真正 apply 只在 app/android/build.gradle.kts。
     alias(libs.plugins.google.services) apply false
     alias(libs.plugins.firebase.crashlytics) apply false
     // 刻意不出现 org.jetbrains.kotlin.android。
@@ -189,7 +189,7 @@ tasks.register("verifySdkModuleList") {
     }
 }
 
-// 防漂移：sdk-bom/build.gradle.kts 里手写的约束模块清单 vs 这里的 sdkModules
+// 防漂移：sdk-bom/android/build.gradle.kts 里手写的约束模块清单 vs 这里的 sdkModules
 // (去掉 sdk-bom 自己)。两处必须同步更新,和 verifySdkModuleList 是同一个套路。
 tasks.register("verifySdkBomConstraints") {
     group = "verification"
@@ -209,7 +209,7 @@ tasks.register("verifySdkBomConstraints") {
         if (declared != expected) {
             throw GradleException(
                 "sdk-bom constraints drift: declared=$declared expected=$expected. " +
-                    "Update the module list in sdk-bom/build.gradle.kts AND sdkModules in this file.",
+                    "Update the module list in sdk-bom/android/build.gradle.kts AND sdkModules in this file.",
             )
         }
         logger.lifecycle("[verifySdkBomConstraints] OK — sdk-bom constraints match sdkModules.")

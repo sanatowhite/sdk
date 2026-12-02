@@ -16,7 +16,7 @@ import java.io.File
  *
  * The `platform` assertion is a real regression test, not ritual: `platform` is a data-class
  * default, and kotlinx.serialization omits defaults, so without `encodeDefaults = true` the file
- * ships `"platform": null` and `scripts/compare-demo-matrix.sh` cannot label the two sides.
+ * ships `"platform": null` and `tools/compare-demo-matrix.sh` cannot label the two sides.
  */
 class CapabilityMatrixWriterTest {
     @get:Rule

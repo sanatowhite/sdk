@@ -1,6 +1,6 @@
 plugins {
     id("com.android.library")
-    // 刻意没有 sanato.android.library——理由同 backupkit/build.gradle.kts：那个 convention
+    // 刻意没有 sanato.android.library——理由同 backupkit/android/build.gradle.kts：那个 convention
     // plugin 会注入非预期依赖和配置，改变发布产物。下面两个是纯叠加的 mix-in。
     alias(libs.plugins.sanato.android.library.published)
     alias(libs.plugins.sanato.api.check)

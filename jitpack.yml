@@ -13,7 +13,7 @@
 #      靠正则匹配 AGP 报错文案 "requires Java 17 to run" 才临时补装 JDK 17。
 #      升级到 Gradle 9 后，Gradle 自己会先用不同措辞拒绝启动（"Gradle requires JVM 17
 #      or later"），JitPack 的补救逻辑匹配不到，会直接硬失败。显式声明 jdk 消除这个依赖。
-#   2. 只构建可发布模块：android/settings.gradle.kts 的 JITPACK gate 已经排除了 :app /
+#   2. 只构建可发布模块：settings.gradle.kts 的 JITPACK gate 已经排除了 :app /
 #      :benchmark / :baselineprofile（签名/google-services/aboutlibraries/
 #      baselineprofile 插件，对发布链路纯粹是失败面），这里的 install 命令
 #      只调用聚合任务 publishSdkToMavenLocal，不依赖不带路径的全量 publish。

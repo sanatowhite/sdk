@@ -15,7 +15,7 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
-    // 见 feature-settings/build.gradle.kts 同一条注释:防的是消费方无意中声明
+    // 见 feature-settings/android/build.gradle.kts 同一条注释:防的是消费方无意中声明
     // 同名字符串静默覆盖库的文案。
     resourcePrefix = "appkit_"
 

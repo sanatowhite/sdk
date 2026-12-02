@@ -15,7 +15,7 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
-    // 见 feature-settings/build.gradle.kts 同一条注释。
+    // 见 feature-settings/android/build.gradle.kts 同一条注释。
     resourcePrefix = "appkit_"
 
     // 没有 src/testFixtures 源码,关掉避免发布出一个空的 -test-fixtures.aar。
@@ -29,7 +29,7 @@ dependencies {
     // RingLogBuffer 出现在 FeedbackViewModel 的公开构造函数里(反馈邮件附带日志)。
     api(project(":core-telemetry"))
     // AppScaffold 等 Compose 类型出现在渲染里,BOM 也要保持和 core-ui 对齐——理由
-    // 见 core-ui/build.gradle.kts。
+    // 见 core-ui/android/build.gradle.kts。
     api(project(":core-ui"))
     // FeedbackRoute()/feedbackGraph() 公开签名里的 NavGraphBuilder/NavController。
     api(libs.androidx.navigation.compose)

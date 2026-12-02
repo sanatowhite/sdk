@@ -21,7 +21,7 @@ class FeedbackFileProviderPathsTest {
         val candidates =
             listOf(
                 File("src/main/res/xml/appkit_feedback_file_paths.xml"),
-                File("feature-feedback/src/main/res/xml/appkit_feedback_file_paths.xml"),
+                File("feature-feedback/android/src/main/res/xml/appkit_feedback_file_paths.xml"),
             )
         return candidates.firstOrNull(File::isFile)
             ?: error("could not locate appkit_feedback_file_paths.xml from ${File(".").absolutePath}")

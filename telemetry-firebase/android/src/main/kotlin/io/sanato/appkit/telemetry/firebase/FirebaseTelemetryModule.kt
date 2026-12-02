@@ -19,7 +19,7 @@ import io.sanato.appkit.core.telemetry.Telemetry
  * docs/adr/spike-0000-hilt-library-module-aggregation.md)。
  *
  * 这是 `:app` 模板默认的遥测后端——不再有 `telemetryFirebaseEnabled` 这类
- * 编译期开关,fork 者换掉 `app/google-services.json` 就能指向自己的项目。
+ * 编译期开关,fork 者换掉 `app/android/google-services.json` 就能指向自己的项目。
  */
 @Module
 @InstallIn(SingletonComponent::class)

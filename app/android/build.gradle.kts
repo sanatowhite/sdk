@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.baselineprofile)
     // Firebase 是这个模板的默认遥测后端(见 :telemetry-firebase README)——
-    // 不再走 telemetryFirebaseEnabled 开关。fork 者换掉 app/google-services.json
+    // 不再走 telemetryFirebaseEnabled 开关。fork 者换掉 app/android/google-services.json
     // 指向自己的 Firebase 项目就行;仓库里提交的是一份指向不存在项目的占位
     // json,能让 :app 开箱编译/运行,但真实上报不到任何地方。
     alias(libs.plugins.google.services)
@@ -92,7 +92,7 @@ dependencies {
     implementation(project(":updatechecker"))
     // 加密滚动日志 SDK——见 logkit/README.md。零内部依赖，:app 是唯一的接线方。
     implementation(project(":logkit"))
-    // 默认遥测后端——见 app/build.gradle.kts 顶部 plugins{} 块的说明。
+    // 默认遥测后端——见 app/android/build.gradle.kts 顶部 plugins{} 块的说明。
     implementation(project(":telemetry-firebase"))
     // 设置/关于/隐私政策/用户协议/同意/What's New——见 feature-settings/README.md。
     implementation(project(":feature-settings"))
@@ -162,9 +162,9 @@ dependencies {
  * Refuses to build a release APK whose `:logkit` recipient public key is still the
  * template's throwaway key.
  *
- * Why this exists: `logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey.kt` ships a
+ * Why this exists: `logkit/android/src/main/java/io/sanato/logkit/BuiltInRecipientKey.kt` ships a
  * public key whose *private* half is committed right next to it
- * (`logkit/keys/debug-private-key.pem`). That is deliberate for the template — a fresh
+ * (`logkit/android/keys/debug-private-key.pem`). That is deliberate for the template — a fresh
  * clone can read its own dev-build logs without running keygen first — but a fork that
  * forgets `tools/logkit-keygen.sh` (TEMPLATE.md fork checklist step 8) encrypts every
  * user's logs to a key anyone with this repository can decrypt. Before this task the only
@@ -215,9 +215,9 @@ val verifyRecipientKeyRotation =
                     ":logkit still uses the template's throwaway recipient key " +
                         "(keyId=0x%08x). ".format(templateKeyId) +
                         "Every log this app writes would be decryptable with " +
-                        "logkit/keys/debug-private-key.pem, which is committed to this repository. " +
+                        "logkit/android/keys/debug-private-key.pem, which is committed to this repository. " +
                         "Run tools/logkit-keygen.sh, paste the new public key into " +
-                        "BuiltInRecipientKey.kt, and delete logkit/keys/debug-private-key.pem. " +
+                        "BuiltInRecipientKey.kt, and delete logkit/android/keys/debug-private-key.pem. " +
                         "See TEMPLATE.md fork checklist step 8.",
                 )
             }

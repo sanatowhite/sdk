@@ -127,7 +127,7 @@ suspend fun drainSession(stores: Iterable<SessionScopedStore>)
 
 对应地,`:auth-firebase` 那边 `FirebaseAuthRepository` 现在接受 `Set<SessionScopedStore>`,`signOut()` /
 `deleteAccount()` 在 `tokenCache.invalidate()` 之后、状态翻成 `SignedOut` 之前 drain 全部 store。
-iOS 侧对应物是 `SessionScopedRegistry` + 各实现的 `clearSessionStores()`(见 `ios/Docs/modules/AppKitAuth.md`)。
+iOS 侧对应物是 `SessionScopedRegistry` + 各实现的 `clearSessionStores()`(见 `core-auth/ios/README.md`)。
 
 ## 已知限制 / 不要做的事
 

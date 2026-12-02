@@ -17,7 +17,7 @@ The script exits non-zero when any matrix row is `FAIL`, so it is a gate, not a 
 prints `id | module | status | detail` and lists every `SKIPPED` row with its reason.
 
 It also pushes two artefacts into the app's external files directory before running the matrix: the
-`logkit-decrypt` transcript (the `tool-logkit-decrypt` row) and `logkit/keys/debug-private-key.pem`
+`logkit-decrypt` transcript (the `tool-logkit-decrypt` row) and `logkit/android/keys/debug-private-key.pem`
 (the `log` row, which has to decode what the writer produced). Neither is packaged into an APK — a
 plain `./gradlew installDebug` run still produces a valid matrix, with those two rows reporting their
 `SKIPPED` / wrong-key branches instead.
@@ -56,7 +56,7 @@ tab tour the script performs.
 
 36 rows on Android: the 24 ids shared with iOS, 11 Android-only ids (`:debug-tools`,
 `:telemetry-firebase`, `:auth-firebase`, `:backupkit-drive` and the seven `*-hilt` companions) and
-`sdk-bom`. Diff the two platforms with `scripts/compare-demo-matrix.sh ios.json android.json`.
+`sdk-bom`. Diff the two platforms with `tools/compare-demo-matrix.sh ios.json android.json`.
 
 ## Layout
 
@@ -76,6 +76,6 @@ demo/                     the host's own code (nothing here is published)
 Everything is offline and deterministic: the only HTTP peer is `LoopbackServer` bound to
 `127.0.0.1:0`, clocks are injected or fixed fixtures, and no row asserts on wall-clock time.
 
-`app/src/{debug,release,staging}/…/demo/DebugToolsProbe.kt` is the one build-type split: `:debug-tools`
+`app/android/src/{debug,release,staging}/…/demo/DebugToolsProbe.kt` is the one build-type split: `:debug-tools`
 is a `debugImplementation` dependency, so the release/staging flavours report that row as `SKIPPED`
 instead of referencing a module that is not on their classpath.

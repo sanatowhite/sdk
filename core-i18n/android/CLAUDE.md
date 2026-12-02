@@ -88,4 +88,4 @@ is not a consumer-facing break — same caveat as `:core-flags`.
 ```
 
 `./gradlew :core-i18n:apiDump` first if the public API intentionally changed, and commit
-`core-i18n/api/core-i18n.api` with it.
+`core-i18n/android/api/core-i18n.api` with it.

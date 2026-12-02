@@ -127,7 +127,7 @@ jobs:
           python3 - "$TAG_VERSION" <<'PYEOF'
           import json, sys
           version_name = sys.argv[1]
-          with open("app/src/main/res/raw/changelog.json") as f:
+          with open("app/android/src/main/res/raw/changelog.json") as f:
               data = json.load(f)
           entry = next((e for e in data["entries"] if e["versionName"] == version_name), None)
           notes = "\n".join(f"- {h}" for h in entry["highlights"]) if entry else "(no changelog entry found)"
@@ -138,7 +138,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/release/*.apk
+          files: app/android/build/outputs/apk/release/*.apk
           body_path: android/release_notes.md
           fail_on_unmatched_files: true
 
@@ -169,7 +169,7 @@ jobs:
           python3 - "$TAG_VERSION" "$VERSION_CODE" "$APK_URL" "$SHA256" <<'PYEOF'
           import json, sys
           version_name, version_code, apk_url, sha256 = sys.argv[1:5]
-          with open("app/src/main/res/raw/changelog.json") as f:
+          with open("app/android/src/main/res/raw/changelog.json") as f:
               changelog = json.load(f)
           entry = next((e for e in changelog["entries"] if e["versionName"] == version_name), None)
           release_notes = "\n".join(entry["highlights"]) if entry else ""

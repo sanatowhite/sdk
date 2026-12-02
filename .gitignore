@@ -1,7 +1,10 @@
 *.iml
-# 仓库布局:android/ 里是 Gradle 构建,ios/ 是 Swift 包,版本号/文档在根。
-# 下面这些全是"哪一层都可能出现"的模式,刻意不加 `/` 根锚点——根锚点在
-# android/ 下等于失效(这正是 2026-12 分目录时差点让 local.properties 被提交的那个坑)。
+# 仓库布局（功能模块优先）：每个能力一个顶层目录，平台分目录放在模块里面
+# （`<module>/android/`、`<module>/ios/`）；Gradle 根与 Swift 包的根都是仓库根
+# （`gradlew`、`settings.gradle.kts`、`Package.swift` 在这一层），跨模块的文档/工具
+# 在 `docs/`、`tools/`。
+# 下面这些全是"哪一层都可能出现"的模式，刻意不加 `/` 根锚点——锚在某一层会让
+# 另一个平台的构建目录漏网（这正是 2026-12 分目录时差点让 local.properties 被提交的坑）。
 .gradle
 local.properties
 .idea/
@@ -11,12 +14,26 @@ local.properties
 **/build/
 .kotlin/
 
-# scripts/logkit-keygen.sh 的输出——真正的生产私钥绝不能被提交。这些模式刻意
-# 不匹配 logkit/keys/debug-private-key.pem(那份是刻意签入的 THROWAWAY 测试
-# 密钥,固定路径,不受这里的通配影响,见其旁边的 README 说明)。
+# SwiftPM —— 包根在仓库根，所以构建产物/IDE 状态就落在仓库根上。
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+# `Package.resolved`（SwiftPM 的依赖锁文件）在这里**刻意忽略**：本包到目前为止零外部
+# 依赖（Package.swift 的 `dependencies:` 是空数组），锁文件不该出现——一旦它出现，说明
+# 有人引入了一个 SPM 依赖，那时更该先回答"它凭什么进这个仓库"。若将来真引入了依赖：
+# 这是**库**（被别人 dependency 的），锁文件不入库；若是 app 产物，锁文件必须入库。
+# Package.resolved
+
+# tools/logkit-keygen.sh（以及 iOS 侧 tools/logkit-keygen.swift）的输出——真正的生产
+# 私钥绝不能被提交。这些模式刻意不匹配 logkit/android/keys/debug-private-key.pem
+# (那份是刻意签入的 THROWAWAY 测试密钥,固定路径,不受这里的通配影响,见其旁边的
+# README 说明)。
 logkit-private-*.pem
 logkit-public-*.der
+logkit-recipient-private.pem
 logkit-keys/
+.logkit-keys/
 
 # 发布签名材料。本地（Signing.kt 读仓库根的 keystore.properties）和 CI
 # （.github/workflows/release.yml 往 $RUNNER_TEMP 写）都会产生这些名字，
@@ -27,7 +44,7 @@ release.keystore
 *.jks
 *.keystore
 
-# Firebase 客户端配置。仓库里 `app/google-services.json` 指向一个**真实的共享
+# Firebase 客户端配置。仓库里 `app/android/google-services.json` 指向一个**真实的共享
 # demo 项目**（sanato-app-template，不是占位符 —— 见 TEMPLATE.md 和
 # .gitleaks.toml 里对应的说明）。它留在仓库里是为了让模板开箱能跑通，
 # 但 fork 方必须在发版前替换成自己的项目，否则全部用户的分析/崩溃数据以及

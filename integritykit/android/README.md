@@ -105,7 +105,7 @@ apksigner verify --print-certs app-release.apk | grep 'SHA-256 digest'
 Then feed it to the build, so it is not a literal in source:
 
 ```kotlin
-// app/build.gradle.kts
+// app/android/build.gradle.kts
 android {
     defaultConfig {
         // e.g. from gradle.properties / CI secret, comma-separated for a multi-signer app

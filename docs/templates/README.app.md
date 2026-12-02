@@ -9,7 +9,7 @@ Built from [android-app-template](https://github.com/sanatowhite/version-check-s
 - Standard pages: settings (theme/dynamic color/language/notifications), about, licenses, privacy policy, terms of service, first-launch consent, What's New.
 - Feedback page (screenshot + logs + device info -> email).
 - Debug Drawer (debug builds only): feature flag overrides, crash/ANR/OOM triggers, startup/jank/network log viewer, and a LogKit panel (concurrency stress test, 5MB rotation, crash/ANR log durability, export & share).
-- Encrypted rolling logs (`:logkit`): every crash/ANR/jank/network signal is written to disk, compressed and encrypted, capped at 5MB. Users can share the exported file for troubleshooting; only whoever holds the matching private key can read it. **Before you ship a real release, run `scripts/logkit-keygen.sh` and swap the built-in public key** — see `logkit/keys/README.md`.
+- Encrypted rolling logs (`:logkit`): every crash/ANR/jank/network signal is written to disk, compressed and encrypted, capped at 5MB. Users can share the exported file for troubleshooting; only whoever holds the matching private key can read it. **Before you ship a real release, run `tools/logkit-keygen.sh` and swap the built-in public key** — see `logkit/android/keys/README.md`.
 
 ## Getting started
 
@@ -17,7 +17,7 @@ Built from [android-app-template](https://github.com/sanatowhite/version-check-s
 ./gradlew :app:assembleDebug
 ```
 
-Replace the placeholder launcher icon (Android Studio > right-click `app/` > New > Image Asset), update `app/src/main/res/raw/{privacy_policy,terms_of_service}.md` with your real legal text, and point `app/src/main/kotlin/.../update/UpdateConfig.kt`'s `UPDATE_CONFIG_URL` at your own update JSON if you use the update-check feature.
+Replace the placeholder launcher icon (Android Studio > right-click `app/` > New > Image Asset), update `app/android/src/main/res/raw/{privacy_policy,terms_of_service}.md` with your real legal text, and point `app/android/src/main/kotlin/.../update/UpdateConfig.kt`'s `UPDATE_CONFIG_URL` at your own update JSON if you use the update-check feature.
 
 ## Signing
 

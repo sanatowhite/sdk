@@ -104,4 +104,4 @@ composition.
 ```
 
 `./gradlew :core-flags:apiDump` first if the public API intentionally changed,
-and commit `core-flags/api/core-flags.api` with it.
+and commit `core-flags/android/api/core-flags.api` with it.

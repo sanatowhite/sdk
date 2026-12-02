@@ -394,7 +394,7 @@ if (UpdateChecker.shouldAutoCheck(this)) {
 ```bash
 ./gradlew :updatechecker:apiCheck   # 应该失败,报告"Public API of :updatechecker changed"
 # 人工 review：diff 只能是新增的类/方法，不能有已存在签名被删除或修改
-git diff updatechecker/api/updatechecker.api
+git diff updatechecker/android/api/updatechecker.api
 ./gradlew :updatechecker:apiDump    # 确认只有新增后，重新生成 golden 文件并提交
 ```
 

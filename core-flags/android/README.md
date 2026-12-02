@@ -245,7 +245,7 @@ flags.clearAllLocalOverrides()
 手测：关掉网络后 `refresh()` 返回 `AppResult.Failure`，但 `get(flag)` 必须还是上一次的值；
 把控制台里某个 key 的类型改错，`diagnostics` 里应出现一条 `WrongType` 且该 flag 回落到默认值。
 
-**改完 API 要做的**：`./gradlew :core-flags:apiDump` 然后提交 `core-flags/api/core-flags.api`。
+**改完 API 要做的**：`./gradlew :core-flags:apiDump` 然后提交 `core-flags/android/api/core-flags.api`。
 
 ## 已知限制 / 不要做的事
 

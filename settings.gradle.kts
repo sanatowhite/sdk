@@ -72,7 +72,7 @@ val jitpack = System.getenv("JITPACK") == "true"
 // crashlytics 插件（那两个插件的强约束是 applicationId 与 google-services.json
 // 匹配，只能挂在 :app），只提供 FirebaseTelemetryModule 的 Hilt 绑定 + Firebase
 // SDK 依赖，编译期不需要真实的 google-services.json。现在它是 :app 的默认
-// 遥测后端（见 app/build.gradle.kts），不再有 telemetryFirebaseEnabled 这个
+// 遥测后端（见 app/android/build.gradle.kts），不再有 telemetryFirebaseEnabled 这个
 // 开关。
 val publishableModules =
     listOf(

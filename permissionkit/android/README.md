@@ -298,6 +298,6 @@ Transparency instead of `Unsupported`.
 
 After an intentional public-API addition: `./gradlew :permissionkit:apiDump` and commit
 `api/permissionkit.api`. Any rule change must come with the matching table row in
-`permissionkit/src/test/.../PermissionDecisionTest.kt` — the tests are the specification.
+`permissionkit/android/src/test/.../PermissionDecisionTest.kt` — the tests are the specification.
 
 Module-specific gotchas live in `CLAUDE.md`.

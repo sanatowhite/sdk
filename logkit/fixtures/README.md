@@ -1,14 +1,14 @@
 # LKF1 golden vectors — cross-toolchain fixtures
 
-These files are the proof that `ios/Sources/AppKitLogKit` and Android `:logkit` read each other's
+These files are the proof that `logkit/ios/Sources/AppKitLogKit` and Android `:logkit` read each other's
 files. Both write the **same** on-disk format (`LKF1`); "the two implementations look the same" is
 not evidence, so each platform owns one committed archive here and the *other* platform's test
 decodes it and asserts every field.
 
 | File | Written by | Read and asserted by |
 |---|---|---|
-| `android-written-lkf1.logkit` | `logkit/src/test/.../GoldenVectors.kt` via the real `LogWriter` pipeline | `ios/Tests/AppKitLogKitTests/LogFormatGoldenVectorTests.swift` |
-| `ios-written-lkf1.logkit` | `LogFormatGoldenVectorTests.swift` via the real `LogStore`/`LogFrameCodec` path | `logkit/src/test/.../GoldenVectorInteropTest.kt` (independent decoder, same code path as `tools/logkit-decrypt`) |
+| `android-written-lkf1.logkit` | `logkit/android/src/test/.../GoldenVectors.kt` via the real `LogWriter` pipeline | `logkit/ios/Tests/AppKitLogKitTests/LogFormatGoldenVectorTests.swift` |
+| `ios-written-lkf1.logkit` | `LogFormatGoldenVectorTests.swift` via the real `LogStore`/`LogFrameCodec` path | `logkit/android/src/test/.../GoldenVectorInteropTest.kt` (independent decoder, same code path as `tools/logkit-decrypt`) |
 
 Golden content, identical on both sides (`GoldenVectors.kt` is the canonical definition):
 

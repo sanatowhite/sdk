@@ -38,7 +38,7 @@ dependencies {
 
 **接入步骤**:
 1. 加坐标(见上方)。
-2. 仓库自带的 `app/google-services.json` 已经指向一个真实、登录能力已配置好的共享 demo 项目——直接能用,不需要这一步。要上生产环境才需要换成自己的项目文件(`TEMPLATE.md` fork checklist 有完整步骤)。
+2. 仓库自带的 `app/android/google-services.json` 已经指向一个真实、登录能力已配置好的共享 demo 项目——直接能用,不需要这一步。要上生产环境才需要换成自己的项目文件(`TEMPLATE.md` fork checklist 有完整步骤)。
 3. `:app` 里注入 `AuthRepository`/`AuthTokenProvider` 即可用,零手写绑定代码。
 
 **验证**:`./gradlew :app:hiltJavaCompileDebug` 编译通过代表绑定聚合正确;consumer-smoke 工程(`checks/consumer-smoke`)没有 `google-services.json` 也应该能正常 `assembleDebug`——如果不能,说明有代码在构造期就调用了 `FirebaseAuth.getInstance()`,违反了"推迟到第一次真正登录"这条设计。

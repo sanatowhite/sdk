@@ -24,7 +24,7 @@ dependencies {
 
 **接入步骤**:
 1. 加坐标:`debugImplementation("com.github.sanatowhite.sdk:debug-tools:1.0.0")`。
-2. 建三个 build-type 专属的 facade 文件(`app/src/{debug,release,staging}/.../DebugOverlay.kt`),提供同一个 `@Composable` 入口签名——debug 版本调用真正的 `DebugDrawer`,release/staging 版本是空函数体的 no-op。
+2. 建三个 build-type 专属的 facade 文件(`app/android/src/{debug,release,staging}/.../DebugOverlay.kt`),提供同一个 `@Composable` 入口签名——debug 版本调用真正的 `DebugDrawer`,release/staging 版本是空函数体的 no-op。
 3. 在 `MainActivity` 的 `setContent {}` 里包一层 `DebugOverlay(ringLogBuffer = ringLogBuffer) { /* 你的正常内容 */ }`。
 
 **验证**:`./gradlew :app:assembleRelease` 之后跑 `apkanalyzer dex packages app-release.apk | grep -i debugtools`——**必须无输出**,有输出说明 debug-only 代码泄漏进了 release APK,是需要立刻修的严重问题。
@@ -37,7 +37,7 @@ dependencies {
 - `CrashTriggers` — `triggerCrash()`/`triggerAnr()`(阻塞主线程 15s)/`triggerOom()`。
 - `DebugFlagStore(context)` — SharedPreferences 支持的本地 flag 覆写,`KNOWN_FLAGS` 列出当前演示用的两个 key。
 
-`:app` 用 `extraContent` 挂了一个 LogKit 调试面板(`app/src/debug/.../LogKitDebugPanel.kt`:并发压测按钮、5MB 预算进度条 + 文件列表、崩溃/ANR 触发、`Export & share`)——这个面板**不在本模块里**,因为 `:logkit` 不是本模块的依赖:`:debug-tools` 已发布(见上面"一行接入"),`:logkit` 没有(见 CLAUDE.md ":logkit 五条铁律" #1),已发布模块依赖未发布模块会被 `verifyModuleGraph` 的发布正确性检查拦下来。想要类似能力,参考 `LogKitDebugPanel.kt` 自己接线,传进 `extraContent`。
+`:app` 用 `extraContent` 挂了一个 LogKit 调试面板(`app/android/src/debug/.../LogKitDebugPanel.kt`:并发压测按钮、5MB 预算进度条 + 文件列表、崩溃/ANR 触发、`Export & share`)——这个面板**不在本模块里**,因为 `:logkit` 不是本模块的依赖:`:debug-tools` 已发布(见上面"一行接入"),`:logkit` 没有(见 CLAUDE.md ":logkit 五条铁律" #1),已发布模块依赖未发布模块会被 `verifyModuleGraph` 的发布正确性检查拦下来。想要类似能力,参考 `LogKitDebugPanel.kt` 自己接线,传进 `extraContent`。
 
 ## 已知限制 / 不要做的事
 

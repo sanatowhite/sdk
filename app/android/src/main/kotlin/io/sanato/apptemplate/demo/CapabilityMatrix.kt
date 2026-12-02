@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * The comparable artifact of `docs/demo-parity.md`: one row per module, three status words,
- * written to `capability-matrix.json` so `scripts/compare-demo-matrix.sh` can diff the two
+ * written to `capability-matrix.json` so `tools/compare-demo-matrix.sh` can diff the two
  * platforms row by row.
  *
  * `module` and `androidModule` both carry the Gradle coordinate on this side. The iOS demo puts
@@ -85,7 +85,7 @@ class CapabilityMatrixWriter(
 ) {
     // `encodeDefaults = true` is not cosmetic: `platform` has a default value, and kotlinx
     // serialisation omits defaults by default, which would ship a matrix with `"platform": null`
-    // and break `scripts/compare-demo-matrix.sh`'s header line.
+    // and break `tools/compare-demo-matrix.sh`'s header line.
     private val json =
         Json {
             prettyPrint = true

@@ -8,7 +8,7 @@
 
 ## 独立引入
 
-本期没有发布坐标。想在别的项目里用,直接把 `logkit/` 目录整个复制过去,改一下 `namespace`,跑一次 `scripts/logkit-keygen.sh`(见下)。
+本期没有发布坐标。想在别的项目里用,直接把 `logkit/` 目录整个复制过去,改一下 `namespace`,跑一次 `tools/logkit-keygen.sh`(见下)。
 
 ## 公开 API
 
@@ -146,7 +146,7 @@ if (archive.seqGaps.isNotEmpty()) showWarning("seq 有 ${archive.seqGaps.size} �
 
 ## 密钥流程
 
-本仓库为了让 fork 出去的人第一次跑 debug build 就能读自己的日志,**刻意签入了一份 THROWAWAY 测试密钥对**(`logkit/keys/debug-private-key.pem` + 内置公钥)。**任何真正要发布的 App 必须换掉它**——见 `logkit/keys/README.md` 和 `TEMPLATE.md` 的 fork checklist。
+本仓库为了让 fork 出去的人第一次跑 debug build 就能读自己的日志,**刻意签入了一份 THROWAWAY 测试密钥对**(`logkit/android/keys/debug-private-key.pem` + 内置公钥)。**任何真正要发布的 App 必须换掉它**——见 `logkit/android/keys/README.md` 和 `TEMPLATE.md` 的 fork checklist。
 
 ### 生成 / 轮换步骤(AI 可以直接照抄执行,不依赖任何仓库外部脚本——`logkit-keygen.sh` 就在本仓库里)
 
@@ -155,7 +155,7 @@ if (archive.seqGaps.isNotEmpty()) showWarning("seq 有 ${archive.seqGaps.size} �
 **1. 生成新密钥对**(脚本内置一道安全阀:`--out-dir` 落在仓库工作树里会直接拒绝执行):
 
 ```bash
-./scripts/logkit-keygen.sh --out-dir <仓库外的目录,例如 ~/.logkit-keys>
+./tools/logkit-keygen.sh --out-dir <仓库外的目录,例如 ~/.logkit-keys>
 ```
 
 脚本会打印一段可以直接粘贴的 Kotlin 代码,形如:
@@ -174,7 +174,7 @@ val PUBLIC_KEY_SPKI_DER: ByteArray =
 **3. 删除仓库自带的 THROWAWAY 测试密钥对**(继续留着等于给自己的新公钥配了一把模板作者手上也有的私钥):
 
 ```bash
-rm -rf logkit/keys
+rm -rf logkit/android/keys
 ```
 
 **4. 验证新密钥真的能用**——装一个 debug build,走一遍 debug 抽屉的 LogKit 面板导出日志,用第 1 步生成的私钥离线解密确认能读出内容:
@@ -189,7 +189,7 @@ tools/logkit-decrypt/build/install/logkit-decrypt/bin/logkit-decrypt \
 
 **5. 私钥只此一份**,现在就备份到密码管理器,然后把生成时用的临时目录从磁盘上清掉。**绝不**提交进仓库、**绝不**进 CI 日志、**绝不**发到聊天工具——丢了 = 以后所有用这个公钥加密的日志永久不可读,没有恢复手段。
 
-> **设计决定(不要重新提议):密钥生成脚本(`scripts/logkit-keygen.sh`)留在本仓库里,不做成一个每次发布都要跑的 CI 步骤。** 密钥轮换是极低频、需要人工确认新私钥已安全备份的操作,自动化反而会制造"私钥被谁的自动化流程悄悄生成/覆盖了却没人保存"的风险。
+> **设计决定(不要重新提议):密钥生成脚本(`tools/logkit-keygen.sh`)留在本仓库里,不做成一个每次发布都要跑的 CI 步骤。** 密钥轮换是极低频、需要人工确认新私钥已安全备份的操作,自动化反而会制造"私钥被谁的自动化流程悄悄生成/覆盖了却没人保存"的风险。
 
 ## 经验教训 / 踩过的坑
 

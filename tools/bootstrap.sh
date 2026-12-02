@@ -282,7 +282,7 @@ fi
 # ── Step 7: self-destruct + smoke test ────────────────────────────
 echo "==> Removing bootstrap.sh (single-use) and staging all changes"
 git add -A
-# 单点自毁：脚本现在只在 tools/bootstrap.sh 一处（旧的 android/scripts/ 与根
+# 单点自毁：脚本现在只在 tools/bootstrap.sh 一处（旧的 tools/ 与根
 # scripts/ 转发壳两条路径已经随着布局改造合并掉了）。
 git rm -f --cached --ignore-unmatch :(top)tools/bootstrap.sh >/dev/null 2>&1 || true
 rm -f tools/bootstrap.sh

@@ -145,10 +145,10 @@ jobs:
       - name: List published artifacts for manual diffing in the log
         run: find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort
       - name: consumer-smoke (local mode, against the mavenLocal artifacts just published)
-        # 完全独立的 Gradle build(见 android/checks/consumer-smoke/README.md)——唯一能
+        # 完全独立的 Gradle build(见 checks/consumer-smoke/README.md)——唯一能
         # 捕获 api()/implementation 判定错误和 Hilt 跨模块聚合在真实 AAR 消费下
         # 是否依然成立的机制,project() 依赖的 :app 测不出这类问题。
-        working-directory: android/checks/consumer-smoke
+        working-directory: checks/consumer-smoke
         run: ./gradlew :app:assembleDebug :kits:assembleDebug -PsmokeVersion=0.0.0-smoke --stacktrace
 
   logkit-guard:
@@ -338,8 +338,8 @@ jobs:
       - name: Swift toolchain
         run: swift --version
       - name: Build + test + module graph
-        # 三个 gate 一条命令（见 ios/Tools/build-test.sh）。CI 上的 runner 自带完整 Xcode，
+        # 三个 gate 一条命令（见 tools/build-test.sh）。CI 上的 runner 自带完整 Xcode，
         # 所以脚本里那段"CLT 没有 XCTest 就临时借 Xcode"的逻辑在这里不会触发——它存在的
         # 意义是让本地只装了 Command Line Tools 的开发机也能跑同一条命令。
         working-directory: ios
-        run: ./Tools/build-test.sh
+        run: ./tools/build-test.sh

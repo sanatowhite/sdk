@@ -159,7 +159,7 @@ else
 fi
 
 # The `log` row decodes what the writer produced, which needs the recipient **private** key. It is
-# the repo's throwaway `logkit/keys/debug-private-key.pem` (see that directory's README) and it is
+# the repo's throwaway `logkit/android/keys/debug-private-key.pem` (see that directory's README) and it is
 # pushed here rather than packaged, so no APK — debug or release — ever contains a private key.
 LOG_KEY="logkit/android/keys/debug-private-key.pem"
 if [[ -f "$LOG_KEY" ]]; then

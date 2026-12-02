@@ -11,7 +11,7 @@ plugins {
 android {
     namespace = "io.sanato.appkit.core.ui"
 
-    // 见 core-common/build.gradle.kts 的同一条注释：这个模块没有 src/testFixtures
+    // 见 core-common/android/build.gradle.kts 的同一条注释：这个模块没有 src/testFixtures
     // 源码，关掉避免发布出一个空的 -test-fixtures.aar。
     testFixtures.enable = false
 }

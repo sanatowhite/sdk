@@ -6,7 +6,7 @@
 #
 # Usage:
 #   ./tools/dep-graph.sh :app         # 从仓库根跑（Gradle 根就是仓库根）
-#   ./scripts/dep-graph.sh :core-net --configuration debugRuntimeClasspath
+#   ./tools/dep-graph.sh :core-net --configuration debugRuntimeClasspath
 set -euo pipefail
 
 if [ $# -lt 1 ]; then

@@ -5,7 +5,7 @@ import java.security.MessageDigest
 /**
  * ⚠️⚠️⚠️ 这是本模板仓库的 THROWAWAY DEBUG 密钥,不是生产密钥。
  *
- * 私钥就是 `logkit/keys/debug-private-key.pem`(同样签入仓库,仅用于本模板的
+ * 私钥就是 `logkit/android/keys/debug-private-key.pem`(同样签入仓库,仅用于本模板的
  * 测试与本地验证)。任何 fork 这个仓库的人,如果不换掉这个公钥就发布 App,
  * 等于把自己用户的日志加密给了"模板作者能解密"的密钥——见 TEMPLATE.md 的
  * fork checklist 第 8 步 `tools/logkit-keygen.sh`。

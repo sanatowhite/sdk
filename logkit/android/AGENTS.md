@@ -41,10 +41,10 @@ Claude Code 只读 `CLAUDE.md`）。
 - **尾部两种原因要分开报**：写方把 `header ‖ payload` 一次 `write()`，所以"写了一半的帧"
   必然以合法帧头开头；帧头 CRC 不过且 resync 失败的那段是**可能被裁剪**，其余是**被杀**。
 - **文件头只有无密钥 CRC32**，帧 AAD 不覆盖 header。这是已知缺口（改它要动磁盘格式 + 两端
-  fixture），别在不更新 `ios/Tests/Fixtures/` 双向固件的情况下单边改。
+  fixture），别在不更新 `logkit/fixtures/` 双向固件的情况下单边改。
 - **`LogReader` 只读盘上已有归档**：不做滚动、不做删除、不做 live tail。要实时看日志是宿主的事。
 - 收件方密钥：`BuiltInRecipientKey.kt` 是模板的 THROWAWAY 公钥，配对私钥
-  `keys/debug-private-key.pem` 就在隔壁且**签入了 git**。fork 必须跑 `scripts/logkit-keygen.sh`，
+  `keys/debug-private-key.pem` 就在隔壁且**签入了 git**。fork 必须跑 `tools/logkit-keygen.sh`，
   发版路径由 `:app:verifyRecipientKeyRotation` 强制（见根 `AGENTS.md`）。
 
 ## 测试

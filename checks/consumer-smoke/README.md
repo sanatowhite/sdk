@@ -12,7 +12,7 @@
 
 1. **`api()`/`implementation` 判定正确性**——`NetSmoke.kt`/`DispatcherSmoke.kt`/`DataSmoke.kt` 逐个引用 `HttpClientFactory`/`safeApiCall`/dispatcher qualifier/`UserSettingsRepository` 等公开入口的完整类型签名,任何一条判定错误(该 `api` 却写成 `implementation`)都会导致这些文件里出现 unresolved reference,编译直接失败。
 2. **Hilt 跨模块聚合在真实 AAR 消费下依然成立**——`SmokeApplication`/`MainActivity` 把 5 个 `-hilt` 伴生模块 + `telemetry-firebase` + 3 个 Hilt-based feature 模块全部接在一起,`NetSmoke`/`DataSmoke`/`DispatcherSmoke` 作为 `MainActivity` 的 `@Inject` 字段被真正注入(不是挂着不用的死代码),逼 `hiltJavaCompile` 走一遍完整的绑定解析。Phase 0 的 spike 已经证明"库模块必须自己跑 `hilt-compiler`",但那次验证走的是 `project()` 依赖;这里验证的是发布流程本身(AAR 打包、POM、Gradle Module Metadata 的 api/implementation 变体划分)有没有不小心丢东西。
-3. **`sdk-bom` 的版本约束真的生效**——`app/build.gradle.kts` 里每个模块坐标都不写版本号,全靠 `implementation(platform("...:sdk-bom:$smokeVersion"))` 解析。
+3. **`sdk-bom` 的版本约束真的生效**——`app/android/build.gradle.kts` 里每个模块坐标都不写版本号,全靠 `implementation(platform("...:sdk-bom:$smokeVersion"))` 解析。
 4. **导航层的跨模块可空回调解耦**——`MainActivity` 把 `:feature-settings`/`:feature-feedback`/`:feature-licenses`/`:feature-update` 接进同一个 `NavHost`,验证它们之间不需要互相依赖也能协作。
 
 5. **"纯 Kotlin 模块不需要接入方升到 compileSdk 37.1"这条边界**——`kits/` 是一个 `compileSdkMinor = 0` 的 app，只依赖 compose-free 的模块（`updatechecker` / `logkit` 除外的全部 `*kit` + Tier-1）。它存在的唯一目的是把"哪些模块的 AAR 要求 37.1"变成编译期断言：AGP 会把库自己的 `compileSdkMinor` 写进 AAR 的 `minCompileMinorSdk`，所以只要有人把 compose 的 37.1 floor 提到全局默认，或者让某个 `*kit` 意外吃上 compose，`:kits` 会立刻红。理由与实测记录见 `docs/adr/0016-android-17-api-37-upgrade.md`。

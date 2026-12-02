@@ -8,7 +8,7 @@ android {
     namespace = "io.sanato.appkit.core.init"
 
     // 没有 src/testFixtures 源码，关掉避免发布出一个空的 -test-fixtures.aar
-    // （见 core-common/build.gradle.kts 的同一条注释）。
+    // （见 core-common/android/build.gradle.kts 的同一条注释）。
     testFixtures.enable = false
 }
 

@@ -16,9 +16,9 @@ import java.util.zip.CRC32
  * that damages exactly one frame.
  *
  * The key is **pushed by `run-android-demo.sh`**, not packaged: it is
- * `logkit/keys/debug-private-key.pem`, the THROWAWAY key this template deliberately commits and
+ * `logkit/android/keys/debug-private-key.pem`, the THROWAWAY key this template deliberately commits and
  * documents as "so anyone can read the logs their dev build just produced". Shipping a private key
- * inside an APK — even this one — is the exact mistake `logkit/keys/README.md` tells forks to avoid,
+ * inside an APK — even this one — is the exact mistake `logkit/android/keys/README.md` tells forks to avoid,
  * so no build type contains it; the row instead reads it from the app's own external files
  * directory, where only a local script run puts it. A build without the push still proves the
  * `KEY_MISMATCH` half of the reader contract, which is why that branch exists.
