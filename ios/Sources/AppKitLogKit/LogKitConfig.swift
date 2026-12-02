@@ -23,7 +23,13 @@ public struct LogKitConfig {
     public var maxFrameBytes: Int
     /// Truncate an over-long message rather than dropping the line.
     public var maxMessageBytes: Int
-    /// Mirror every line to `os.Logger` as well. Debug builds only in practice.
+    /// Mirror every line to `os.Logger` **as well**.
+    ///
+    /// ⚠️ **Ignored in a release build.** The mirror writes `message` and `tag` to the unified
+    /// log with `privacy: .public`, i.e. user text in a system-wide, non-encrypted log — which is
+    /// exactly what the rest of this module encrypts. So the switch is a *request*, honoured only
+    /// when this package was compiled with `DEBUG` (`LogKit.osLogMirroringCompiledIn`); setting
+    /// it to `true` in a release build is not an error, it simply does nothing.
     public var mirrorToOSLog: Bool
     /// Recipient key for the per-file ECIES wrap, as base64 SubjectPublicKeyInfo DER.
     /// Override this for your own dev builds — the built-in key's private half is not in the

@@ -41,7 +41,7 @@
 | `LogKit.purge` | `@discardableResult func purge() -> Int` | 删掉所有档案 | 返回删了几个文件；同时清空内存队列并把文件序号归 0 |
 | `LogKit.archiveURLs` | `func archiveURLs() -> [URL]` | 现有档案（按 fileSeq 排序） | 给分享面板用 |
 | `LogKit.export` | `@discardableResult func export(to destination: URL) -> Bool` | 打 zip | 未安装 → `false` 且不建文件；会**先关当前文件**再打包；IO 量 ≈ 整个预算（~5 MB），别在主线程调 |
-| `LogKitConfig` | `struct`：`minLevel`（默认 `.debug`）、`queueCapacity`（4096）、`maxFileBytes`（1 MiB）、`totalBudgetBytes`（5 MiB）、`maxFileCount`（24）、`maxFrameBytes`（32 KiB）、`maxMessageBytes`（8192）、`mirrorToOSLog`（false）、`recipientPublicKeyBase64`、`recipientKeyID`、`metadata` | 配置 | `init` 里全部有下界钳位；`with { … }` 是流式改法；`install` 会**拷贝**这个值 |
+| `LogKitConfig` | `struct`：`minLevel`（默认 `.debug`）、`queueCapacity`（4096）、`maxFileBytes`（1 MiB）、`totalBudgetBytes`（5 MiB）、`maxFileCount`（24）、`maxFrameBytes`（32 KiB）、`maxMessageBytes`（8192）、`mirrorToOSLog`（false，**release 里被忽略**——见不变量 20）、`recipientPublicKeyBase64`、`recipientKeyID`、`metadata` | 配置 | `init` 里全部有下界钳位；`with { … }` 是流式改法；`install` 会**拷贝**这个值 |
 | `BuiltInRecipientKey` | `static let keyID: UInt32 = 3_176_004_453`、`static let publicKeyBase64: String` | 默认收件方公钥（**模板钥匙**） | 私钥从未入库：**不换掉它，没人能解你的日志**（见"常见坑"） |
 | `LogLevel` | `enum: Int, CaseIterable, Sendable, Comparable`：`verbose=0 … error=4` | 级别 | **冻结在这五个**：加一个 case 会破坏所有消费方的穷尽 `switch`，而公开 API 只增不减 |
 | `LogKitStats` | `struct`：`files: [LogFileInfo]`、`totalBytes`、`budgetBytes`、`queuedRecords`、`nextSequence`、`droppedRecords`、`evictedFiles`、`persistenceHealthy`、`keyID`、`formatVersion` | 快照 | ⚠️ `nextSequence` 是下一个**文件**序号，不是下一条记录的 `seq`（记录序号没有对外暴露） |
@@ -114,6 +114,7 @@
 17. **单帧认证失败只丢这一帧**，其余照读；**帧头 CRC 失败**会做逐字节重同步扫描，找下一个 CRC 通过的 `LKFR`。
 18. **任何长度字段在 CRC 通过之前不得用于 seek/分配**（还额外有 `maxPlaintextBytes = 4 MiB` 的硬上限：收件方公钥在 app 里，任何人都能造出语法合法的巨型帧）。
 19. **`truncatedTailBytes` / `resyncs` / `authenticationFailures` 必须如实反映**，因为 CLI 会把它们打到 stderr，支持工程师据此判断"这份日志本身是否可信"。
+20. **`mirrorToOSLog` 在 release 里必须失效，而且是编译期失效。** 镜像那一路把 `message` 和 `tag` 以 `privacy: .public` 写进 unified log——那是**明文用户文本进了系统级日志**，而这个模块存在的意义就是这段文本是加密的。"实践上只在 debug 用"曾经只是注释。现在的机制：`LogKit.shouldMirrorToOSLog(requested:compiledInDebug:)` 是整条规则，`install` 用 `LogKit.osLogMirroringCompiledIn`（`#if DEBUG` 的编译期常量，不是运行时判断）喂它。为什么不用运行时判断：`AppKitLogKit` 是零内部依赖的 Tier-0 模块，够不着 `AppKitCommon` 的 `BuildEnvironment`；而且这里要问的不是"app 现在可调试吗"，而是"这个二进制里到底有没有那条写系统日志的调用"——必须是**编译期**能答的问题。release 里把它设成 `true` 不报错，就是不生效。
 
 ## 最小用法（可直接复制）
 
@@ -191,6 +192,9 @@ CLI 读的就是 `LogArchiveReader.scan(url:privateKey:)`；私钥只从**文件
 
 ### 已知缺口（写在这里，别以为是实现）
 
+- ⚠️ **尾部诊断比 Android 粗一档**：这里只有 `truncatedTailBytes`，没有 `incompleteFinalFrameBytes` / `damagedTailBytes` 的区分，也没有 `seq` 空洞（`seqGaps`）——见"与 Android 的差异"第 7 条。想让宿主能说"这份日志可能被裁剪过"而不是"有 N 字节没写完"，得把 Android 那三条诊断搬过来。
+- ⚠️ **`mirrorToOSLog` 的 release 行为只在编译期可证**：`OSLogMirroringGateTests` 覆盖了规则本身（`shouldMirrorToOSLog(requested:compiledInDebug:)`）与编译期常量，但"release 二进制里真的没有那条调用"只有一次 `swift test -c release` 才能验证，本仓库的常规测试跑的是 debug。
+
 - ⚠️ **`LogKitStats.nextSequence` 是下一个文件序号**（来自 `LogStore.nextSequence`），不是下一条记录的 `seq`；记录序号（`LogKit.nextSequence`）**没有**对外暴露，只能靠导出后 `logkit-decrypt --verify-seq` 间接验证。
 - ⚠️ **`LogArchiveReader` 的类注释说"Still missing versus Android: a standalone decrypt CLI"**——已经过时：CLI 就在 `Sources/LogKitDecrypt`（ADR 0017 §8 记了这件事）。
 - ⚠️ **`LogCrypto` 的注释把 fixture 路径写成 `Tests/AppKitLogKitTests/Fixtures/`**，实际是 `ios/Tests/Fixtures/`。
@@ -233,6 +237,8 @@ LOGKIT_GOLDEN_WRITE=1 swift test   # 全量跑，按 suite 名 grep "Test Suite 
 4. **`export` 的 zip entry 压缩方法不同**（差异 11）：Android 是 deflate level 0，iOS 是 STORED。内容一致、字节不同；两个平台都不程序化解析这个 zip。
 5. **配置项改名/缺失**：`mirrorToLogcat` → `mirrorToOSLog`；没有 `fatalFlushTimeoutMillis`（`fatal()` 里写死 0.5s）；没有 `frameLingerMillis`。
 6. **`install` 的形状不同**：Android 是 `install(context, config)`（要能在 `attachBaseContext` 里调），iOS 是 `install(directory:config:)`（默认落在 caches）。iOS 没有 `Context`，也就不存在"早期安装时 `applicationContext` 还是 null"那个坑。
+7. **尾部诊断粒度不同（Android 已经更细，iOS 还没跟上）。** Android `:logkit` 把 `truncatedTailBytes` 拆成两半——`incompleteFinalFrameBytes`（最后一帧没写完，进程被杀）与 `damagedTailBytes`（帧头 CRC 不过且重同步失败，形状上不可能是半截帧），并新增 `LogArchive.seqGaps` / `missingRecordCount`（按 `processTag` 分组算 `seq` 空洞）。iOS 这里仍是单个 `truncatedTailBytes`（`LogArchiveScan` / `LogArchiveReader.Diagnostics`），也就是说 iOS 侧"进程被杀"和"有人裁掉一截"仍然长得一样，也还看不到 `seq` 空洞。磁盘格式没变，只是诊断口径落后一档；两边对齐是待办（见"已知缺口"）。
+8. **`mirrorToOSLog` 在 iOS 是编译期失效**（`#if DEBUG`）；Android 的对应物 `mirrorToLogcat` 只受运行时配置控制，没有"release 强制关闭"这一层。
 7. **`e(tag, message, throwable)` → `fatal(tag:message:error:)`**：iOS 没有单独一个 "error with throwable" 方法，`fatal` 承担"写错误 + 立刻 flush"。`error(String)` 只有 message。
 8. **`stats()` 的字段宽度不同**：iOS 的 `queuedRecords`/`droppedRecords`/`evictedFiles`/`persistenceHealthy`/`formatVersion` 是结构体字段，Android 是 `LogKitStats` 的属性；`nextSequence` 在 iOS 上指文件序号（见"已知缺口"）。
 9. **读侧多了一层公开 API**：`LogArchiveReader`（`header`/`read`/`scan`）+ `DecodedLogRecord`/`LogArchiveScan`/`LogArchiveRecord`。Android 的解码器在 `tools/logkit-decrypt` 与 `format/` 里，不在库的公开面上——iOS 需要它是因为**同一条代码路径要同时喂宿主和 CLI**。

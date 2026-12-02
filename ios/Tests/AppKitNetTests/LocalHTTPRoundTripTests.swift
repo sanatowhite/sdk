@@ -28,6 +28,11 @@ final class LoopbackHTTPServer {
 
     enum Response {
         case reply(status: Int, headers: [String: String] = [:], body: String)
+        /// A `302` to the **same listener under a different host string** (`localhost` instead of
+        /// `127.0.0.1`), path included. Same machine, different host — which is exactly the
+        /// cross-origin shape a test can build without knowing the OS-assigned port up front.
+        /// A followed hop lands on this server again, so "was it followed" is `requests.count`.
+        case redirectToLocalhostAlias(path: String)
         /// Accept the connection and never answer: the client's own timeout must fire.
         case never
     }
@@ -132,17 +137,26 @@ final class LoopbackHTTPServer {
         switch response {
         case .never:
             break
+        case let .redirectToLocalhostAlias(path):
+            let host = request.headers.first { $0.key.caseInsensitiveCompare("Host") == .orderedSame }?.value
+            let port = host?.split(separator: ":").last.map(String.init) ?? "80"
+            let location = "http://localhost:\(port)\(path)"
+            send(
+                to: connection,
+                head: "HTTP/1.1 302 Found\r\nContent-Length: 0\r\nConnection: close\r\nLocation: \(location)\r\n\r\n"
+            )
         case let .reply(status, headers, body):
-            let payload = Data(body.utf8)
-            var head = "HTTP/1.1 \(status) Status\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n"
+            var head = "HTTP/1.1 \(status) Status\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n"
             for (key, value) in headers {
                 head += "\(key): \(value)\r\n"
             }
             head += "\r\n"
-            var out = Data(head.utf8)
-            out.append(payload)
-            connection.send(content: out, completion: .contentProcessed { _ in connection.cancel() })
+            send(to: connection, head: head + body)
         }
+    }
+
+    private func send(to connection: NWConnection, head: String) {
+        connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in connection.cancel() })
     }
 
     /// Returns a complete request once the header block (and its declared body) has arrived.
@@ -307,9 +321,86 @@ final class LocalHTTPRoundTripTests: XCTestCase {
         XCTAssertEqual(handshake.path, "/v1/stream?access_token=leak")
     }
 
+    // MARK: - Redirect policy, over a real socket
+
+    /// `.followAny` — the default — still follows: the redirect is answered and the second
+    /// request really goes out. This is the "don't tighten a working consumer" half, and it has
+    /// to be here rather than on a `URLProtocol` stub, because a stub cannot deliver a redirect
+    /// the way `URLSession` handles one.
+    func testFollowAnyReallyFollowsARedirect() async throws {
+        let server = try await makeServer([
+            .reply(status: 302, headers: ["Location": "/v1/moved"], body: ""),
+            .reply(status: 200, body: #"{"id":9}"#),
+        ])
+        struct Payload: Decodable, Equatable { let id: Int }
+
+        let payload = try await makeClient().request(
+            HttpRequest(url: server.appending(path: "v1/things/9")),
+            as: Payload.self
+        )
+
+        XCTAssertEqual(payload, Payload(id: 9))
+        XCTAssertEqual(server.requests.map(\.path), ["/v1/things/9", "/v1/moved"])
+    }
+
+    /// `.sameOrigin` follows a hop inside the origin, so tightening the policy does not break the
+    /// ordinary "the resource moved" case.
+    func testSameOriginPolicyFollowsARedirectWithinTheOrigin() async throws {
+        let server = try await makeServer([
+            .reply(status: 302, headers: ["Location": "/v1/moved"], body: ""),
+            .reply(status: 200, body: #"{"id":10}"#),
+        ])
+        struct Payload: Decodable, Equatable { let id: Int }
+
+        let payload = try await makeClient(redirectPolicy: .sameOrigin).request(
+            HttpRequest(url: server.appending(path: "v1/things/10")),
+            as: Payload.self
+        )
+
+        XCTAssertEqual(payload, Payload(id: 10))
+        XCTAssertEqual(server.requests.map(\.path), ["/v1/things/10", "/v1/moved"])
+    }
+
+    /// `.sameOrigin` refuses an off-origin hop **before** the request is re-sent, and the `3xx`
+    /// itself is what the caller gets (`Location` included, so the decision is inspectable).
+    ///
+    /// `localhost` vs `127.0.0.1` is the cross-origin signal here: same machine, different host
+    /// string, which is exactly what the rule compares — and the alias routes back to this same
+    /// listener, so "was the hop followed" is a real observation (`requests.count`), not a guess
+    /// about DNS.
+    func testSameOriginPolicyRefusesAnOffOriginRedirect() async throws {
+        let server = try await makeServer([.redirectToLocalhostAlias(path: "/v1/collect")])
+
+        let response = try await makeClient(redirectPolicy: .sameOrigin)
+            .sendAcceptingHTTPErrors(HttpRequest(url: server.appending(path: "v1/things/11")))
+
+        XCTAssertEqual(response.status, 302)
+        let location = try XCTUnwrap(response.header("Location"))
+        XCTAssertTrue(location.hasPrefix("http://localhost:"), location)
+        XCTAssertEqual(
+            server.requests.map(\.path),
+            ["/v1/things/11"],
+            "the request — headers included — must never be re-sent to the host `Location` named"
+        )
+    }
+
+    /// The same off-origin hop under the default policy *is* followed, which is what makes the
+    /// refusal above a tightening rather than a change of behaviour for everyone.
+    func testFollowAnyFollowsTheSameOffOriginHop() async throws {
+        let server = try await makeServer([
+            .redirectToLocalhostAlias(path: "/v1/collect"),
+            .reply(status: 200, body: "collected"),
+        ])
+
+        let response = try await makeClient().send(HttpRequest(url: server.appending(path: "v1/things/12")))
+
+        XCTAssertEqual(response.bodyString, "collected")
+        XCTAssertEqual(server.requests.map(\.path), ["/v1/things/12", "/v1/collect"])
+    }
+
     // MARK: - Helpers
 
-    private func makeClient() -> URLSessionHttpClient {
+    private func makeClient(redirectPolicy: HTTPRedirectPolicy = .followAny) -> URLSessionHttpClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 5
         configuration.timeoutIntervalForResource = 5
@@ -317,6 +408,7 @@ final class LocalHTTPRoundTripTests: XCTestCase {
         return URLSessionHttpClient(
             session: URLSession(configuration: configuration),
             retryPolicy: RetryPolicy(),
+            redirectPolicy: redirectPolicy,
             sleeper: { _ in }
         )
     }

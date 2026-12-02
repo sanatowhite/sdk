@@ -34,7 +34,8 @@
 | `HttpResponse.decode` | `func decode<T: Decodable>(_ type: T.Type, decoder: JSONDecoder = JSONDecoder()) throws -> T` | 解码 | 失败一律抛 `AppError.serialization` |
 | `HttpResponse.bodyString` | `var: String?` | UTF-8 文本 | — |
 | `HttpClient` | `protocol: AnyObject { func send(_:) async throws -> HttpResponse; func sendAcceptingHTTPErrors(_:) async throws -> HttpResponse }` | 唯一 HTTP 入口 | `send` 对非 2xx 抛 `AppError.http` |
-| `URLSessionHttpClient` | `init(session: URLSession = .shared, retryPolicy: RetryPolicy = RetryPolicy(), metricsSink: NetworkMetricsSink? = nil, requestInterceptor: (any HTTPRequestInterceptor)? = nil, sleeper: @escaping @Sendable (Double) async -> Void = URLSessionHttpClient.realSleep)` | 唯一实现 | 三个可选参数默认 `nil`/真实 sleep，旧调用点行为不变 |
+| `URLSessionHttpClient` | `init(session: URLSession = .shared, retryPolicy: RetryPolicy = RetryPolicy(), metricsSink: NetworkMetricsSink? = nil, requestInterceptor: (any HTTPRequestInterceptor)? = nil, redirectPolicy: HTTPRedirectPolicy = .followAny, sleeper: @escaping @Sendable (Double) async -> Void = URLSessionHttpClient.realSleep)` | 唯一实现 | 可选参数默认 `nil`/`.followAny`/真实 sleep，旧调用点行为不变 |
+| `HTTPRedirectPolicy` | `enum { followAny; sameOrigin }` | `3xx` 策略 | 默认 `.followAny` = 旧行为（跟到任何源站）；`.sameOrigin` 拒绝换 scheme/host 的跳转，把 `3xx` 本身作为响应返回。见不变量 20 |
 | `URLSessionHttpClient.realSleep` | `static let realSleep: @Sendable (Double) async -> Void` | 生产用的真实等待 | 测试注入自己的 sleeper，不要 sleep |
 | `HttpClient.request` | `func request<T: Decodable>(_ request: HttpRequest, as type: T.Type, decoder: JSONDecoder = JSONDecoder()) async throws -> T`（扩展） | send + decode 一步 | 仍然经过 `send`（非 2xx 抛） |
 
@@ -128,6 +129,7 @@
 17. **`HttpClientFactory` 派生而不修改。** 共享 session 与长连接 session 是两个对象（后者 `timeoutIntervalForResource = .greatestFiniteMagnitude`），`longLivedHttpClient()` 用 `RetryPolicy.disabled`。不要在运行时改共享 client 的 timeout（已发出的 client 会继续用旧值，而且没有编译期痕迹）。
 18. **`currentIsOnline` 在首次 path 更新前是 `false`。** "不知道"不等于"离线"，需要权威首值就订阅 `isOnline()`（它的第一个元素来自第一次 path 更新，通常一两帧内到）。`NWPathNetworkMonitor.init` **不**创建 `NWPathMonitor`，每次订阅各建一个并在流终止时 `cancel()`。
 19. **`managed` 连接持有自己的重连循环，所以只丢引用不会关闭它**——必须 `close()`（与 Android 的 scope-owned 连接同一契约）。
+20. **`3xx` 的默认行为是"跟到任何源站"，收紧必须显式选。** `HTTPRedirectPolicy.followAny` 是默认值：`URLSession` 会跟着 `Location` 走，**包括换 scheme/host**，而这次重发发生在调用方的头（`Authorization`、cookie）已经附上之后，`HttpResponse` 又**不回报最终 URL**——所以这条默认值下，一次来自被劫持源站的 `3xx` 就是把请求连同凭证交给 `Location` 指名的任何一方，而调用方看到的是"从我请求的 URL 拿到的响应"。要收紧就显式传 `.sameOrigin`：换 scheme 或 host 的跳转**不跟随**，`3xx` 本身作为响应返回（`send` → `AppError.http(code:)`，`sendAcceptingHTTPErrors` → 能读 `Location`），请求绝不会发到新 host。`https`→`http` 因为 scheme 变了，天然被这条规则挡住。默认**不**收紧的理由是兼容：预签名 URL → CDN 这种跨源跳转是合法的，默认收紧会让已经工作的消费方当场失败（`testFollowAnyStillFollowsAHopToAnotherOrigin` / `testSameOriginPolicyRefusesAnOffOriginHop` 两条把两个方向都钉住）。
 
 ## 最小用法（可直接复制）
 
@@ -245,3 +247,4 @@ swift test   # 全量跑，按 suite 名 grep "Test Suite 'LocalHTTPRoundTripTes
 10. **WS 没有 ping/keepalive 参数**（Android 的 `webSocketOkHttpClient` 会设 `pingInterval`），也没有 `forceRefresh` 的 token 刷新（`WebSocketTokenProvider.token()` 无参数）。
 11. **HTTP 退避无 jitter**（与 Android 一致：只有 WS 的 `WebSocketRetryPolicy` 有抖动）。给 HTTP 加抖动必须**两侧同时**加，并通过注入的随机源实现，否则两端的重试时间线会分叉（`testBackoffIsDeterministicWithNoJitter` 的注释写的就是这条）。
 12. **`WebSocketState` 没有 `.reconnecting`。** Android 的 `WebSocketState` 有更细的状态枚举；iOS 刻意不加（会破坏宿主穷举 `switch`），退避期用 `.connecting` 表达。
+13. **重定向策略是 iOS 独有的公开开关。** Android `:core-net` 没有对应物（`:downloadkit` 里才有 `DownloadConfig.allowedRedirectHosts`，那是下载专用）；这里 `HTTPRedirectPolicy` 在 `AppKitNet` 里，因为 `URLSession` 的"跟到任何源站"默认值对**所有** HTTP 调用都成立。两处的"同源"定义相同（scheme + host，忽略端口），实现是两份拷贝：`RedirectOrigin.isSameOrigin`（本模块）与 `DownloadRedirectPolicy.isSameOrigin`（`AppKitDownloadKit`）。必须各写一份的原因是依赖方向（`AppKitDownloadKit` → `AppKitNet`，共享工具放不到 `AppKitNet` 这一侧），改一处就要改另一处（`grep -rn "isSameOrigin" ios/Sources`）。

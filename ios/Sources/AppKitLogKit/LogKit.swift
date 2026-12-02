@@ -67,6 +67,29 @@ public final class LogKit: @unchecked Sendable {
     private var osLogger: Logger?
     #endif
 
+    /// `true` when this package was compiled with `DEBUG`, i.e. when mirroring a line to
+    /// `os.Logger` is allowed at all.
+    ///
+    /// Compile-time on purpose. `AppKitLogKit` is a Tier-0 module with **zero** internal
+    /// dependencies, so it cannot reach `AppKitCommon`'s runtime `BuildEnvironment`; and a
+    /// runtime check alone would still be the wrong shape here — the question is not "is the
+    /// app debuggable right now" but "does this binary contain the call that writes user text
+    /// into the system log at all". A release build must be *structurally* incapable of it, so
+    /// the branch is compiled out rather than taken at runtime.
+    static let osLogMirroringCompiledIn: Bool = {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }()
+
+    /// The whole rule, isolated so it is testable in any configuration:
+    /// `mirrorToOSLog` is a **request**, and a release compilation denies it.
+    static func shouldMirrorToOSLog(requested: Bool, compiledInDebug: Bool) -> Bool {
+        requested && compiledInDebug
+    }
+
     public init() {
         self.seams = .production
         writerQueue.setSpecific(key: Self.writerQueueKey, value: 1)
@@ -111,7 +134,10 @@ public final class LogKit: @unchecked Sendable {
             self.config = config
             self.installed = true
             #if canImport(os)
-            if config.mirrorToOSLog {
+            if Self.shouldMirrorToOSLog(
+                requested: config.mirrorToOSLog,
+                compiledInDebug: Self.osLogMirroringCompiledIn
+            ) {
                 osLogger = Logger(subsystem: "io.sanato.appkit.logkit", category: "log")
             }
             #endif
