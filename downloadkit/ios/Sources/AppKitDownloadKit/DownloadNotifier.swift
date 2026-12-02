@@ -18,7 +18,9 @@ public protocol DownloadNotifier: AnyObject {
     func clear()
 }
 
-public final class NoOpDownloadNotifier: DownloadNotifier {
+/// Genuinely `Sendable`: no stored properties, so there is no shared mutable state for the
+/// `static let shared` global to expose.
+public final class NoOpDownloadNotifier: DownloadNotifier, Sendable {
     public static let shared = NoOpDownloadNotifier()
     public init() {}
     public func notifyProgress(_ summary: DownloadSummary) {}
@@ -28,7 +30,10 @@ public final class NoOpDownloadNotifier: DownloadNotifier {
 
 /// Records the calls it receives — for tests and for hosts wiring their own notification
 /// centre implementation.
-public final class RecordingDownloadNotifier: DownloadNotifier {
+///
+/// `@unchecked Sendable`: every stored property (`events`, `progressSummaries`, `clears`) is
+/// read and written only between `lock.lock()`/`unlock()`, including in the `recorded` snapshot.
+public final class RecordingDownloadNotifier: DownloadNotifier, @unchecked Sendable {
     private let lock = NSLock()
     private var events: [String] = []
     private var progressSummaries: [DownloadSummary] = []

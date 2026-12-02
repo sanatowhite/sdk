@@ -63,7 +63,10 @@ public struct UpdateInfo: Equatable, Sendable {
     }
 }
 
-public enum UpdateResult: Equatable {
+/// `Sendable` because every payload is a value type: `UpdateInfo` is already `Sendable` and the
+/// error case only carries a `String`. A host running `check()` from an actor or a
+/// `Task.detached` then needs no `@unchecked` wrapper of its own.
+public enum UpdateResult: Equatable, Sendable {
     case available(UpdateInfo)
     case upToDate
     /// The message is for logging/diagnostics — UI shows its own localized copy.
@@ -114,7 +117,9 @@ enum UpdateConfigParser {
     }
 }
 
-public enum UpdateCheckerError: Error, LocalizedError {
+/// `Sendable`: every case's payload is a `String`, so the error can be thrown out of one
+/// isolation domain and inspected in another.
+public enum UpdateCheckerError: Error, LocalizedError, Sendable {
     case malformedConfig(String)
     case fetchFailed(String)
 
