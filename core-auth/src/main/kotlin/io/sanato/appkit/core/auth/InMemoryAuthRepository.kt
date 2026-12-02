@@ -239,20 +239,21 @@ class InMemoryAuthRepository(
 
     /**
      * Drains [stores] **before** flipping the state — the order the [SessionScopedStore] KDoc
-     * requires, and the reason a `SignedOut` observer can trust what it reads.
+     * requires, and the reason a `SignedOut` observer can trust what it reads. The drain itself
+     * is [drainSession], shared with `:auth-firebase`'s production implementation.
      *
      * Safe to call with no session: it still drains the stores and answers
      * `SignedOut(UserInitiated)` rather than an error, like Firebase's `signOut`.
      */
     override suspend fun signOut(): AppResult<Unit> {
-        stores.forEach { it.clearForSignOut() }
+        drainSession(stores)
         mutex.withLock { clearSession(AuthState.SignedOut(SignOutReason.UserInitiated)) }
         return AppResult.Success(Unit)
     }
 
     override suspend fun deleteAccount(): AppResult<Unit> {
         val account = mutex.withLock { currentAccount } ?: return AppResult.Failure(AuthError.NotSignedIn())
-        stores.forEach { it.clearForSignOut() }
+        drainSession(stores)
         mutex.withLock {
             accountsByEmail.remove(normalize(account.email))
             clearSession(AuthState.SignedOut(SignOutReason.AccountDeleted))

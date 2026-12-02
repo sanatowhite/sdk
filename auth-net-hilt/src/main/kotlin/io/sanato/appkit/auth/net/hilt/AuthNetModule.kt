@@ -44,14 +44,37 @@ abstract class AuthNetBindsModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object AuthNetModule {
+    /**
+     * One refresher for the whole process, shared by [AuthInterceptor] and
+     * [AuthTokenAuthenticator]. Two instances would still work, they would just stop coalescing
+     * concurrent refreshes — which is the defect [TokenRefresher] exists to remove, so this is a
+     * `@Singleton` rather than a defaulted constructor argument on each of them.
+     */
     @Provides
     @Singleton
-    fun provideAuthInterceptor(tokenProvider: AuthTokenProvider): AuthInterceptor = AuthInterceptor(tokenProvider)
+    fun provideTokenRefresher(tokenProvider: AuthTokenProvider): TokenRefresher = TokenRefresher(tokenProvider)
+
+    /**
+     * `@JvmOverloads` + a defaulted trailing parameter, for the same reason the constructors use
+     * it: without both, this published `@Provides` loses its one-argument JVM form and `apiCheck`
+     * fails on a removal. Dagger always uses the full signature (it sees every parameter), and the
+     * generated one-argument bridge carries no `@Provides`, so there is no duplicate binding.
+     */
+    @Provides
+    @Singleton
+    @JvmOverloads
+    fun provideAuthInterceptor(
+        tokenProvider: AuthTokenProvider,
+        refresher: TokenRefresher = TokenRefresher(tokenProvider),
+    ): AuthInterceptor = AuthInterceptor(tokenProvider, refresher = refresher)
 
     @Provides
     @Singleton
-    fun provideAuthTokenAuthenticator(tokenProvider: AuthTokenProvider): AuthTokenAuthenticator =
-        AuthTokenAuthenticator(tokenProvider)
+    @JvmOverloads
+    fun provideAuthTokenAuthenticator(
+        tokenProvider: AuthTokenProvider,
+        refresher: TokenRefresher = TokenRefresher(tokenProvider),
+    ): AuthTokenAuthenticator = AuthTokenAuthenticator(tokenProvider, refresher = refresher)
 
     @Provides
     @Singleton

@@ -24,7 +24,9 @@ import io.sanato.appkit.core.auth.AuthTokenProvider
 import io.sanato.appkit.core.auth.AuthUser
 import io.sanato.appkit.core.auth.PhoneAuthEvent
 import io.sanato.appkit.core.auth.PhoneVerificationId
+import io.sanato.appkit.core.auth.SessionScopedStore
 import io.sanato.appkit.core.auth.SignOutReason
+import io.sanato.appkit.core.auth.drainSession
 import io.sanato.appkit.core.common.AppResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
@@ -54,6 +56,11 @@ import kotlin.time.Duration
  * to construct this class and even bind it via Hilt without crashing; the
  * crash, if any, should only happen the moment someone actually tries to
  * sign in.
+ *
+ * **Sign-out clears host state too** — see the `sessionStores` secondary constructor below and
+ * [drainSession]. Before that, the `@Multibinds Set<SessionScopedStore>` in
+ * [FirebaseAuthModule] compiled but nothing consumed it, so every store a host registered
+ * survived the sign-out.
  */
 class FirebaseAuthRepository(
     private val context: Context,
@@ -62,6 +69,36 @@ class FirebaseAuthRepository(
     private val externalScope: CoroutineScope,
 ) : AuthRepository,
     AuthTokenProvider {
+    /**
+     * Everything a host registered as per-user state — Hilt collects it from
+     * `@IntoSet SessionScopedStore` bindings and [FirebaseAuthModule] hands the set over.
+     * `signOut`/`deleteAccount` drain it (via [drainSession]) before the state turns `SignedOut`.
+     *
+     * Assigned exactly once, by the secondary constructor below, and there is no setter. It stays
+     * a `var` because the published primary constructor had to keep its exact parameter list: a
+     * fifth *primary* parameter (even defaulted) replaces Kotlin's synthetic default-arguments
+     * constructor, which is what every consumer that wrote `appleScopes = …` was compiled against.
+     * `apiCheck` diffs that synthetic constructor too, which is how this was caught.
+     */
+    private var sessionStores: Set<SessionScopedStore> = emptySet()
+
+    /**
+     * The shape Hilt wires: same as the primary constructor plus the session-scoped stores to
+     * drain on sign-out. Hand-constructed repositories (tests, previews) can use the primary one
+     * and simply have nothing to drain — that is the pre-existing behaviour, not a silent leak of
+     * anything this class owns.
+     */
+    @JvmOverloads
+    constructor(
+        context: Context,
+        googleWebClientId: String?,
+        appleScopes: List<String> = listOf("email", "name"),
+        externalScope: CoroutineScope,
+        sessionStores: Set<SessionScopedStore>,
+    ) : this(context, googleWebClientId, appleScopes, externalScope) {
+        this.sessionStores = sessionStores
+    }
+
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Unknown)
@@ -319,6 +356,12 @@ class FirebaseAuthRepository(
             // onIdTokenChanged(null) callback: between signOut() returning and the listener
             // firing, AuthInterceptor would still see — and attach — the old token.
             tokenCache.invalidate()
+            // Clear the data, *then* announce the sign-out: everything a host registered through
+            // `@IntoSet SessionScopedStore` (caches, `@Singleton` repositories, an open socket)
+            // still holds the previous user's data until this runs. Order matters and is the same
+            // one `InMemoryAuthRepository` uses — see `drainSession`'s KDoc for why the shared
+            // helper exists instead of a loop here.
+            drainSession(sessionStores)
         }
 
     override suspend fun deleteAccount(): AppResult<Unit> =
@@ -327,6 +370,7 @@ class FirebaseAuthRepository(
             lastSignOutReason = SignOutReason.AccountDeleted
             user.delete().await()
             tokenCache.invalidate()
+            drainSession(sessionStores)
         }
 
     override suspend fun reauthenticateWithPassword(password: String): AppResult<Unit> =

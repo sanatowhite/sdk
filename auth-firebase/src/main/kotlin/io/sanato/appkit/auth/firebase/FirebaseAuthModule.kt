@@ -44,6 +44,11 @@ abstract class FirebaseAuthBindsModule {
      * of an interface with type parameters" / empty-multibinding error — the
      * same failure mode already hit by `Set<Telemetry>`/`Set<AppInitializer>`
      * elsewhere in this repo.
+     *
+     * It is not *only* a compile-time placeholder: [FirebaseAuthModule.provideFirebaseAuthRepository]
+     * takes this exact set, and `FirebaseAuthRepository` drains it on sign-out/account-deletion.
+     * The declaration existing while nothing consumed it is precisely how "registered but never
+     * cleared" used to pass silently.
      */
     @Multibinds
     abstract fun sessionScopedStores(): Set<SessionScopedStore>
@@ -83,11 +88,27 @@ object FirebaseAuthModule {
 
     @Provides
     @Singleton
+    @JvmOverloads
     fun provideFirebaseAuthRepository(
         @ApplicationContext context: Context,
         googleWebClientId: String?,
         @AuthExternalScope scope: CoroutineScope,
-    ): FirebaseAuthRepository = FirebaseAuthRepository(context, googleWebClientId, externalScope = scope)
+        // The `@Multibinds` set declared in [FirebaseAuthBindsModule]. Injecting it *here* is what
+        // makes the contract real: for a while the declaration existed only so Dagger would not
+        // complain about an empty multibinding, nothing consumed it, and sign-out therefore
+        // drained nothing a host had registered.
+        //
+        // Defaulted + `@JvmOverloads` purely so the published three-argument JVM method survives
+        // (see [FirebaseAuthRepository]'s KDoc); Dagger always uses the four-argument signature,
+        // and the generated bridge carries no `@Provides`.
+        sessionScopedStores: Set<SessionScopedStore> = emptySet(),
+    ): FirebaseAuthRepository =
+        FirebaseAuthRepository(
+            context = context,
+            googleWebClientId = googleWebClientId,
+            externalScope = scope,
+            sessionStores = sessionScopedStores,
+        )
 
     @Provides
     @Singleton

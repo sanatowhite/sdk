@@ -418,6 +418,12 @@ public interface io.sanato.appkit.core.auth.SessionScopedStore {
 }
 
 
+Compiled from "SessionScopedStore.kt"
+public final class io.sanato.appkit.core.auth.SessionScopedStoreKt {
+  public static final java.lang.Object drainSession(java.lang.Iterable<? extends io.sanato.appkit.core.auth.SessionScopedStore>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
 Compiled from "AuthState.kt"
 public final class io.sanato.appkit.core.auth.SignOutReason extends java.lang.Enum<io.sanato.appkit.core.auth.SignOutReason> {
   public static final io.sanato.appkit.core.auth.SignOutReason UserInitiated;

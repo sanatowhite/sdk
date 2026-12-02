@@ -43,6 +43,7 @@ dependencies {
 - `AuthRepository` — 接口:邮箱+密码(`signInWithEmail`/`signUpWithEmail`/`sendPasswordResetEmail`/`sendEmailVerification`/`updatePassword`)、Google/Apple(`signInWithGoogle(activity)`/`signInWithApple(activity)`)、手机验证码(`signInWithPhoneNumber`/`resendPhoneVerificationCode`/`confirmPhoneVerificationCode`)、会话管理(`signOut`/`deleteAccount`/`reauthenticateWithPassword`/`reloadUser`/`availableProviders`)。
 - `AuthTokenProvider` — 接口:`currentIdToken(forceRefresh)`(挂起)/`cachedIdToken()`(非挂起,只读缓存,供 OkHttp Interceptor 用)/`invalidateToken()`。
 - `SessionScopedStore` — `fun interface`,登出时清空用户态数据的 multibinding 挂钩(`@IntoSet`,同 `Set<Telemetry>`/`Set<AppInitializer>` 的套路)。
+- `drainSession(stores)` — 上面那条契约的**唯一实现**:逐个调用 `clearForSignOut()`,顺序与重试语义都写死在这里。两个 `AuthRepository` 实现(`InMemoryAuthRepository` 和 `:auth-firebase` 的 `FirebaseAuthRepository`)都调它,所以"先清数据再翻状态"不会在两边分叉。
 - `AuthError` — sealed class(`Throwable` 子类):`InvalidEmail`/`InvalidCredentials`/`UserNotFound`/`UserDisabled`/`EmailNotVerified`/`EmailAlreadyInUse`/`WeakPassword`/`AccountExistsWithDifferentCredential`/`ProviderNotEnabled`/`InvalidPhoneNumber`/`InvalidVerificationCode`/`VerificationCodeExpired`/`Cancelled`/`NoCredentialAvailable`/`RequiresRecentLogin`/`NotSignedIn`/`TooManyRequests`/`Network`/`Unknown`。
   `EmailNotVerified` 与 `InvalidCredentials` 刻意分开:密码是对的、只是邮箱没确认——报成"密码错"会让用户去重输一个能用的密码。它对已经证明过密码(或刚注册)的调用方才可见,所以不放大邮箱枚举面。
 - **`InMemoryAuthRepository`** — 可直接用的内存实现(`AuthRepository` + `AuthTokenProvider`),**只给 preview / 测试 / demo 用**,见下面"在 preview / 测试 / demo 里用内存实现"。
@@ -84,6 +85,7 @@ InMemoryAuthRepository(accounts = listOf(account), sessionStores = listOf(myStor
 3. `signUpWithEmail` 建出的账号**未确认**:它像 Firebase 一样立刻登录,但 `user.isEmailVerified == false`,
    之后登录一律 `EmailNotVerified`,直到 `confirmEmail(...)`。
 4. `signOut()` **先**清空 `sessionStores` **再**把状态翻成 `SignedOut`——在状态回调里读 store 的界面看到的是空的。
+   清理本身走 `drainSession(stores)`(见下一节),`:auth-firebase` 用的是同一个函数。
 5. 没有会话时 `currentIdToken(...)` 返回 `null`,而 `reloadUser`/`deleteAccount`/`updatePassword`/
    `sendEmailVerification` 返回 `Failure(NotSignedIn)`——不抛、不崩。
 6. `authState` 是 `StateFlow`:订阅者先收到当前值,再收到每次变化;后到者也能拿到最终值。
@@ -94,6 +96,38 @@ InMemoryAuthRepository(accounts = listOf(account), sessionStores = listOf(myStor
 ⚠️ 与 testFixtures 里的 `FakeAuthRepository` 分工不同:那个是**录制型 stub**(`nextResult`/`token` 由测试
 直接设定,不实现任何语义),给 ViewModel 单测用,只在测试源集可见;`InMemoryAuthRepository` 是**行为型**
 实现(不设结果,自己按规则算),在生产源集里发布,给 preview / demo / 集成测试用。
+
+## 登出清理契约(两端都由实现守着)
+
+`SessionScopedStore` 的 KDoc 一直是**硬契约**:`signOut`/`deleteAccount` 必须清掉每一个注册的 store,
+而且要在状态翻成 `SignedOut` **之前**、token 缓存被丢弃**之后**。这条契约已经踩过一次:本模块的
+`InMemoryAuthRepository` 实现了它,`:auth-firebase` 的生产实现**没有**——而 `FirebaseAuthModule` 里那句
+`@Multibinds Set<SessionScopedStore>` 只是让 Dagger 不报错,没有任何东西消费它,于是"注册了但永远没人清"
+静默通过。用户 A 登出后,宿主 `@IntoSet` 注册的缓存 / `@Singleton` repository / 打开的 WebSocket 全部存活,
+用户 B 登录读到 A 的残留。
+
+现在的结构:
+
+```kotlin
+// 你的 store(Hilt 多绑定,每个 @IntoSet 一份)
+@Provides @IntoSet
+fun provideUserCache(cache: UserCache): SessionScopedStore = SessionScopedStore { cache.clear() }
+
+// 两个实现内部都只调这一个函数,顺序不再有第二份抄写:
+//   token/缓存先失效 → drainSession(stores) → 状态翻成 SignedOut
+suspend fun drainSession(stores: Iterable<SessionScopedStore>)
+```
+
+`drainSession` 的规则(由 `DrainSessionTest` 守着):
+
+- 每个 store 都**会被调用**,不提前退出;
+- store 抛异常**不阻断**登出,也不影响后面的 store(KDoc 说的 "must never throw" 由这里兜底)——一个宿主
+  cache 的 bug 不该把登出变成永久失败、让会话半拆;
+- `CancellationException` 例外,照常上抛(那是调用方协程没了,不是 store 在捣乱)。
+
+对应地,`:auth-firebase` 那边 `FirebaseAuthRepository` 现在接受 `Set<SessionScopedStore>`,`signOut()` /
+`deleteAccount()` 在 `tokenCache.invalidate()` 之后、状态翻成 `SignedOut` 之前 drain 全部 store。
+iOS 侧对应物是 `SessionScopedRegistry` + 各实现的 `clearSessionStores()`(见 `ios/Docs/modules/AppKitAuth.md`)。
 
 ## 已知限制 / 不要做的事
 
