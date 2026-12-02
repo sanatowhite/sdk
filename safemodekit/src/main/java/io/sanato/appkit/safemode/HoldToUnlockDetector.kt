@@ -1,11 +1,22 @@
 package io.sanato.appkit.safemode
 
 /**
- * 安全模式暗号：在页面顶部下拉超过刷新触发点，按住 ≥ [holdMs]。满足即触发（[consumeIfSatisfied]，
- * 由定时器在到点时调用，不必等松手）；[onUp] 是定时器迟到时的兜底。只越过触发点就松手的普通下拉
- * 刷新不会触发。纯逻辑，时间由调用方传入（MotionEvent.eventTime / SystemClock.uptimeMillis），便于单测。
+ * The safe-mode passcode gesture: pull past the refresh trigger at the top of the page, then
+ * hold for at least [holdMs]. Pure logic with the timestamp passed in (`MotionEvent.eventTime`,
+ * `SystemClock.uptimeMillis`), so a host or a test can replay a gesture without a touch screen.
+ *
+ * The invariants this class owns:
+ *
+ * - A hold that is never satisfied is just an ordinary pull-to-refresh and must not fire.
+ * - [consumeIfSatisfied] fires **exactly once** per gesture, at the moment the hold becomes
+ *   long enough — while the finger is still down, not on release — and later `move`/`up`
+ *   events from the same gesture must not fire again.
+ * - Pushing back above the trigger, a second finger, or a cancel voids the current timing.
+ *
+ * [DecoyActivity] is the Android-bound facade: it maps touch events and drives the vibration
+ * and the authenticator, it does not decide anything.
  */
-internal class HoldToUnlockDetector(
+class HoldToUnlockDetector(
     private val triggerPx: Float,
     val holdMs: Long,
 ) {

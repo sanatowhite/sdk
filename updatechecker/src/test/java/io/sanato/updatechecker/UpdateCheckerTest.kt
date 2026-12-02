@@ -5,6 +5,7 @@ import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,7 +135,7 @@ class UpdateCheckerTest {
         }
 
     @Test
-    fun `does not throttle future auto checks after a network error`() =
+    fun `a failed check still spends the day's budget`() =
         runTest {
             installCurrentVersion(6L)
             val fetcher =
@@ -143,8 +144,44 @@ class UpdateCheckerTest {
                 }
             val checker = UpdateChecker(context, "https://example.com/version.json", fetcher)
 
+            val result = checker.check()
+
+            // The attempt counts even though it failed: a dead endpoint must cost one request per
+            // day, not one per launch. (A host that wants to retry sooner calls check() directly —
+            // the throttle only gates the *automatic* path.)
+            assertTrue(result is UpdateResult.Error)
+            assertFalse(UpdateChecker.shouldAutoCheck(context))
+        }
+
+    @Test
+    fun `a successful check spends the day's budget`() =
+        runTest {
+            installCurrentVersion(7L)
+            val fetcher =
+                object : ConfigFetcher {
+                    override fun fetch(configUrl: String) =
+                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "x", "sha256": "abc", "force": false}"""
+                }
+            val checker = UpdateChecker(context, "https://example.com/version.json", fetcher)
+
             checker.check()
 
-            assertTrue(UpdateChecker.shouldAutoCheck(context))
+            assertFalse(UpdateChecker.shouldAutoCheck(context))
         }
+
+    @Test
+    fun `the host can spend the budget itself without running a check`() {
+        // A host that performs its own request (custom fetcher, its own UI) still needs the
+        // throttle to stay honest afterwards.
+        assertTrue(UpdateChecker.shouldAutoCheck(context))
+
+        UpdateChecker.markAutoChecked(context)
+
+        assertFalse(UpdateChecker.shouldAutoCheck(context))
+        assertEquals(
+            "whichever day the module recorded, the public policy must read the same one",
+            AutoCheckPolicy(context).lastAutoCheckDay,
+            SharedPreferencesAutoCheckStore(context).lastAutoCheckDay,
+        )
+    }
 }

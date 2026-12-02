@@ -36,6 +36,10 @@ public enum AuthErrorMessages {
             return text(for: .invalidCredentials)
         case .userDisabled:
             return "This account has been disabled."
+        case .emailNotVerified:
+            // The password was right; the account just hasn't clicked the verification link. Never
+            // fold this into `.invalidCredentials` — that sends the user off to retype a working one.
+            return "Please confirm your email address before signing in."
         case .emailAlreadyInUse:
             return "That email is already in use. Try signing in instead."
         case .weakPassword:

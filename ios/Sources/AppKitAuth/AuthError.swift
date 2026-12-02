@@ -16,6 +16,14 @@ public struct AuthError: Error {
         /// Only surfaces on backends without enumeration protection.
         case userNotFound
         case userDisabled
+        /// The password was **right**, but the account has not confirmed its email address yet.
+        ///
+        /// Deliberately distinct from `.invalidCredentials`: reporting a pending confirmation as a
+        /// credential failure sends the user off to retype a password that works, when the only
+        /// recovery path is "resend the verification email and click the link". Backends answer this
+        /// only for a caller who already proved the password (or just signed up), so it does not
+        /// widen the enumeration surface that `.invalidCredentials` deliberately narrows.
+        case emailNotVerified
         case emailAlreadyInUse
         case weakPassword
         /// The email is already claimed by a **different** sign-in method (signed up with
@@ -68,6 +76,7 @@ extension AuthError: LocalizedError {
         case .invalidCredentials: return "Email or password is incorrect."
         case .userNotFound: return "No account with that email."
         case .userDisabled: return "This account is disabled."
+        case .emailNotVerified: return "Please confirm your email address first."
         case .emailAlreadyInUse: return "That email is already in use."
         case .weakPassword: return "Please choose a stronger password."
         case .accountExistsWithDifferentCredential:

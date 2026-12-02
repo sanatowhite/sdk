@@ -154,6 +154,7 @@ public final class io.sanato.appkit.download.DownloadState$Completed implements 
   public io.sanato.appkit.download.DownloadState$Completed(java.io.File, long);
   public final java.io.File getFile();
   public final long getTotalBytes();
+  public final float getProgress();
   public final java.io.File component1();
   public final long component2();
   public final io.sanato.appkit.download.DownloadState$Completed copy(java.io.File, long);
@@ -186,6 +187,7 @@ public final class io.sanato.appkit.download.DownloadState$Paused implements io.
   public io.sanato.appkit.download.DownloadState$Paused(long, long);
   public final long getBytesDownloaded();
   public final long getTotalBytes();
+  public final float getProgress();
   public final long component1();
   public final long component2();
   public final io.sanato.appkit.download.DownloadState$Paused copy(long, long);
@@ -222,6 +224,11 @@ public final class io.sanato.appkit.download.DownloadState$Running implements io
 
 
 Compiled from "DownloadState.kt"
+public final class io.sanato.appkit.download.DownloadStateKt {
+}
+
+
+Compiled from "DownloadState.kt"
 public final class io.sanato.appkit.download.DownloadTask {
   public io.sanato.appkit.download.DownloadTask(java.lang.String, io.sanato.appkit.download.DownloadRequest, io.sanato.appkit.download.DownloadState);
   public final java.lang.String getId();
@@ -243,6 +250,8 @@ public final class io.sanato.appkit.download.Downloader {
   public static final io.sanato.appkit.download.Downloader$Companion Companion;
   public io.sanato.appkit.download.Downloader(android.content.Context, io.sanato.appkit.download.queue.DownloadQueue, io.sanato.appkit.download.notify.DownloadNotifier, boolean);
   public final io.sanato.appkit.download.notify.DownloadNotifier getNotifier$downloadkit();
+  public io.sanato.appkit.download.Downloader(android.content.Context, io.sanato.appkit.download.DownloadConfig, okhttp3.OkHttpClient, io.sanato.appkit.download.notify.DownloadNotifier);
+  public io.sanato.appkit.download.Downloader(android.content.Context, io.sanato.appkit.download.DownloadConfig, okhttp3.OkHttpClient, io.sanato.appkit.download.notify.DownloadNotifier, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public final kotlinx.coroutines.flow.StateFlow<java.util.List<io.sanato.appkit.download.DownloadTask>> getTasks();
   public final java.lang.String enqueue(io.sanato.appkit.download.DownloadRequest);
   public final void pause(java.lang.String);

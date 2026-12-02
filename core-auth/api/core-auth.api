@@ -31,6 +31,14 @@ public final class io.sanato.appkit.core.auth.AuthError$EmailAlreadyInUse extend
 
 
 Compiled from "AuthError.kt"
+public final class io.sanato.appkit.core.auth.AuthError$EmailNotVerified extends io.sanato.appkit.core.auth.AuthError {
+  public io.sanato.appkit.core.auth.AuthError$EmailNotVerified(java.lang.Throwable);
+  public io.sanato.appkit.core.auth.AuthError$EmailNotVerified(java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.auth.AuthError$EmailNotVerified();
+}
+
+
+Compiled from "AuthError.kt"
 public final class io.sanato.appkit.core.auth.AuthError$InvalidCredentials extends io.sanato.appkit.core.auth.AuthError {
   public io.sanato.appkit.core.auth.AuthError$InvalidCredentials(java.lang.Throwable);
   public io.sanato.appkit.core.auth.AuthError$InvalidCredentials(java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
@@ -271,6 +279,67 @@ public final class io.sanato.appkit.core.auth.AuthUser {
   public java.lang.String toString();
   public int hashCode();
   public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "InMemoryAuthRepository.kt"
+public final class io.sanato.appkit.core.auth.InMemoryAuthRepository implements io.sanato.appkit.core.auth.AuthRepository,io.sanato.appkit.core.auth.AuthTokenProvider {
+  public io.sanato.appkit.core.auth.InMemoryAuthRepository(java.util.List, io.sanato.appkit.core.auth.InMemoryAuthRepository$Account, java.util.List, java.lang.String, java.lang.String, long, io.sanato.appkit.core.auth.AuthUser, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.auth.AuthState> getAuthState();
+  public java.lang.Object signInWithEmail(java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.auth.AuthUser>>);
+  public java.lang.Object signUpWithEmail(java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.auth.AuthUser>>);
+  public java.lang.Object sendPasswordResetEmail(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object sendEmailVerification(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object updatePassword(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public final java.lang.Object confirmEmail(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object signInWithGoogle(android.app.Activity, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.auth.AuthUser>>);
+  public java.lang.Object signInWithApple(android.app.Activity, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.auth.AuthUser>>);
+  public kotlinx.coroutines.flow.Flow<io.sanato.appkit.core.auth.PhoneAuthEvent> signInWithPhoneNumber-SxA4cEA(android.app.Activity, java.lang.String, long);
+  public kotlinx.coroutines.flow.Flow<io.sanato.appkit.core.auth.PhoneAuthEvent> resendPhoneVerificationCode-W1avntA(android.app.Activity, java.lang.String, java.lang.String, long);
+  public java.lang.Object confirmPhoneVerificationCode-YSt7Ods(java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.auth.AuthUser>>);
+  public java.lang.Object signOut(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object deleteAccount(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object reauthenticateWithPassword(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object reloadUser(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.auth.AuthUser>>);
+  public java.lang.Object availableProviders(kotlin.coroutines.Continuation<? super java.util.Set<? extends io.sanato.appkit.core.auth.AuthProvider>>);
+  public java.lang.Object currentIdToken(boolean, kotlin.coroutines.Continuation<? super java.lang.String>);
+  public java.lang.String cachedIdToken();
+  public java.lang.Object invalidateToken(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public io.sanato.appkit.core.auth.InMemoryAuthRepository();
+  public io.sanato.appkit.core.auth.InMemoryAuthRepository(java.util.List, io.sanato.appkit.core.auth.InMemoryAuthRepository$Account, java.util.List, java.lang.String, java.lang.String, long, io.sanato.appkit.core.auth.AuthUser, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "InMemoryAuthRepository.kt"
+public final class io.sanato.appkit.core.auth.InMemoryAuthRepository$Account {
+  public io.sanato.appkit.core.auth.InMemoryAuthRepository$Account(java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, io.sanato.appkit.core.auth.AuthProvider, java.lang.String);
+  public io.sanato.appkit.core.auth.InMemoryAuthRepository$Account(java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, io.sanato.appkit.core.auth.AuthProvider, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getEmail();
+  public final java.lang.String getPassword();
+  public final java.lang.String getUid();
+  public final java.lang.String getDisplayName();
+  public final boolean isEmailConfirmed();
+  public final io.sanato.appkit.core.auth.AuthProvider getProvider();
+  public final java.lang.String getPhoneNumber();
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component4();
+  public final boolean component5();
+  public final io.sanato.appkit.core.auth.AuthProvider component6();
+  public final java.lang.String component7();
+  public final io.sanato.appkit.core.auth.InMemoryAuthRepository$Account copy(java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, io.sanato.appkit.core.auth.AuthProvider, java.lang.String);
+  public static io.sanato.appkit.core.auth.InMemoryAuthRepository$Account copy$default(io.sanato.appkit.core.auth.InMemoryAuthRepository$Account, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, io.sanato.appkit.core.auth.AuthProvider, java.lang.String, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "InMemoryAuthRepository.kt"
+final class io.sanato.appkit.core.auth.InMemoryAuthRepository$Companion {
+  public final java.lang.String normalize(java.lang.String);
+  public io.sanato.appkit.core.auth.InMemoryAuthRepository$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 

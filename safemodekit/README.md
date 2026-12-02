@@ -82,6 +82,44 @@ SafeMode.install(
 - 这个能力不会削弱"密码/指纹验证"这道门：进程被杀、手动上锁、从通知直达真实页面等路径
   仍然一律回到伪装页。
 
+## 从宿主驱动并断言锁状态（测试 / 能力矩阵用）
+
+`SafeMode` 是 Android 侧的**门面**：它持有进程内唯一实例、把生命周期回调翻译成状态机事件。
+规则本身在 `SafeModeLockState` 和 `HoldToUnlockDetector` 里，两者都是**公开的纯逻辑**——
+不碰 Android、时间从参数进来，所以宿主（或能力矩阵 demo）可以直接构造它们、喂时钟、断言跳变，
+不用去戳 `SafeMode` 赌运气。
+
+```kotlin
+var now = 0L
+val graceMs = 60_000L
+val lock = SafeModeLockState(graceMs = { graceMs }, now = { now })
+
+check(lock.isLocked)          // 冷启动/进程被杀后一定是锁着的
+lock.unlock()
+check(!lock.onAppBackgrounded())          // 宽限期内退后台：只记时间，不锁
+now += graceMs - 1
+check(!lock.onAppForegrounded())          // 差 1ms 回来：仍然解锁
+now += graceMs
+check(lock.onAppForegrounded())           // 超过宽限期回来：锁上，调用方应跳回伪装页
+
+val hold = HoldToUnlockDetector(triggerPx = 128f, holdMs = 1_500L)
+hold.onDown(atTop = true, y = 0f, t = 0L)
+hold.onMove(y = 300f, t = 100L)           // 越过触发点，开始计时
+check(!hold.consumeIfSatisfied(1_599L))
+check(hold.consumeIfSatisfied(1_600L))    // 到点即触发，手指还按着
+check(!hold.consumeIfSatisfied(1_601L))   // 同一次手势不会再触发第二次
+```
+
+几条要知道的边界：
+
+- **你构造的是自己的实例**，不是 `SafeMode` 内部那个（那个归 `SafeModeGate` 私有持有）。
+  想断言"真实运行时的状态"要用上面这套自己复现，这正是这两个类存在的意义。
+- `graceMs` 是**每次判定都重新读**的 lambda：宿主可以在 App 在后台时改宽限期，回来时按新值判。
+- `now` 必须是单调时钟（生产是 `SystemClock.elapsedRealtime()`）。它只做比较和相减，从不持久化——
+  所以进程被杀后必然回到"已锁"。
+- 外跳放行的两个窗口是公开常量：`SafeModeLockState.TRIP_ARM_MS`（登记后必须在这个时间内真的
+  离开，否则作废）和 `SafeModeLockState.TRIP_MAX_MS`（放行上限，宽限期更长时按宽限期）。
+
 ## AI 接入指南（可直接执行）
 
 **要不要用这个模块**：想让 App 在桌面上伪装成别的东西、打开先看到一个无害页面时用。只想给某个页面加指纹锁，直接用 `androidx.biometric` 就够了，不需要这个模块。

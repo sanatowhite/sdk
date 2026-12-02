@@ -33,6 +33,10 @@ object LogKit {
     fun purge(): Int
     fun export(destination: File): Boolean   // 打 zip;~5MB IO,勿在主线程调用
 }
+
+class LogReader(privateKey: PrivateKey) {
+    fun read(directory: File): LogArchive   // 只读、不抛、按 seq 排序;见"在 App 内读取归档"
+}
 ```
 
 语义契约(这段文字本身就是 API 的一部分):
@@ -49,6 +53,41 @@ object LogKit {
 - **没有 `shutdown()`**:Android 进程里没有正确的关闭时机,而公开 API 只增不减,一个 `shutdown()` 的设计错误就是永久的。持久性靠 `flushBlocking`,不靠"关闭"。
 
 配置(`LogKitConfig.Builder`):`minLevel`(默认 DEBUG)、`queueCapacity`(默认 4096)、`maxFileBytes`(默认 1MiB)、`totalBudgetBytes`(默认 5MiB)、`maxFileCount`(默认 24)、`mirrorToLogcat`(默认 false)、`maxMessageBytes`(默认 8192)、`frameLingerMillis`(默认 200)、`maxFrameBytes`(默认 32768)、`fatalFlushTimeoutMillis`(默认 500)、`setRecipientPublicKey(keyId, x509Der)`(覆盖内置公钥——**没有这个,没人能读自己 dev build 的日志**,私钥离线)、`putMetadata(key, value)`。
+
+读侧只需要 `LogReader`,见下面"在 App 内读取归档"。
+
+## 在 App 内读取归档(不需要 shell 出 `logkit-decrypt`)
+
+`LogReader` 是 `logkit-decrypt` 命令行工具的 App 内对应物:两者编译**同一份** `io.sanato.logkit.format` 源码(`tools/logkit-decrypt` 用 `srcDir` 指过来),恢复规则和诊断字段完全一致。适合"查看日志"页面,或者把最后 N 条记录附进崩溃报告,而不用先导出、再让用户拿一台电脑去解密。
+
+```kotlin
+// 1. 私钥:PKCS#8。这里假设私钥只存在于 debug build(assets 或本地文件),绝不进发布包。
+val pkcs8 = Base64.decode(pemBody, Base64.DEFAULT)   // PEM 去掉 BEGIN/END 头尾和换行
+val privateKey = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
+
+// 2. 读目录。LogKit 默认落在 filesDir/logkit。
+val archive = LogReader(privateKey).read(File(context.filesDir, "logkit"))
+
+archive.records.takeLast(500).forEach { record ->
+    append("${record.level.name[0]} ${record.tag}/${record.threadName}: ${record.message}\n")
+}
+
+// 3. 诊断要一起展示,否则"什么都没读到"和"密钥不对"长得一模一样。
+if (archive.keyMismatches > 0) showError("日志是用另一把密钥加密的,换正确私钥")
+if (archive.authenticationFailures > 0) showWarning("${archive.authenticationFailures} 帧认证失败,已跳过")
+if (archive.truncatedTailBytes > 0) showWarning("有 ${archive.truncatedTailBytes} 字节未写完的尾部")
+```
+
+契约(这段同时是 `LogReader` 的 KDoc):
+
+- **`read()` 对损坏/截断/外来/读不出的文件永不抛**——一切通过 `LogArchive` / `LogFileStatus` 报告。空目录、不存在的目录都返回 0 条记录,不失败。
+- 记录按 **`seq` 跨文件排序**(`seq` 是唯一全序;`wallMillis` 仅供展示,可能倒挂)。
+- 认证失败是**逐帧**的:坏一帧只丢那一帧,邻居照常返回;帧头 CRC 不过会向后重同步(`resyncs`)。
+- 密钥不对是 `LogFileStatus.KEY_MISMATCH`(`archive.keyMismatches`),**绝不**返回一个"空归档"——那看起来像"什么都没记"。
+- 一个文件的 `status` 不是 `OK` 时它的 `recordCount` 就是 0,但 `sizeBytes` 仍是磁盘上的真实字节数。
+- **不做**轮转、删除、实时 tail:它读的是磁盘上已有的快照。写线程正在追加的那个文件可能报出一段 `truncatedTailBytes`,这是正常的,不是损坏。
+- 逐文件分诊看 `archive.files`(`name`/`fileSeq`/`status`/`recordCount`/`sizeBytes`/`resyncs`/`authFailures`/`truncatedTailBytes`),聚合值看 `archive` 的同名字段。
+
 
 ## 归档格式(normative——写方与 `logkit-decrypt` 共用同一份 `io.sanato.logkit.format` 源码)
 

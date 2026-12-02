@@ -15,9 +15,14 @@ screen is only reachable through a pull-down-and-hold gesture plus
 `BiometricPrompt` (weak biometric or device credential). The app relocks on
 background (immediately, or after a configurable grace period that is checked
 lazily on the next foreground) and on screen-off (configurable). The unlock
-fires the moment the hold is satisfied, while the finger is still down. `SafeMode` is the only facade a consumer touches;
-`SafeModeConfig` and `DecoyActivity` (referenced by full name from the host's
-alias) are the only other public types. See `README.md` for the full boundary.
+fires the moment the hold is satisfied, while the finger is still down.
+`SafeMode` is the facade a consumer integrates through, and it is the facade
+only: the rules themselves live in `SafeModeLockState` and
+`HoldToUnlockDetector`, which are public **on purpose** so a host (or the
+capability-matrix demo) can construct them with an injected clock and assert
+the transitions. `SafeModeConfig` and `DecoyActivity` (referenced by full
+name from the host's alias) are the other public types. See `README.md` for
+the full boundary.
 
 ## Rules
 
@@ -28,13 +33,22 @@ alias) are the only other public types. See `README.md` for the full boundary.
 3. **Pure logic stays pure.** `HoldToUnlockDetector`, `SafeModeLockState`, and
    `SafeModeSettings` take time and values as parameters and have no Android
    imports; they carry all the unit tests. Put new decision logic there, not in
-   `DecoyActivity`/`SafeModeGate`.
+   `DecoyActivity`/`SafeModeGate`. The first two are **public** — that is the
+   point of them being pure, so do not "tidy" them back to `internal`: a host
+   can then only poke `SafeMode` and hope. `SafeMode`/`SafeModeGate` must stay
+   thin: process-wide instance, lifecycle mapping, `finish()`/redirect.
 4. **Never put the alias names, home activity, or decoy branding in the SDK.**
    Those come from the host (`SafeModeConfig` + host manifest/resources).
 5. **Additive-only public API.** `SafeMode`'s method set is snapshotted in
    `api/safemodekit.api`. The snapshot is javap-based, so `internal` classes
    show up in it too (same as `:backupkit`) — changing an internal class's
-   signature still needs `apiDump`, but isn't a consumer-facing break.
+   signature still needs `apiDump`, but isn't a consumer-facing break. The
+   corollary: the snapshot **cannot** see Kotlin visibility (an `internal`
+   class is a bytecode `public` class), so a visibility regression would leave
+   the dump identical. `src/test/java/io/sanato/hostcheck/safemode/
+   SafeModeHostSurfaceTest.kt` is what catches it, by reading the Kotlin
+   metadata via `kotlin-reflect` (test-only dependency) and by using the two
+   classes the way a host does.
 
 ## Behaviour that looks wrong but isn't
 

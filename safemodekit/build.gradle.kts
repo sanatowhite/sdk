@@ -47,4 +47,10 @@ dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
+    // 只为读 Kotlin 可见性（KClass.visibility）。`internal` 与 `public` 在字节码里
+    // 完全一样（都是 ACC_PUBLIC），javap 快照和 Java 反射都看不出区别，所以"这两个类
+    // 真的能被宿主编译"这件事只能在运行期读 metadata 来断言；见
+    // src/test/java/io/sanato/hostcheck/safemode/SafeModeHostSurfaceTest.kt。
+    // testImplementation 不会进 AAR/POM，不影响"零三方依赖"这条发布规则。
+    testImplementation(libs.kotlin.reflect)
 }

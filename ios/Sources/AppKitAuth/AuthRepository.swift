@@ -47,7 +47,9 @@ public protocol AuthRepository: AnyObject {
 /// adapts one to the other in the composition root (Android: `auth-net-hilt`).
 public protocol AuthTokenProvider: AnyObject {
     func currentToken() async throws -> String
-    /// Forces a refresh. Throws `AuthError(.sessionExpired)` when no refresh is possible.
+    /// Forces a refresh. Throws `AuthError` — `.notSignedIn` when there is no session to refresh
+    /// (there is no `sessionExpired` *kind*; `SignOutReason.sessionExpired` is a different type),
+    /// and the classified error when the refresh fails at the transport.
     func refreshToken() async throws -> String
 }
 

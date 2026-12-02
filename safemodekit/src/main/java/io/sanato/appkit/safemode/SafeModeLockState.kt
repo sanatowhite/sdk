@@ -1,15 +1,29 @@
 package io.sanato.appkit.safemode
 
 /**
- * 安全模式锁状态。纯逻辑，时钟注入（生产用 SystemClock.elapsedRealtime）。
+ * The lock state machine of safe mode, and the only place its rules live. Public on purpose:
+ * this is the testable core a host (or the demo app) can construct, drive with an injected
+ * clock, and assert on. [SafeMode] is the Android-bound facade over it — [SafeModeGate] owns
+ * the process-wide instance and turns the `true` returns into `finish()`/redirect calls.
  *
- * 退到后台时：宽限期（[graceMs]）为 0 立即上锁；否则只记下离开时间，下次回到前台时离开
- * ≥ 宽限期才上锁。进程被杀后状态重新从「已上锁」开始，所以冷启动一定走伪装页。
+ * The invariants this class owns, none of which need an `Application` to observe:
  *
- * 外跳放行（分享、外部播放器等）一次有效：登记后 [TRIP_ARM_MS] 内必须真的退到后台，
- * 放行最长 max([TRIP_MAX_MS], 宽限期)，锁屏上锁时作废。
+ * - A fresh instance is **locked**, so process death always lands on the decoy page.
+ * - Leaving the foreground at grace 0 locks immediately; with a grace period it only records
+ *   the departure and locks when the app returns after the period has elapsed.
+ * - Keep-alive ([postponeBackground]) postpones the decision, it never cancels it — the
+ *   postponed lock is applied by [onKeepAliveEnded], or by [onAppForegrounded] once the
+ *   grace period is over.
+ * - Being in the middle of authentication is not a background event.
+ * - An external-trip allowance is one-shot: it must be followed by an actual background
+ *   within [TRIP_ARM_MS], and it is void once the screen goes off.
+ *
+ * @param graceMs re-read on every decision rather than cached at construction: the host can
+ *   change the grace period while the app sits in the background.
+ * @param now monotonic milliseconds. Compared and subtracted only, never persisted — a value
+ *   that survives a process restart would let a killed process come back unlocked.
  */
-internal class SafeModeLockState(
+class SafeModeLockState(
     private val graceMs: () -> Long = { 0L },
     private val now: () -> Long,
 ) {

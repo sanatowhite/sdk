@@ -48,6 +48,8 @@ dependencies {
 - `ConfigFetcher` — 接口,默认实现 `HttpConfigFetcher`;测试时可以自己实现注入。
 - `Sha256Verifier.matches(file, expectedHex)`。
 - `UpdateDownloader(context)`(**Phase 8 新增**)——`fun download(info): Flow<UpdateDownloadState>` 带进度的下载,`fun install(file)` 引导安装。旧的 `ApkDownloader` 是 internal 且无进度,新增这个类是为了给消费方一条能观察进度的公开路径,不是替换。
+- `AutoCheckPolicy(store, now)` / `AutoCheckPolicy(context)` — 节流与"跳过版本"这两件事的唯一入口:`shouldAutoCheck()` / `markAutoChecked()` / `skipVersion(code)` / `lastAutoCheckDay` / `skippedVersionCode`。时钟和存储都可注入,见下面「每日一次的自动检查节流」。
+- `AutoCheckStore` — 那两件事的存储接口;默认实现 `SharedPreferencesAutoCheckStore(context)`(与旧版本同一份 prefs 与 key),测试/自建存储用 `InMemoryAutoCheckStore()`。
 - `UpdateDownloadState`(**Phase 8 新增**)——sealed:`Idle`/`InProgress(downloaded, total)`/`Verifying(file)`/`ReadyToInstall(file)`/`Failed(reason)`。
 
 ## API 用法
@@ -77,7 +79,38 @@ if (UpdateChecker.shouldAutoCheck(context)) {
 }
 ```
 
-`check()` 成功返回后(无论 Available/UpToDate,包括 Error 之前也会先标记)会记一次"今天已检查"(`SharedPreferences`,按本地时区的 `yyyy-MM-dd` 比较),`shouldAutoCheck` 用来判断今天是否还没查过。典型用法是在启动页/首页 `onCreate` 里做自动检查,在设置页的"检查更新"按钮里跳过这个节流、无条件调用 `check()`。
+规则是"一个**本地日历日**最多自动查一次"，键是 `yyyy-MM-dd` 字符串而不是时间差——23:59
+打开一次、00:01 再打开一次，两边都该能查；设备时钟回拨一天也只是"另一个日期"，不会把检查
+永久锁死，也不会让节流当天失灵。
+
+`check()` 无论成功、失败（`UpdateResult.Error`，网络/JSON 出错）**都会**记下"今天查过了"：
+失败的尝试也算一次尝试，否则一个挂掉的配置端点会变成"每次启动都打一次网络"。想更早重试是
+宿主的决定——手动调用 `check()` 本来就不看这个节流。
+
+节流和"跳过这个版本"这两个事实现在有一个公开的家：`AutoCheckPolicy`。它接受可替换的存储和
+可注入的时钟，所以宿主（和测试）不用去翻模块私有的 `SharedPreferences`：
+
+```kotlin
+val policy = AutoCheckPolicy(context)          // 生产：SDK 自己的 SharedPreferences
+
+policy.lastAutoCheckDay                        // "2026-03-07"，没查过是 null
+policy.skippedVersionCode                      // 用户跳过的版本号，没跳过是 null
+policy.skipVersion(info.versionCode)           // 等价于 UpdateChecker.skipVersion(...)
+
+// 测试/能力矩阵：换掉存储和时钟，跨午夜、回拨都能断言
+val fake = AutoCheckPolicy(InMemoryAutoCheckStore(), now = { fixedMillis })
+fake.markAutoChecked()
+check(!fake.shouldAutoCheck())                 // 同一天第二次被抑制
+```
+
+- `shouldAutoCheck()` 只读不写，`markAutoChecked()` 才消耗当天的额度；宿主自己发请求
+  （比如用自己的 `ConfigFetcher` 或自己的 UI 流程）时可以用 `UpdateChecker.markAutoChecked(context)`
+  手动记账。
+- `UpdateChecker.shouldAutoCheck(context)` / `UpdateChecker.markAutoChecked(context)` 仍然是默认
+  实例的薄封装，行为与以前一致。
+- `InMemoryAutoCheckStore` 给测试用；想接自己的存储就实现 `AutoCheckStore`（两个属性：
+  `lastAutoCheckDay`、`skippedVersionCode`）。
+- 节流只约束**自动**检查。用户在设置页点"检查更新"时无条件调 `check()`。
 
 ### 弹窗、下载、校验、安装
 
@@ -266,6 +299,10 @@ if (UpdateChecker.shouldAutoCheck(this)) {
     }
 }
 ```
+
+`check()` 自己会记下"今天查过了",所以上面这段不需要再调 `markAutoChecked`。只有当你绕过
+`check()` 自己发请求时,才需要在请求结束后(成功或失败都算)调一次
+`UpdateChecker.markAutoChecked(this)` 记账。
 
 ## 发布 SDK 新版本
 

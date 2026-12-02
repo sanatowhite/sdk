@@ -7,6 +7,29 @@ public final class io.sanato.updatechecker.ApkDownloader {
 }
 
 
+Compiled from "AutoCheckPolicy.kt"
+public final class io.sanato.updatechecker.AutoCheckPolicy {
+  public io.sanato.updatechecker.AutoCheckPolicy(io.sanato.updatechecker.AutoCheckStore, kotlin.jvm.functions.Function0<java.lang.Long>);
+  public io.sanato.updatechecker.AutoCheckPolicy(io.sanato.updatechecker.AutoCheckStore, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.updatechecker.AutoCheckPolicy(android.content.Context);
+  public io.sanato.updatechecker.AutoCheckPolicy(android.content.Context, kotlin.jvm.functions.Function0<java.lang.Long>);
+  public final java.lang.String getLastAutoCheckDay();
+  public final java.lang.Long getSkippedVersionCode();
+  public final boolean shouldAutoCheck();
+  public final void markAutoChecked();
+  public final void skipVersion(long);
+}
+
+
+Compiled from "AutoCheckPolicy.kt"
+public interface io.sanato.updatechecker.AutoCheckStore {
+  public abstract java.lang.String getLastAutoCheckDay();
+  public abstract void setLastAutoCheckDay(java.lang.String);
+  public abstract java.lang.Long getSkippedVersionCode();
+  public abstract void setSkippedVersionCode(java.lang.Long);
+}
+
+
 Compiled from "ConfigFetcher.kt"
 public interface io.sanato.updatechecker.ConfigFetcher {
   public abstract java.lang.String fetch(java.lang.String);
@@ -27,10 +50,41 @@ public final class io.sanato.updatechecker.HttpConfigFetcher implements io.sanat
 }
 
 
+Compiled from "AutoCheckPolicy.kt"
+public final class io.sanato.updatechecker.InMemoryAutoCheckStore implements io.sanato.updatechecker.AutoCheckStore {
+  public io.sanato.updatechecker.InMemoryAutoCheckStore(java.lang.String, java.lang.Long);
+  public io.sanato.updatechecker.InMemoryAutoCheckStore(java.lang.String, java.lang.Long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String getLastAutoCheckDay();
+  public void setLastAutoCheckDay(java.lang.String);
+  public java.lang.Long getSkippedVersionCode();
+  public void setSkippedVersionCode(java.lang.Long);
+  public io.sanato.updatechecker.InMemoryAutoCheckStore();
+}
+
+
 Compiled from "Sha256Verifier.kt"
 public final class io.sanato.updatechecker.Sha256Verifier {
   public static final io.sanato.updatechecker.Sha256Verifier INSTANCE;
   public final boolean matches(java.io.File, java.lang.String);
+}
+
+
+Compiled from "AutoCheckPolicy.kt"
+public final class io.sanato.updatechecker.SharedPreferencesAutoCheckStore implements io.sanato.updatechecker.AutoCheckStore {
+  public static final io.sanato.updatechecker.SharedPreferencesAutoCheckStore$Companion Companion;
+  public static final java.lang.String DEFAULT_PREFS_NAME;
+  public io.sanato.updatechecker.SharedPreferencesAutoCheckStore(android.content.Context, java.lang.String);
+  public io.sanato.updatechecker.SharedPreferencesAutoCheckStore(android.content.Context, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String getLastAutoCheckDay();
+  public void setLastAutoCheckDay(java.lang.String);
+  public java.lang.Long getSkippedVersionCode();
+  public void setSkippedVersionCode(java.lang.Long);
+}
+
+
+Compiled from "AutoCheckPolicy.kt"
+public final class io.sanato.updatechecker.SharedPreferencesAutoCheckStore$Companion {
+  public io.sanato.updatechecker.SharedPreferencesAutoCheckStore$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 
@@ -59,6 +113,7 @@ public final class io.sanato.updatechecker.UpdateChecker {
 Compiled from "UpdateChecker.kt"
 public final class io.sanato.updatechecker.UpdateChecker$Companion {
   public final boolean shouldAutoCheck(android.content.Context);
+  public final void markAutoChecked(android.content.Context);
   public final void showUpdateDialog(android.app.Activity, io.sanato.updatechecker.UpdateInfo);
   public io.sanato.updatechecker.UpdateChecker$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }

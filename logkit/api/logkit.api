@@ -101,6 +101,20 @@ public final class io.sanato.logkit.ImmediateRecordQueue implements io.sanato.lo
   public int approxSize();
 }
 
+Compiled from "LogReader.kt"
+public final class io.sanato.logkit.LogArchive {
+  public io.sanato.logkit.LogArchive(java.util.List<io.sanato.logkit.LogRecord>, java.util.List<io.sanato.logkit.LogFileReport>);
+  public final java.util.List<io.sanato.logkit.LogRecord> getRecords();
+  public final java.util.List<io.sanato.logkit.LogFileReport> getFiles();
+  public final int getRecordCount();
+  public final long getTotalBytes();
+  public final int getAuthenticationFailures();
+  public final int getResyncs();
+  public final long getTruncatedTailBytes();
+  public final int getKeyMismatches();
+  public final int getUnreadableFiles();
+}
+
 Compiled from "LogDirectory.kt"
 public interface io.sanato.logkit.LogDirectory {
   public abstract java.io.File root();
@@ -134,6 +148,19 @@ public final class io.sanato.logkit.LogFileNaming {
   public final io.sanato.logkit.LogFileNaming$ParsedName parse(java.lang.String);
 }
 
+Compiled from "LogReader.kt"
+public final class io.sanato.logkit.LogFileReport {
+  public io.sanato.logkit.LogFileReport(java.lang.String, long, io.sanato.logkit.LogFileStatus, int, long, int, int, int);
+  public final java.lang.String getName();
+  public final long getFileSeq();
+  public final io.sanato.logkit.LogFileStatus getStatus();
+  public final int getRecordCount();
+  public final long getSizeBytes();
+  public final int getResyncs();
+  public final int getAuthFailures();
+  public final int getTruncatedTailBytes();
+}
+
 Compiled from "LogFileSet.kt"
 public final class io.sanato.logkit.LogFileSet {
   public io.sanato.logkit.LogFileSet(io.sanato.logkit.LogDirectory, long, long, int, io.sanato.logkit.Diagnostics);
@@ -147,6 +174,18 @@ public final class io.sanato.logkit.LogFileSet {
   public final java.util.List<java.io.File> files();
   public final long totalBytes();
   public final int fileCount();
+}
+
+Compiled from "LogReader.kt"
+public final class io.sanato.logkit.LogFileStatus extends java.lang.Enum<io.sanato.logkit.LogFileStatus> {
+  public static final io.sanato.logkit.LogFileStatus OK;
+  public static final io.sanato.logkit.LogFileStatus KEY_MISMATCH;
+  public static final io.sanato.logkit.LogFileStatus FORMAT_UNSUPPORTED;
+  public static final io.sanato.logkit.LogFileStatus HEADER_UNUSABLE;
+  public static final io.sanato.logkit.LogFileStatus UNREADABLE;
+  public static io.sanato.logkit.LogFileStatus[] values();
+  public static io.sanato.logkit.LogFileStatus valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.logkit.LogFileStatus> getEntries();
 }
 
 Compiled from "LogKit.kt"
@@ -243,6 +282,27 @@ public final class io.sanato.logkit.LogLevel extends java.lang.Enum<io.sanato.lo
   public static kotlin.enums.EnumEntries<io.sanato.logkit.LogLevel> getEntries();
 }
 
+Compiled from "LogReader.kt"
+public final class io.sanato.logkit.LogReader {
+  public io.sanato.logkit.LogReader(java.security.PrivateKey);
+  public final io.sanato.logkit.LogArchive read(java.io.File);
+}
+
+Compiled from "LogReader.kt"
+public final class io.sanato.logkit.LogRecord {
+  public io.sanato.logkit.LogRecord(long, long, long, int, io.sanato.logkit.LogLevel, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public final long getSeq();
+  public final long getWallMillis();
+  public final long getElapsedNanos();
+  public final int getThreadId();
+  public final io.sanato.logkit.LogLevel getLevel();
+  public final java.lang.String getTag();
+  public final java.lang.String getThreadName();
+  public final java.lang.String getMessage();
+  public final java.lang.String getSourceFile();
+  public java.lang.String toString();
+}
+
 Compiled from "LogWriter.kt"
 public final class io.sanato.logkit.LogWriter implements java.lang.Runnable {
   public static final java.lang.String TAG;
@@ -302,6 +362,38 @@ public final class io.sanato.logkit.SystemClockSource implements io.sanato.logki
   public static final io.sanato.logkit.SystemClockSource INSTANCE;
   public long wallMillis();
   public long nanoTime();
+}
+
+Compiled from "LogFileDecoder.kt"
+public final class io.sanato.logkit.format.DecodedFile {
+  public io.sanato.logkit.format.DecodedFile(java.lang.String, long, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.util.List<io.sanato.logkit.format.LogRecordData>, int, int, int, boolean, boolean, boolean);
+  public final java.lang.String getSourceFileName();
+  public final long getFileSeq();
+  public final java.lang.String getProcessTag();
+  public final java.util.Map<java.lang.String, java.lang.String> getMetadata();
+  public final java.util.List<io.sanato.logkit.format.LogRecordData> getRecords();
+  public final int getResyncs();
+  public final int getAuthFailures();
+  public final int getTruncatedTailBytes();
+  public final boolean getKeyMismatch();
+  public final boolean getFormatUnsupported();
+  public final boolean getHeaderUnusable();
+  public final java.lang.String component1();
+  public final long component2();
+  public final java.lang.String component3();
+  public final java.util.Map<java.lang.String, java.lang.String> component4();
+  public final java.util.List<io.sanato.logkit.format.LogRecordData> component5();
+  public final int component6();
+  public final int component7();
+  public final int component8();
+  public final boolean component9();
+  public final boolean component10();
+  public final boolean component11();
+  public final io.sanato.logkit.format.DecodedFile copy(java.lang.String, long, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.util.List<io.sanato.logkit.format.LogRecordData>, int, int, int, boolean, boolean, boolean);
+  public static io.sanato.logkit.format.DecodedFile copy$default(io.sanato.logkit.format.DecodedFile, java.lang.String, long, java.lang.String, java.util.Map, java.util.List, int, int, int, boolean, boolean, boolean, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
 }
 
 Compiled from "RecordCodec.kt"
@@ -423,6 +515,12 @@ public final class io.sanato.logkit.format.Hkdf {
   public static final io.sanato.logkit.format.Hkdf INSTANCE;
   public final byte[] extract(byte[], byte[]);
   public final byte[] expand(byte[], byte[], int);
+}
+
+Compiled from "LogFileDecoder.kt"
+public final class io.sanato.logkit.format.LogFileDecoder {
+  public static final io.sanato.logkit.format.LogFileDecoder INSTANCE;
+  public final io.sanato.logkit.format.DecodedFile decode(byte[], java.lang.String, java.security.PrivateKey);
 }
 
 Compiled from "LogFormatException.kt"

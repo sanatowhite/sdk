@@ -14,6 +14,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.TimeZone
 
+/**
+ * The production store: the same `SharedPreferences` file and key names earlier versions used,
+ * now reachable through [AutoCheckPolicy]/[SharedPreferencesAutoCheckStore] instead of only
+ * through module-internal code.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class UpdateCheckPrefsTest {
@@ -27,11 +32,8 @@ class UpdateCheckPrefsTest {
 
     @Before
     fun setUp() {
-        // UpdateCheckPrefs.dateFormat() formats "yyyy-MM-dd" using the JVM default
-        // timezone (correct for production: a daily throttle should follow the
-        // device's local day). That makes the test's calendar-day math depend on
-        // whichever timezone the test runs under, so pin it to UTC here to keep
-        // the fixtures below deterministic across machines/CI runners.
+        // The throttle key is a local calendar day, so the fixture arithmetic depends on the
+        // zone the tests run in. Pin it to UTC to stay deterministic across machines/CI.
         savedTimeZone = TimeZone.getDefault()
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
     }
@@ -41,38 +43,54 @@ class UpdateCheckPrefsTest {
         TimeZone.setDefault(savedTimeZone)
     }
 
+    private fun policyAt(millis: Long) = AutoCheckPolicy(SharedPreferencesAutoCheckStore(context), now = { millis })
+
     @Test
-    fun `first run always allows auto check`() {
-        assertTrue(UpdateCheckPrefs.shouldAutoCheck(context, day1))
+    fun `the default store keeps the day and the skipped version across policy instances`() {
+        policyAt(day1).markAutoChecked()
+        policyAt(day1).skipVersion(42L)
+
+        // A fresh policy (i.e. the next process) reads both facts back.
+        val next = AutoCheckPolicy(context)
+        assertEquals(true, next.lastAutoCheckDay != null)
+        assertEquals(42L, next.skippedVersionCode)
+        assertFalse(policyAt(sameDayLater).shouldAutoCheck())
+        assertTrue(policyAt(nextDay).shouldAutoCheck())
     }
 
     @Test
-    fun `same day after marking checked does not allow auto check again`() {
-        UpdateCheckPrefs.markChecked(context, day1)
-        assertFalse(UpdateCheckPrefs.shouldAutoCheck(context, sameDayLater))
-    }
+    fun `the day is still stored under the pre-public file name and key`() {
+        // An app that upgrades from a version where this lived in an internal object must keep
+        // its throttle — renaming either the prefs file or the key would silently let every
+        // install check once more the first time it launches after the upgrade.
+        policyAt(day1).markAutoChecked()
 
-    @Test
-    fun `next day after marking checked allows auto check again`() {
-        UpdateCheckPrefs.markChecked(context, day1)
-        assertTrue(UpdateCheckPrefs.shouldAutoCheck(context, nextDay))
+        val raw = context.getSharedPreferences("io.sanato.updatechecker.prefs", Context.MODE_PRIVATE)
+        assertEquals("2023-11-14", raw.getString("last_auto_check_date", null))
+        assertEquals(
+            "io.sanato.updatechecker.prefs",
+            SharedPreferencesAutoCheckStore.DEFAULT_PREFS_NAME,
+        )
     }
 
     @Test
     fun `no skipped version by default`() {
-        assertNull(UpdateCheckPrefs.skippedVersionCode(context))
+        assertNull(AutoCheckPolicy(context).skippedVersionCode)
     }
 
     @Test
-    fun `skipVersion persists the version code`() {
-        UpdateCheckPrefs.skipVersion(context, 42L)
-        assertEquals(42L, UpdateCheckPrefs.skippedVersionCode(context))
-    }
+    fun `the module-internal adapter still delegates to the policy`() {
+        // Nothing in the SDK was rewritten to go through the public type; these four are what
+        // UpdateChecker and the update dialog call. If the adapter ever stops delegating, a host
+        // reading through AutoCheckPolicy would see a different answer than the SDK acts on.
+        assertTrue(UpdateCheckPrefs.shouldAutoCheck(context, day1))
+        UpdateCheckPrefs.markChecked(context, day1)
+        UpdateCheckPrefs.skipVersion(context, 7L)
 
-    @Test
-    fun `skipVersion overwrites a previously skipped version`() {
-        UpdateCheckPrefs.skipVersion(context, 42L)
-        UpdateCheckPrefs.skipVersion(context, 50L)
-        assertEquals(50L, UpdateCheckPrefs.skippedVersionCode(context))
+        assertFalse(UpdateCheckPrefs.shouldAutoCheck(context, sameDayLater))
+        assertEquals(7L, UpdateCheckPrefs.skippedVersionCode(context))
+        assertEquals(7L, AutoCheckPolicy(context).skippedVersionCode)
+        assertEquals("2023-11-14", AutoCheckPolicy(context).lastAutoCheckDay)
+        assertFalse(policyAt(sameDayLater).shouldAutoCheck())
     }
 }

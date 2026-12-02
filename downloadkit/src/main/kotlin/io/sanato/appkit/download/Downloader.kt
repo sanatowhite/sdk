@@ -24,13 +24,33 @@ import okhttp3.OkHttpClient
 import kotlin.time.Duration
 
 /**
- * Public entry point. One process-wide instance per [Context] (see
- * [getInstance]) — same singleton-accessor shape as
- * [android.app.DownloadManager]/`androidx.work.WorkManager`, and necessary
- * for the same reason: `notify.DownloadService` is instantiated by the OS,
- * not by application code, so it has no constructor-injection path to reach
- * whichever [Downloader] the rest of the app is using — it has to look one
- * up by a well-known accessor instead.
+ * Public entry point. Two ways in, and they differ in one thing only — how
+ * many instances exist:
+ *
+ *  - [getInstance] is the **convenience** for an app that wants exactly one
+ *    downloader, process-wide. Same accessor shape as
+ *    [android.app.DownloadManager]/`androidx.work.WorkManager`, and necessary
+ *    for the same reason: `notify.DownloadService` is instantiated by the OS,
+ *    not by application code, so it has no constructor-injection path to reach
+ *    whichever [Downloader] the rest of the app is using — it looks one up via
+ *    [getInstance]. A transfer on any *other* instance therefore has no
+ *    foreground service behind it.
+ *  - The public `Downloader(context, config, …)` constructor creates an
+ *    **independent** instance with its own queue, task store and coroutine
+ *    scope. Two instances never share task state: an in-flight task of one is
+ *    invisible to [tasks] of the other. Use it for a second, isolated transfer
+ *    lane (a demo with two labs, a test harness, a single-purpose module with
+ *    its own cache directory).
+ *
+ * Everything is per-instance: the queue, the on-disk [store.TaskStore], the
+ * scope. What is *shared* when you build a second instance: the
+ * [OkHttpClient] you hand in (pass a separate derived client if the two lanes
+ * should not compete for one dispatcher), the app-wide notification channel
+ * and the single aggregate notification id — and the service itself, which
+ * only ever drives [getInstance]'s task list.
+ *
+ * ⚠️ Two instances pointed at the same [DownloadConfig.downloadDir] will fight
+ * over the same `.part`/`.meta` files: give each one its own directory.
  *
  * Construction takes a real [Context] and wires a real [OkHttpClient] +
  * on-disk [store.TaskStore] + `queue.DownloadQueue`; the actual transfer work
@@ -44,6 +64,28 @@ class Downloader internal constructor(
     internal val notifier: DownloadNotifier,
     private val notificationsEnabled: Boolean,
 ) {
+    /**
+     * Host-facing constructor: an independent downloader with an explicit
+     * [DownloadConfig], no process-wide state involved.
+     *
+     * Prefer [getInstance] when the app needs the foreground-service +
+     * notification path (`config.notificationsEnabled = true` with a service
+     * the OS can resume), because [notify.DownloadService] can only look up
+     * the singleton. See this class's KDoc for what two live instances share
+     * and for the one rule that matters: one `downloadDir` per instance.
+     */
+    constructor(
+        context: Context,
+        config: DownloadConfig = DownloadConfig.default(context),
+        client: OkHttpClient = downloadOkHttpClient(HttpClientFactory.okHttpClient()),
+        notifier: DownloadNotifier? = null,
+    ) : this(
+        context.applicationContext,
+        newQueue(config, client),
+        notifier ?: AndroidDownloadNotifier(context.applicationContext),
+        config.notificationsEnabled,
+    )
+
     /** Every known task, most recently changed first is *not* guaranteed — this is queue order, not history order. */
     val tasks: StateFlow<List<DownloadTask>> get() = queue.tasks
 
@@ -108,7 +150,8 @@ class Downloader internal constructor(
          * `WorkManager.getInstance`. A consumer that needs a specific
          * configuration should call this once, early (e.g. from
          * `Application.onCreate`), before any other call site can race it with
-         * defaults.
+         * defaults. For an independent instance instead, use the public
+         * `Downloader(context, config, …)` constructor.
          */
         fun getInstance(
             context: Context,
@@ -117,31 +160,22 @@ class Downloader internal constructor(
             notifier: DownloadNotifier? = null,
         ): Downloader =
             instance ?: synchronized(this) {
-                instance ?: create(context.applicationContext, config, client, notifier).also { instance = it }
+                instance ?: Downloader(context.applicationContext, config, client, notifier).also { instance = it }
             }
 
-        private fun create(
-            appContext: Context,
+        private fun newQueue(
             config: DownloadConfig,
             client: OkHttpClient,
-            notifier: DownloadNotifier?,
-        ): Downloader {
+        ): DownloadQueue {
             val store = TaskStore(config.downloadDir)
             val engine = OkHttpDownloadEngine(client)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val queue =
-                DownloadQueue(
-                    scope = scope,
-                    config = config,
-                    store = store,
-                    engine = engine,
-                    initialTasks = store.loadAll(),
-                )
-            return Downloader(
-                appContext,
-                queue,
-                notifier ?: AndroidDownloadNotifier(appContext),
-                config.notificationsEnabled,
+            return DownloadQueue(
+                scope = scope,
+                config = config,
+                store = store,
+                engine = engine,
+                initialTasks = store.loadAll(),
             )
         }
 

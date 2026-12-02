@@ -31,7 +31,7 @@
 | `DownloadRetryPolicy` | `struct`：`maxAttempts: Int`（钳到 `>= 1`，默认 3）、`baseDelaySeconds: Double`（默认 0.5）；`func delaySeconds(attempt: Int) -> Double` | 每任务的重试预算 | 退避是 `base * 2^(attempt-1)`，**没有抖动**（与 Android 不同，见差异） |
 | `DownloadError` | `enum { http(code:); network(any Error); io(any Error); unexpectedResponse(httpCode:detail:); checksumMismatch(expected:actual:); cancelled; maxAttemptsExceeded(attempts:underlying:) }` | 失败分类 | `LocalizedError` |
 | `DownloadState` | `enum { queued; running(bytesDownloaded:totalBytes:); paused(…); completed(fileURL:totalBytes:); failed(error:bytesDownloaded:totalBytes:); canceled }` | 任务状态 | `.failed` **不是**终态（`.part` 还在，可 `resume`）；只有 `.completed`/`.canceled` 是终态 |
-| `DownloadState.progress` | `var progress: Double?` | `0...1` | 总大小未知（`total <= 0`）时 `nil`；`.queued`/`.canceled` 也是 `nil` |
+| `DownloadState.progress` | `var progress: Double?` | `0...1` | **`.queued`/`.running`/`.paused`/`.failed`/`.completed` 都读得到**（暂停的任务仍然要画进度条，值是暂停那一刻的）；总大小未知（`total <= 0`）时 `nil`；`.queued`/`.canceled` 也是 `nil` |
 | `DownloadTask` | `struct { let id: String; let request: DownloadRequest; var state: DownloadState }` | 一行任务 | — |
 | `DownloadSummary` | `struct`：`activeCount`、`queuedCount`（**iOS 独有**）、`totalCount`、`overallPercent`、`canPause`、`canResume`；`init(…, queuedCount: Int = 0)`；`static func make(from tasks: [DownloadTask]) -> DownloadSummary` | 队列级汇总，纯函数 | `overallPercent` 与 Android 逐字对齐：只算 `.running`、任一 running 总大小未知即 `-1`、其余按**字节加权**整数截断 |
 | `FileChecksum` | `static func sha256Hex(of url: URL) throws -> String` / `static func sha256Hex(of data: Data) -> String` | 校验 | 按 1 MiB 分块流式算，不把多 GB 文件读进内存 |
@@ -71,6 +71,7 @@
 13. **`overallPercent` 的口径不能改**：只算 `.running`；任一 running 的 `total <= 0` → 整体 `-1`；否则 `Int((sum(done) * 100) / sum(total))`（**整数截断**，不是四舍五入）。两端展示同一个数字，公式不同会被当成 bug。
 14. **通知要合并。** `publish()` 丢掉与上一个**完全相同**的 summary（一个任务完成会同时"释放槽位 + 启动下一个"，不合并就会给用户一个从未存在过的状态发两次通知）；队列彻底空闲（`activeCount == 0 && queuedCount == 0 && !canResume`）时调 `notifier.clear()`。
 15. **`enqueue` 不启动传输。** 这个拆分正是"`enqueue` 能先告诉你'有 `.part`，可续传'"的原因。
+16. **`progress` 在 `.paused` 上也必须可读，且等于暂停那一刻的值。** `DownloadState.paused` 带着 `bytesDownloaded`/`totalBytes`，`progress` 与 `.running` 走同一条公式——暂停把一个正在动的进度条冻住，不是把它清零。宿主列表里暂停中的行仍然要显示"已下 50%"。Android 侧的 `DownloadState.Paused` 有同一个访问器（同一轮改动加上去的）；两边唯一的差别是**未知总大小的哨兵**：iOS 是 `nil`，Android 是 `-1f`。
 
 ## 最小用法（可直接复制）
 
@@ -158,13 +159,14 @@ swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadSummaryPercen
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadRequestTests'"            # 2 个：taskID 稳定性与差异化
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloaderStateTests'"            # 1 个：.part 存在 → enqueue 返回 .paused + 字节数
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadSummaryTests'"            # 3 个：活跃/可续传计数、未知 → -1、progress 不除零
+swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadProgressTests'"           # 3 个：暂停 50/100 → 0.5、未知总大小 → nil、真传输里 pause 后进度不丢
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FileChecksumTests'"               # 2 个：标准 "abc" 向量、错误带 expected/actual
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadRetryPolicyTests'"        # 2 个：指数退避、maxAttempts 下限
 ```
 
 成功判据：`Executed N tests, with 0 failures`。
 
-- 测试文件：`Tests/AppKitDownloadKitTests/{DownloadQueueTests,DownloadSummaryTests,DownloadKitTests}.swift`。并发用例全部用 `ControlledTransport` + `TestGate`（可控闸门）驱动，**没有 `Task.sleep` 赌时序**；`baseDelaySeconds: 0` 让重试可观察。
+- 测试文件：`Tests/AppKitDownloadKitTests/{DownloadQueueTests,DownloadSummaryTests,DownloadKitTests,DownloadProgressTests}.swift`。并发用例全部用 `ControlledTransport` + `TestGate`（可控闸门）驱动，**没有 `Task.sleep` 赌时序**；`baseDelaySeconds: 0` 让重试可观察。
 - **没测到的**（改这些地方要补）：
   - `URLSessionDownloadTransport` 整体：真 HTTP、`Range` 请求头、`200`-on-resume 拒绝、`Content-Range` 起点校验、`OpenHandlingTruncation`、取消时 `onTermination` 真的 cancel task。`parseContentRange` 是 `internal` 且**没有任何单测**（输入如 `bytes 100-999/1000`、`bytes 100-999/*`）。
   - `checksumMismatch` 的**端到端**路径（只测了错误的 `localizedDescription` 文案，没有一次"下完但 hash 不对 → 不重试"的队列用例）。
@@ -185,3 +187,4 @@ swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadRetryPolicyTe
 8. **重试退避没有抖动**（见"已知缺口"）。
 9. **`allowsMetered` 语义缺失**：Android 真的用它判断蜂窝网络，iOS 只是存着。
 10. **没有 `tasks: StateFlow` / `observe(id): Flow`**：iOS 侧只有快照属性（`allTasks`/`task(id:)`/`summary`）与 `DownloadNotifier` 回调。宿主做进度条要自己加一层（轮询，或把 `notifyProgress` 当刷新信号）。这是本轮**没有做**的东西，不是等价物——写新 UI 时别去找 `observe`。
+11. **`progress` 的未知总大小哨兵不同：iOS `nil`，Android `-1f`。** 语义一致（"不知道总大小，画不了进度"），表达不同——iOS 用 `Double?`，Android 用 `Float` 加哨兵值。另外 iOS 的 `progress` 做了 `min(1, …)` 上限（服务端报错字节数时进度条不会溢出），`.completed` 直接返回 `1`；Android 的 `DownloadState.Completed` 目前**没有** `progress` 访问器，只有 `Completed.totalBytes`。这三处是形状差异，不是口径差异 —— 别为了"对齐"把 `nil` 改成 `-1`（Swift 里 `-1` 会被当成 0 之前的值画出来）。

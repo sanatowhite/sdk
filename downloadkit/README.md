@@ -64,6 +64,52 @@ val downloader = Downloader.getInstance(context, config = config)
 只在进程首次调用时生效。想要自定义配置，在 `Application.onCreate()` 里尽早
 调一次；晚于其他调用方的 `getInstance()` 调用不会改变已经创建的实例。
 
+### 多个 `Downloader` 实例(两个互不干扰的下载通道)
+
+`getInstance()` 只是"进程内一个"的便利入口。需要第二个隔离实例时直接用公开
+构造函数——每个实例有自己的队列、自己的磁盘 `TaskStore`、自己的
+`CoroutineScope`：
+
+```kotlin
+val appDownloads = Downloader(
+    context,
+    DownloadConfig(downloadDir = File(context.filesDir, "downloads")),
+)
+val modelDownloads = Downloader(
+    context,
+    DownloadConfig(
+        downloadDir = File(context.cacheDir, "model-downloads"),  // 必须不同目录
+        maxConcurrent = 1,                                        // 独立并发上限
+        notificationsEnabled = false,
+    ),
+)
+// 一个实例的在途任务不会出现在另一个实例的 tasks 里。
+```
+
+**什么时候用哪个**
+
+- 用 `getInstance()`：App 的"主下载"。它是一切共享设施的锚点——`DownloadService`
+  由系统实例化,只能按 `getInstance()` 找回实例,所以**前台服务+通知只驱动
+  单例的那条队列**。
+- 用构造函数：测试夹具、Demo 里两条独立传输通道、某个模块自己的私有缓存目录、
+  需要不同并发/重试策略的第二条通道。
+
+**共享的 / 不共享的**
+
+| | 说明 |
+|---|---|
+| 不共享 | 队列、任务表(`tasks`)、`.part`/`.meta` 落盘目录、协程作用域、并发上限、重试策略 |
+| 共享 | 你传进去的 `OkHttpClient`(同一条连接池/dispatcher 会互相排队,需要彻底隔离就各自 `downloadOkHttpClient(...)` 派生);通知渠道与那条聚合通知 id;`DownloadService` 本身(只服务单例) |
+
+⚠️ **两个实例绝不能指向同一个 `downloadDir`**——它们会争抢同一批 `.part`/`.meta`
+文件,任务表也会互相覆盖。目录唯一性是"第二个实例安全"的唯一前提。
+
+### 进度
+
+`Running`、`Paused`、`Completed` 都有 `progress: Float`，语义完全一致：已下载
+比例,`-1f` 表示服务端还没给出总大小。不用自己写 `if (total > 0) … else -1f`
+这种helper——暂停态正是要画进度条的时候,`Completed` 在知道总大小时恒为 `1f`。
+
 ### 暂停 / 恢复 / 取消
 
 ```kotlin
@@ -89,9 +135,11 @@ downloader.cancelAll()
 
 - `Downloader` — 门面。`tasks: StateFlow<List<DownloadTask>>`、
   `enqueue`/`pause`/`resume`/`cancel`/`cancelAll`/`observe`、
-  `hasNotificationPermission()`、`companion.getInstance()`/`downloadOkHttpClient()`。
+  `hasNotificationPermission()`、公开构造器 `Downloader(context, config, client, notifier)`
+  (独立实例)、`companion.getInstance()`(进程单例)/`downloadOkHttpClient()`。
 - `DownloadRequest` — `url`/`fileName`/`destDir`/`sha256`/`headers`/`allowMetered`/`priority`。
 - `DownloadTask` / `DownloadState`（`Queued`/`Running`/`Paused`/`Completed`/`Failed`/`Canceled`，sealed）。
+  `Running`/`Paused`/`Completed` 都有 `progress: Float`（`-1f` = 总大小未知）。
 - `DownloadConfig` / `DownloadRetryPolicy`。
 - `DownloadError`（sealed，`Http`/`Network`/`Io`/`UnexpectedResponse`/`ChecksumMismatch`/`Canceled`/`MaxRetriesExceeded`/`Unknown`）。
 - `notify.DownloadNotifier` — 通知栏渲染接口，`notify.AndroidDownloadNotifier` 是默认实现，均可替换。

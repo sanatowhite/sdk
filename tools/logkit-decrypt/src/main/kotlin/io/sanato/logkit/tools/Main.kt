@@ -1,5 +1,6 @@
 package io.sanato.logkit.tools
 
+import io.sanato.logkit.format.LogFileDecoder
 import io.sanato.logkit.format.LogRecordData
 import java.io.File
 import java.io.PrintStream

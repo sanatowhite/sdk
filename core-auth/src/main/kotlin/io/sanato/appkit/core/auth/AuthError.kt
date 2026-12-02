@@ -31,6 +31,19 @@ sealed class AuthError(
         cause: Throwable? = null,
     ) : AuthError("No such account", cause)
 
+    /**
+     * The password was **right**, but the account hasn't confirmed its email address yet.
+     *
+     * Deliberately distinct from [InvalidCredentials]: reporting a pending confirmation as a
+     * credential failure sends the user off to retype a password that works, when the only
+     * recovery path is "resend the verification email and click the link". Backends answer
+     * this only for a caller who already proved the password (or just signed up), so it does
+     * not widen the enumeration surface the way [InvalidCredentials] shrinks it.
+     */
+    class EmailNotVerified(
+        cause: Throwable? = null,
+    ) : AuthError("Email address not verified", cause)
+
     class UserDisabled(
         cause: Throwable? = null,
     ) : AuthError("Account disabled", cause)

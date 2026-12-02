@@ -4,6 +4,7 @@ import io.sanato.logkit.format.Envelope
 import io.sanato.logkit.format.FileHeader
 import io.sanato.logkit.format.FileHeaderCodec
 import io.sanato.logkit.format.FrameCodec
+import io.sanato.logkit.format.LogFileDecoder
 import io.sanato.logkit.format.LogRecordData
 import io.sanato.logkit.format.RecordCodec
 import org.junit.Assert.assertEquals

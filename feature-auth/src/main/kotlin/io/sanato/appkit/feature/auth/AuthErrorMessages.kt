@@ -31,6 +31,12 @@ fun authErrorMessage(error: AuthError): String =
             stringResource(R.string.appkit_auth_error_user_disabled)
         }
 
+        // The password was right; the account just hasn't clicked the verification link. Never fold
+        // this into invalid_credentials — that sends the user off to retype a working password.
+        is AuthError.EmailNotVerified -> {
+            stringResource(R.string.appkit_auth_error_email_not_verified)
+        }
+
         is AuthError.EmailAlreadyInUse -> {
             stringResource(R.string.appkit_auth_error_email_in_use)
         }

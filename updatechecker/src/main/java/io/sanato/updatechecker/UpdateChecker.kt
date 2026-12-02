@@ -30,8 +30,11 @@ class UpdateChecker internal constructor(
                         UpdateResult.UpToDate
                     }
                 } catch (e: Exception) {
-                    return@withContext UpdateResult.Error(e.message ?: "Unknown error")
+                    UpdateResult.Error(e.message ?: "Unknown error")
                 }
+            // The attempt counts even when it failed. Leaving the day's budget unspent would make
+            // a broken endpoint cost one request per launch instead of one per day; whether to
+            // retry earlier than that is the host's call, not a side effect of a thrown exception.
             UpdateCheckPrefs.markChecked(context)
             result
         }
@@ -46,7 +49,19 @@ class UpdateChecker internal constructor(
     }
 
     companion object {
+        /**
+         * `true` when the once-a-day rule still allows an automatic check. Delegates to the
+         * default [AutoCheckPolicy]; a host that needs to drive the day boundary should construct
+         * a policy with an injected clock instead.
+         */
         fun shouldAutoCheck(context: Context): Boolean = UpdateCheckPrefs.shouldAutoCheck(context)
+
+        /**
+         * Spend today's automatic-check budget without running [check]. For hosts that perform
+         * their own request and only want the throttle to stay honest — including after a failed
+         * attempt, which is why [check] calls it on the error path too.
+         */
+        fun markAutoChecked(context: Context) = UpdateCheckPrefs.markChecked(context)
 
         fun showUpdateDialog(
             activity: android.app.Activity,

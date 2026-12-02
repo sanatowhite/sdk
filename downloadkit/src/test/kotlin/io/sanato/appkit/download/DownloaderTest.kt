@@ -6,11 +6,13 @@ import io.sanato.appkit.core.net.RetryInterceptor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -23,6 +25,14 @@ class DownloaderTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    private lateinit var server: MockWebServer
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+    }
+
     private fun config() = DownloadConfig(downloadDir = tempFolder.newFolder(), notificationsEnabled = false)
 
     @After
@@ -30,6 +40,7 @@ class DownloaderTest {
         // See Downloader.resetForTesting's KDoc — without this, tests sharing a
         // Robolectric sandbox would leak each other's Downloader singleton.
         Downloader.resetForTesting()
+        server.close()
     }
 
     @Test
@@ -89,5 +100,38 @@ class DownloaderTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `two instances with different configs do not share queue state`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val first =
+            Downloader(context, DownloadConfig(downloadDir = tempFolder.newFolder("a"), notificationsEnabled = false))
+        val second =
+            Downloader(context, DownloadConfig(downloadDir = tempFolder.newFolder("b"), notificationsEnabled = false))
+
+        // No response is enqueued on the server, so the transfer stays in flight
+        // for as long as we need to look at both task lists.
+        val id =
+            first.enqueue(
+                DownloadRequest(url = server.url("/inflight.bin").toString(), fileName = "inflight.bin"),
+            )
+        runBlocking {
+            withTimeout(5_000) {
+                while (first.tasks.value.none { it.id == id }) delay(10)
+            }
+        }
+
+        val inFlight = first.tasks.value.first { it.id == id }
+        assertTrue(
+            "expected a non-terminal state, was ${inFlight.state}",
+            inFlight.state is DownloadState.Queued || inFlight.state is DownloadState.Running,
+        )
+        // The whole point: independent queues, independent task stores, independent scopes.
+        assertTrue("second instance must not see first's task", second.tasks.value.isEmpty())
+        assertEquals(0, second.tasks.value.count { it.id == id })
+
+        first.cancelAll()
+        second.cancelAll()
     }
 }
