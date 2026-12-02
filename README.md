@@ -63,74 +63,86 @@ dependencies {
 
 | Module | What it is | Notes |
 |---|---|---|
-| [`:updatechecker`](updatechecker/README.md) | In-app update check → download → SHA-256 verify → install. Zero third-party dependencies beyond `core-ktx`/`coroutines-android`. | Zero internal dependencies — usable completely on its own. |
-| [`:backupkit`](backupkit/README.md) | Self-describing encrypted backup container format (SBK1) + zip packaging + upload/snapshot/restore orchestration + a GMS-free SAF `RemoteBackupStore`. Read-only legacy decoder for three prior formats. Zero third-party dependencies beyond `coroutines-android`. | Zero internal dependencies. Passphrase is fully host-injected — the SDK never manages key material sourcing. |
-| [`:backupkit-drive`](backupkit-drive/README.md) | Google Drive REST v3 `RemoteBackupStore` implementation + GMS Authorization API wrapper. | Depends on `:backupkit`. Vendor-backed module (see its README's "为什么这个模块可以带三方依赖" and ADR 0011) — no GMS type ever appears in its public signatures. |
-| [`:logkit`](logkit/README.md) | Multi-threaded, order-consistent, compressed-and-encrypted rolling log SDK (5MB budget, oldest-first eviction) + an offline decrypt CLI (`tools/logkit-decrypt`). Zero third-party dependencies. | **Not** in the published `sdkModules` set (see CLAUDE.md's "five `:logkit` rules") — copy the module directory; run `scripts/logkit-keygen.sh` and swap the built-in public key before shipping anything real. |
-| [`:core-common`](core-common/README.md) | Shared result/UI-state types, coroutine dispatcher qualifiers, `AppBuildInfo`. | Depended on by almost everything else; depends on nothing. |
-| [`:core-init`](core-init/README.md) | `AppInitializer`/`AppInitializers`/`FirstFrame` startup orchestration, framework-agnostic. | Pairs with `:core-init-hilt` for a ready-to-use `Application` base class. |
-| [`:core-ui`](core-ui/README.md) | M3 theme (dynamic color), spacing tokens, loading/empty/error state components, page scaffolding. | Only depends on `:core-common`. No `apiCheck` (Compose compiler version drift is noise — see ADR 0009). |
-| [`:core-net`](core-net/README.md) | OkHttp/Retrofit setup, retry policy, `NetworkMonitor`, `safeApiCall` error wrapping. | Only depends on `:core-common`. |
-| [`:core-data`](core-data/README.md) | DataStore Preferences-backed user settings (theme, notifications, telemetry (opt-out), consent version). | Interface-only (`UserSettingsRepository`); pair with `:core-data-hilt` for the default DataStore implementation. |
-| [`:core-telemetry`](core-telemetry/README.md) | Startup timing, jank (JankStats), crash/ANR capture, memory sampling, behind a pluggable `Telemetry` abstraction. | Only depends on `:core-common`/`:core-init`. Firebase backend is a separate, optional module. |
-| [`:core-auth`](core-auth/README.md) | Provider-agnostic login interfaces — `AuthRepository`/`AuthUser`/`AuthState`/`AuthError`/`AuthTokenProvider` for email+password, Google, Apple, and phone-SMS-code sign-in. | Only depends on `:core-common`. No `:core-auth-hilt` companion — its one implementation (`:auth-firebase`) provides the Hilt bindings directly (see ADR 0012). |
-| [`:core-files`](core-files/README.md) | Atomic local file repository — `FileStore` (temp+rename writes, path-traversal-proof keys, size caps), a versioned `ObjectStore<T>` JSON envelope that refuses a *newer* schema, and `DirectoryMigrator` for ordered, retry-on-next-launch storage migrations. | Only depends on `:core-common`. No encryption (that's `:logkit`) and no caching layer — it is the "where do my bytes live" module every forked app was writing by hand. |
-| [`:permissionkit`](permissionkit/README.md) | Permission facade — a pure decision state machine (`NotDetermined/Denied/DeniedPermanently/Restricted/Limited/Unsupported` → `Request/ShowRationaleThenRequest/OpenSettings/DoNothing`) plus a coordinator that **never calls `request()` when the decision is `OpenSettings`**, and AndroidX gateways for camera/microphone/photos/notifications. | Zero internal dependencies (Tier 0), AndroidX only. The decision logic is pure Kotlin, so it is unit-tested without a device — that is the point, because "permanently denied treated as askable again" is the bug this module exists to prevent. |
-| [`:core-i18n`](core-i18n/README.md) | In-app language: BCP-47 parsing + fallback chain (override > system > default, never returning an unsupported tag), RTL detection, and formatting that takes an explicit locale instead of the process default. | Only depends on `:core-common`. The host supplies the persistence (`LanguageStore`) and the applier; the module knows nothing about Activities or Compose. |
-| [`:core-flags`](core-flags/README.md) | Feature flags / remote config — `Flag<T>` declarations + a `Flags` facade with `LocalOverride (debug) > Remote > Cache > Default`, type-mismatch fall-through with diagnostics, and a failed refresh that never blanks the current values. | Only depends on `:core-common`. The host supplies both the remote `FlagSource` and the `FlagCache` (an `ObjectStore` adapter), so it never depends on `:core-files` and a vendor SDK (Remote Config, GrowthBook) never enters the SDK. |
-| **`-hilt` companion modules** | [`core-common-hilt`](core-common-hilt/README.md), [`core-init-hilt`](core-init-hilt/README.md), [`core-data-hilt`](core-data-hilt/README.md), [`core-telemetry-hilt`](core-telemetry-hilt/README.md), [`net-telemetry-hilt`](net-telemetry-hilt/README.md), [`auth-net-hilt`](auth-net-hilt/README.md) | Default Hilt wiring for the capability modules above, as **separate artifacts** — take a capability module without any DI framework lock-in, or add its `-hilt` companion for working Hilt bindings out of the box. `auth-net-hilt` is the second cross-Tier-1 bridge (after `net-telemetry-hilt`): authenticated `OkHttpClient` + WebSocket token provider, bridging `:core-auth` and `:core-net`. See "DI boundary" in `CLAUDE.md` for why this split exists. |
-| [`:telemetry-firebase`](telemetry-firebase/README.md) | Firebase Analytics/Crashlytics implementation of `Telemetry`. `:app`'s default backend. | `:app` ships with a real, working `google-services.json` for a shared demo project by default (see `TEMPLATE.md`) — swap in your own before shipping anything real. |
-| [`:auth-firebase`](auth-firebase/README.md) | Firebase Auth implementation of `:core-auth`'s interfaces — email+password, Google (Credential Manager), Apple (`OAuthProvider`), phone SMS code. | Depends on `:core-auth`. Vendor-backed module (see its README's "为什么这个模块可以带三方依赖" and ADR 0011) — no Firebase/Credential-Manager type ever appears in its public signatures. |
-| [`:debug-tools`](debug-tools/README.md) | In-app Debug Drawer (feature flag overrides, crash/ANR/OOM triggers, log viewer). `debugImplementation` only. | Depends on `:core-telemetry`. |
-| [`:downloadkit`](downloadkit/README.md) | Resumable downloads — HTTP Range resume, bounded-concurrency queue, on-disk checkpointing, optional foreground-service + notification progress. `Downloader.getInstance(context)` entry point. | Depends on `:core-net` — the only `*kit` module that isn't zero-dependency (see ADR 0013). |
-| [`:downloadkit-hilt`](downloadkit-hilt/README.md) | Default Hilt wiring for `Downloader` (`@Singleton`, `@BindsOptionalOf` config/notifier overrides). | Depends on `:downloadkit`/`:core-net`/`:core-common`. |
-| [`:safemodekit`](safemodekit/README.md) | App disguise ("safe mode"): the launcher icon switches to a decoy that opens a web page; the real UI needs a pull-down-and-hold gesture (configurable duration) plus fingerprint/screen-lock verification, and relocks on background/screen-off. `SafeMode.install(app, SafeModeConfig(...))` entry point. | Zero internal dependencies, AndroidX only, pure View (see ADR 0015). Host declares the two launcher `activity-alias`es and draws its own settings UI. |
-| [`:integritykit`](integritykit/README.md) | Runtime self-check — `Integrity.check(context, expected)` answers "is this binary still signed by us" (`Match`/`Mismatch`/`Unknown`, with v3-rotation and multi-signer handling) and "does this device look rooted" (`None`/`Suspicious`/`Strong` over 15 stable signal ids), and returns one `IntegrityReport`. | Zero internal dependencies, AndroidX-free (Tier 0); the judgement is pure Kotlin behind a `SystemProber` seam, so the whole rule set is unit-tested off-device. **Report-only by design** — it raises cost and produces a signal, it is not a security boundary (see its README). |
-| [`:feature-settings`](feature-settings/README.md) | Settings/about/privacy-policy/terms-of-service/consent/What's New pages. Screen (stateless)/Route (Hilt) split. | Standalone import; cross-feature callbacks to `:feature-feedback`/`:feature-licenses`/`:feature-update`/`:feature-auth` are all optional. |
-| [`:feature-feedback`](feature-feedback/README.md) | Feedback page — local email compose with optional screenshot + log attachment. | Own `FileProvider` authority (`${applicationId}.feedback.fileprovider`), self-contained manifest entries. |
-| [`:feature-licenses`](feature-licenses/README.md) | Open-source licenses page, backed by the AboutLibraries Gradle plugin's offline-generated data. | You apply the AboutLibraries plugin yourself; this module only renders. |
-| [`:feature-update`](feature-update/README.md) | Update-check dialog + `UpdateCheckHost` one-line state holder, wired to `:updatechecker`. | Ships with a placeholder update-config URL; override via an optional Hilt binding. |
-| [`:feature-auth`](feature-auth/README.md) | Login UI — sign-in/sign-up/forgot-password/phone-number/phone-code/account screens, `authGraph()` nav entry, `AuthSessionHost` sign-out handling. | Depends on `:core-auth`/`:core-ui`; needs an `AuthRepository` implementation (e.g. `:auth-firebase`) wired in to actually authenticate. |
-| [`:sdk-bom`](sdk-bom/README.md) | `java-platform` — version alignment for every module above. | No code, purely a version constraint list. |
-| [`:benchmark`](benchmark/README.md) / [`:baselineprofile`](baselineprofile/README.md) | Macrobenchmark smoke tests + Baseline Profile generation for `:app`. | Not independently useful, not published — these target `:app` specifically via `targetProjectPath`. |
+| [`:updatechecker`](android/updatechecker/README.md) | In-app update check → download → SHA-256 verify → install. Zero third-party dependencies beyond `core-ktx`/`coroutines-android`. | Zero internal dependencies — usable completely on its own. |
+| [`:backupkit`](android/backupkit/README.md) | Self-describing encrypted backup container format (SBK1) + zip packaging + upload/snapshot/restore orchestration + a GMS-free SAF `RemoteBackupStore`. Read-only legacy decoder for three prior formats. Zero third-party dependencies beyond `coroutines-android`. | Zero internal dependencies. Passphrase is fully host-injected — the SDK never manages key material sourcing. |
+| [`:backupkit-drive`](android/backupkit-drive/README.md) | Google Drive REST v3 `RemoteBackupStore` implementation + GMS Authorization API wrapper. | Depends on `:backupkit`. Vendor-backed module (see its README's "为什么这个模块可以带三方依赖" and ADR 0011) — no GMS type ever appears in its public signatures. |
+| [`:logkit`](android/logkit/README.md) | Multi-threaded, order-consistent, compressed-and-encrypted rolling log SDK (5MB budget, oldest-first eviction) + an offline decrypt CLI (`tools/logkit-decrypt`). Zero third-party dependencies. | **Not** in the published `sdkModules` set (see CLAUDE.md's "five `:logkit` rules") — copy the module directory; run `android/scripts/logkit-keygen.sh` and swap the built-in public key before shipping anything real. |
+| [`:core-common`](android/core-common/README.md) | Shared result/UI-state types, coroutine dispatcher qualifiers, `AppBuildInfo`. | Depended on by almost everything else; depends on nothing. |
+| [`:core-init`](android/core-init/README.md) | `AppInitializer`/`AppInitializers`/`FirstFrame` startup orchestration, framework-agnostic. | Pairs with `:core-init-hilt` for a ready-to-use `Application` base class. |
+| [`:core-ui`](android/core-ui/README.md) | M3 theme (dynamic color), spacing tokens, loading/empty/error state components, page scaffolding. | Only depends on `:core-common`. No `apiCheck` (Compose compiler version drift is noise — see ADR 0009). |
+| [`:core-net`](android/core-net/README.md) | OkHttp/Retrofit setup, retry policy, `NetworkMonitor`, `safeApiCall` error wrapping. | Only depends on `:core-common`. |
+| [`:core-data`](android/core-data/README.md) | DataStore Preferences-backed user settings (theme, notifications, telemetry (opt-out), consent version). | Interface-only (`UserSettingsRepository`); pair with `:core-data-hilt` for the default DataStore implementation. |
+| [`:core-telemetry`](android/core-telemetry/README.md) | Startup timing, jank (JankStats), crash/ANR capture, memory sampling, behind a pluggable `Telemetry` abstraction. | Only depends on `:core-common`/`:core-init`. Firebase backend is a separate, optional module. |
+| [`:core-auth`](android/core-auth/README.md) | Provider-agnostic login interfaces — `AuthRepository`/`AuthUser`/`AuthState`/`AuthError`/`AuthTokenProvider` for email+password, Google, Apple, and phone-SMS-code sign-in. | Only depends on `:core-common`. No `:core-auth-hilt` companion — its one implementation (`:auth-firebase`) provides the Hilt bindings directly (see ADR 0012). |
+| [`:core-files`](android/core-files/README.md) | Atomic local file repository — `FileStore` (temp+rename writes, path-traversal-proof keys, size caps), a versioned `ObjectStore<T>` JSON envelope that refuses a *newer* schema, and `DirectoryMigrator` for ordered, retry-on-next-launch storage migrations. | Only depends on `:core-common`. No encryption (that's `:logkit`) and no caching layer — it is the "where do my bytes live" module every forked app was writing by hand. |
+| [`:permissionkit`](android/permissionkit/README.md) | Permission facade — a pure decision state machine (`NotDetermined/Denied/DeniedPermanently/Restricted/Limited/Unsupported` → `Request/ShowRationaleThenRequest/OpenSettings/DoNothing`) plus a coordinator that **never calls `request()` when the decision is `OpenSettings`**, and AndroidX gateways for camera/microphone/photos/notifications. | Zero internal dependencies (Tier 0), AndroidX only. The decision logic is pure Kotlin, so it is unit-tested without a device — that is the point, because "permanently denied treated as askable again" is the bug this module exists to prevent. |
+| [`:core-i18n`](android/core-i18n/README.md) | In-app language: BCP-47 parsing + fallback chain (override > system > default, never returning an unsupported tag), RTL detection, and formatting that takes an explicit locale instead of the process default. | Only depends on `:core-common`. The host supplies the persistence (`LanguageStore`) and the applier; the module knows nothing about Activities or Compose. |
+| [`:core-flags`](android/core-flags/README.md) | Feature flags / remote config — `Flag<T>` declarations + a `Flags` facade with `LocalOverride (debug) > Remote > Cache > Default`, type-mismatch fall-through with diagnostics, and a failed refresh that never blanks the current values. | Only depends on `:core-common`. The host supplies both the remote `FlagSource` and the `FlagCache` (an `ObjectStore` adapter), so it never depends on `:core-files` and a vendor SDK (Remote Config, GrowthBook) never enters the SDK. |
+| **`-hilt` companion modules** | [`core-common-hilt`](android/core-common-hilt/README.md), [`core-init-hilt`](android/core-init-hilt/README.md), [`core-data-hilt`](android/core-data-hilt/README.md), [`core-telemetry-hilt`](android/core-telemetry-hilt/README.md), [`net-telemetry-hilt`](android/net-telemetry-hilt/README.md), [`auth-net-hilt`](android/auth-net-hilt/README.md) | Default Hilt wiring for the capability modules above, as **separate artifacts** — take a capability module without any DI framework lock-in, or add its `-hilt` companion for working Hilt bindings out of the box. `auth-net-hilt` is the second cross-Tier-1 bridge (after `net-telemetry-hilt`): authenticated `OkHttpClient` + WebSocket token provider, bridging `:core-auth` and `:core-net`. See "DI boundary" in `CLAUDE.md` for why this split exists. |
+| [`:telemetry-firebase`](android/telemetry-firebase/README.md) | Firebase Analytics/Crashlytics implementation of `Telemetry`. `:app`'s default backend. | `:app` ships with a real, working `google-services.json` for a shared demo project by default (see `TEMPLATE.md`) — swap in your own before shipping anything real. |
+| [`:auth-firebase`](android/auth-firebase/README.md) | Firebase Auth implementation of `:core-auth`'s interfaces — email+password, Google (Credential Manager), Apple (`OAuthProvider`), phone SMS code. | Depends on `:core-auth`. Vendor-backed module (see its README's "为什么这个模块可以带三方依赖" and ADR 0011) — no Firebase/Credential-Manager type ever appears in its public signatures. |
+| [`:debug-tools`](android/debug-tools/README.md) | In-app Debug Drawer (feature flag overrides, crash/ANR/OOM triggers, log viewer). `debugImplementation` only. | Depends on `:core-telemetry`. |
+| [`:downloadkit`](android/downloadkit/README.md) | Resumable downloads — HTTP Range resume, bounded-concurrency queue, on-disk checkpointing, optional foreground-service + notification progress. `Downloader.getInstance(context)` entry point. | Depends on `:core-net` — the only `*kit` module that isn't zero-dependency (see ADR 0013). |
+| [`:downloadkit-hilt`](android/downloadkit-hilt/README.md) | Default Hilt wiring for `Downloader` (`@Singleton`, `@BindsOptionalOf` config/notifier overrides). | Depends on `:downloadkit`/`:core-net`/`:core-common`. |
+| [`:safemodekit`](android/safemodekit/README.md) | App disguise ("safe mode"): the launcher icon switches to a decoy that opens a web page; the real UI needs a pull-down-and-hold gesture (configurable duration) plus fingerprint/screen-lock verification, and relocks on background/screen-off. `SafeMode.install(app, SafeModeConfig(...))` entry point. | Zero internal dependencies, AndroidX only, pure View (see ADR 0015). Host declares the two launcher `activity-alias`es and draws its own settings UI. |
+| [`:integritykit`](android/integritykit/README.md) | Runtime self-check — `Integrity.check(context, expected)` answers "is this binary still signed by us" (`Match`/`Mismatch`/`Unknown`, with v3-rotation and multi-signer handling) and "does this device look rooted" (`None`/`Suspicious`/`Strong` over 15 stable signal ids), and returns one `IntegrityReport`. | Zero internal dependencies, AndroidX-free (Tier 0); the judgement is pure Kotlin behind a `SystemProber` seam, so the whole rule set is unit-tested off-device. **Report-only by design** — it raises cost and produces a signal, it is not a security boundary (see its README). |
+| [`:feature-settings`](android/feature-settings/README.md) | Settings/about/privacy-policy/terms-of-service/consent/What's New pages. Screen (stateless)/Route (Hilt) split. | Standalone import; cross-feature callbacks to `:feature-feedback`/`:feature-licenses`/`:feature-update`/`:feature-auth` are all optional. |
+| [`:feature-feedback`](android/feature-feedback/README.md) | Feedback page — local email compose with optional screenshot + log attachment. | Own `FileProvider` authority (`${applicationId}.feedback.fileprovider`), self-contained manifest entries. |
+| [`:feature-licenses`](android/feature-licenses/README.md) | Open-source licenses page, backed by the AboutLibraries Gradle plugin's offline-generated data. | You apply the AboutLibraries plugin yourself; this module only renders. |
+| [`:feature-update`](android/feature-update/README.md) | Update-check dialog + `UpdateCheckHost` one-line state holder, wired to `:updatechecker`. | Ships with a placeholder update-config URL; override via an optional Hilt binding. |
+| [`:feature-auth`](android/feature-auth/README.md) | Login UI — sign-in/sign-up/forgot-password/phone-number/phone-code/account screens, `authGraph()` nav entry, `AuthSessionHost` sign-out handling. | Depends on `:core-auth`/`:core-ui`; needs an `AuthRepository` implementation (e.g. `:auth-firebase`) wired in to actually authenticate. |
+| [`:sdk-bom`](android/sdk-bom/README.md) | `java-platform` — version alignment for every module above. | No code, purely a version constraint list. |
+| [`:benchmark`](android/benchmark/README.md) / [`:baselineprofile`](android/baselineprofile/README.md) | Macrobenchmark smoke tests + Baseline Profile generation for `:app`. | Not independently useful, not published — these target `:app` specifically via `targetProjectPath`. |
 
-`checks/consumer-smoke/` (see its own README) is a separate, non-published Gradle project that exercises every module above against real published coordinates — read it if you want to see a complete, minimal example of consuming this SDK from outside the repo.
+`android/checks/consumer-smoke/` (see its own README) is a separate, non-published Gradle project that exercises every module above against real published coordinates — read it if you want to see a complete, minimal example of consuming this SDK from outside the repo.
 
 ## Repository layout
 
 ```
-android-app-template/
-├── app/                    -- the template shell; most of what you customize after forking
-├── core-common/ core-init/ core-ui/ core-net/ core-data/ core-telemetry/ core-auth/
-├── core-files/ core-flags/  -- atomic local file store + feature flags (assembly layer)
-├── core-common-hilt/ core-init-hilt/ core-data-hilt/ core-telemetry-hilt/ net-telemetry-hilt/ auth-net-hilt/
-├── debug-tools/            -- debugImplementation only, zero release residue
-├── telemetry-firebase/     -- :app's default telemetry backend
-├── auth-firebase/          -- :app's Firebase Auth implementation of :core-auth
-├── feature-settings/ feature-feedback/ feature-licenses/ feature-update/ feature-auth/
-├── sdk-bom/                -- java-platform version alignment
-├── updatechecker/          -- standalone update-check SDK, zero internal dependencies
-├── backupkit/              -- standalone backup/restore SDK (SBK1 format + orchestration + SAF)
-├── backupkit-drive/        -- Google Drive RemoteBackupStore for :backupkit, vendor-backed module
-├── downloadkit/ downloadkit-hilt/  -- resumable download SDK (depends on :core-net, see ADR 0013) + its Hilt wiring
-├── safemodekit/            -- app disguise / safe mode SDK, zero internal dependencies (ADR 0015)
-├── permissionkit/          -- permission decision state machine + gateways, zero internal dependencies
-├── integritykit/           -- runtime self-check (own signature + root heuristics), report-only, zero internal dependencies
-├── logkit/                 -- second standalone SDK (encrypted rolling logs), not published yet
-├── tools/logkit-decrypt/   -- pure-JVM offline decrypt CLI for :logkit's archive format
-├── checks/consumer-smoke/  -- independent Gradle build verifying published coordinates actually work
+sdk/
+├── android/                -- the whole Gradle build (open THIS directory in Android Studio)
+│   ├── app/                    -- the template shell; most of what you customize after forking
+│   ├── core-common/ core-init/ core-ui/ core-net/ core-data/ core-telemetry/ core-auth/
+│   ├── core-files/ core-flags/  -- atomic local file store + feature flags (assembly layer)
+│   ├── core-i18n/               -- BCP-47 resolution, fallback chain, RTL
+│   ├── core-common-hilt/ core-init-hilt/ core-data-hilt/ core-telemetry-hilt/ net-telemetry-hilt/ auth-net-hilt/
+│   ├── debug-tools/            -- debugImplementation only, zero release residue
+│   ├── telemetry-firebase/     -- :app's default telemetry backend
+│   ├── auth-firebase/          -- :app's Firebase Auth implementation of :core-auth
+│   ├── feature-settings/ feature-feedback/ feature-licenses/ feature-update/ feature-auth/
+│   ├── sdk-bom/                -- java-platform version alignment
+│   ├── updatechecker/          -- standalone update-check SDK, zero internal dependencies
+│   ├── backupkit/              -- standalone backup/restore SDK (SBK1 format + orchestration + SAF)
+│   ├── backupkit-drive/        -- Google Drive RemoteBackupStore for :backupkit, vendor-backed module
+│   ├── downloadkit/ downloadkit-hilt/  -- resumable download SDK (depends on :core-net, see ADR 0013) + its Hilt wiring
+│   ├── safemodekit/            -- app disguise / safe mode SDK, zero internal dependencies (ADR 0015)
+│   ├── permissionkit/          -- permission decision state machine + gateways, zero internal dependencies
+│   ├── integritykit/           -- runtime self-check (own signature + root heuristics), report-only, zero internal dependencies
+│   ├── logkit/                 -- second standalone SDK (encrypted rolling logs), not published yet
+│   ├── tools/logkit-decrypt/   -- pure-JVM offline decrypt CLI for :logkit's archive format
+│   ├── checks/consumer-smoke/  -- independent Gradle build verifying published coordinates actually work
+│   ├── benchmark/ baselineprofile/
+│   ├── build-logic/convention/ -- precompiled Gradle script plugins
+│   ├── config/detekt/          -- detekt ruleset consumed by build-logic
+│   ├── scripts/                -- bootstrap.sh, new-module.sh, dep-graph.sh, logkit-keygen.sh, run-android-demo.sh
+│   ├── gradlew, settings.gradle.kts, build.gradle.kts, gradle/libs.versions.toml
+│   └── ios/                    -- ✗ not here (see below)
 ├── ios/                    -- the iOS mirror (SPM package `SanatoAppKit`): same 4-tier module graph in Swift
-├── benchmark/ baselineprofile/
-├── build-logic/convention/ -- precompiled Gradle script plugins
-├── scripts/                -- bootstrap.sh, new-module.sh, dep-graph.sh, logkit-keygen.sh
-├── docs/adr/                -- architecture decision records
+├── docs/                   -- cross-platform docs: adr/, demo-parity.md, templates/
+├── scripts/                -- compare-demo-matrix.sh (cross-platform) + thin forwarders: bootstrap.sh, …
+├── version.properties      -- single source of truth for BOTH version axes (app + sdk)
+├── .github/workflows/      -- CI (Gradle runs with working-directory: android)
 ├── CLAUDE.md               -- guidance for AI coding assistants working in this repo
+├── AGENTS.md               -- same content, in OpenCode's entry-point filename
 └── TEMPLATE.md             -- fork checklist and removal guide
 ```
 
 ## Building
 
+Everything Gradle runs from `android/` (the iOS half is a separate Swift package, see below):
+
 ```bash
+cd android
 ./gradlew :app:assembleDebug                          # the template app
 ./gradlew :updatechecker:test                         # the standalone SDK module, runs in isolation from everything else
 ./gradlew :backupkit:test :backupkit-drive:test       # backup/restore SDK + its Google Drive companion
@@ -139,7 +151,7 @@ android-app-template/
 JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=probe   # SDK-only build, mirrors what JitPack actually runs
 ```
 
-JDK 17 required. See `CLAUDE.md` for the full command reference and `gradle/gradle-daemon-jvm.properties` if your local daemon can't find it.
+JDK 17 required. See `CLAUDE.md` for the full command reference and `android/gradle/gradle-daemon-jvm.properties` if your local daemon can't find it.
 
 iOS side (`ios/`, source-only SPM package — nothing is published; docs in [`ios/Docs/`](ios/Docs/README.md)):
 

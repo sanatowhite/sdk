@@ -75,7 +75,7 @@ other.
 // settings.gradle: JitPack
 dependencyResolutionManagement { repositories { maven { url 'https://jitpack.io' } } }
 
-// module — <version> is the repo-wide SDK version (gradle/version.properties: sdkVersion)
+// module — <version> is the repo-wide SDK version (version.properties: sdkVersion)
 dependencies { implementation 'com.github.sanatowhite.sdk:integritykit:<version>' }
 ```
 

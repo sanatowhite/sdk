@@ -203,8 +203,8 @@ from outside, and why a row could not simply be "trust the unit tests".
    *Residual gap, stated rather than hidden:* decoding needs the recipient **private** key, so the
    full-decode half runs only when one is available. It is never packaged into an APK — even the
    throwaway one — because "a private key inside the app" is exactly the mistake
-   `logkit/keys/README.md` tells forks to avoid. Instead `run-android-demo.sh` pushes
-   `logkit/keys/debug-private-key.pem` (the key this template deliberately commits) into the app's
+   `android/logkit/keys/README.md` tells forks to avoid. Instead `run-android-demo.sh` pushes
+   `android/logkit/keys/debug-private-key.pem` (the key this template deliberately commits) into the app's
    external files directory, and the row reads it from there. A run without that push (`./gradlew
    installDebug` by hand) asserts the `KEY_MISMATCH` contract plus writer health/export instead, and
    says so in its detail. Verified in both build types.

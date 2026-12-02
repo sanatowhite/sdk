@@ -31,7 +31,7 @@ cd checks/consumer-smoke
 ./gradlew :app:assembleDebug :kits:assembleDebug -PsmokeVersion=0.0.0-smoke
 ```
 
-不传 `-PsmokeVersion` 时,默认读仓库根目录 `gradle/version.properties` 的 `sdkVersion`——本地跑 `publishSdkToMavenLocal`(不传 `-Pversion`)时用的就是这个值,两边自动对上。
+不传 `-PsmokeVersion` 时,默认读仓库根 `version.properties` 的 `sdkVersion`——本地跑 `publishSdkToMavenLocal`(不传 `-Pversion`)时用的就是这个值,两边自动对上。
 
 ### CI 远程模式(`-PsmokeRemote=true`,用真实 JitPack 坐标)
 

@@ -21,23 +21,30 @@ description = "Known false-positives for this repo"
 # "这个路径下任何东西都免检"——把一份真的 service-account JSON 存成这两个
 # 名字之一（开发者最容易混淆的两个名字），或者把生产私钥覆盖进那个 throwaway
 # 文件，扫描器都看不见。豁免的必须是一份**已知内容**的固件，不是一个位置。
+#
+# ⚠️ 2026-12 起 Android 构建搬进了 android/，但 `detect --log-opts=--all` 扫的是
+# **全历史**——历史 commit 里的路径仍然是旧的 `logkit/...`、`app/...`。所以每条
+# 豁免都要**新旧两行**，只留新路径会让 secret-scan 在历史提交上立刻变红。
 paths = [
   '''^\./?(.*/)?build/.*$''',
   '''^\./?(.*/)?.*\.lock$''',
   # :logkit 的 THROWAWAY 测试密钥对——只用于本仓库的测试和本地验证，不是真正
-  # 发布用的密钥（真正的私钥永不签入，见 scripts/logkit-keygen.sh 与
-  # logkit/keys/README.md）。故意提交是为了让 fork 出去的人能立刻读到自己 dev
-  # build 产出的加密日志。它的两把配对私钥分别在下面这两条里各出现一次。
+  # 发布用的密钥（真正的私钥永不签入，见 android/scripts/logkit-keygen.sh 与
+  # android/logkit/keys/README.md）。故意提交是为了让 fork 出去的人能立刻读到自己
+  # dev build 产出的加密日志。它的两把配对私钥分别在下面这几条里各出现一次。
+  '''^android/logkit/keys/debug-private-key\.pem$''',
   '''^logkit/keys/debug-private-key\.pem$''',
   '''^ios/Tests/Fixtures/golden-p256-private-key\.pem$''',
   # 嵌入的公钥（SPKI DER 字节数组）——公钥不是秘密，但是一长串高熵数字，
   # 通用规则会把它误报成 private key。
+  '''^android/logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey\.kt$''',
   '''^logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey\.kt$''',
   # Firebase 客户端配置里的 api_key 不是需要保密的凭证——按 Google 官方安全
   # 模型，访问控制靠 Firebase Security Rules / App Check / 包名+SHA1 限制，
   # 不是靠这个字符串保密，官方文档明确说明它可以安全地出现在客户端代码与公开
   # 仓库里。这个文件指向一个真实的共享 demo 项目（见 TEMPLATE.md）。
   # gitleaks 的 gcp-api-key 规则对这个模式（AIza...）是通用误报。
+  '''^android/app/google-services\.json$''',
   '''^app/google-services\.json$''',
 ]
 regexes = [

@@ -361,7 +361,7 @@ if (UpdateChecker.shouldAutoCheck(this)) {
 
 这个模块不再单独打 tag——它和其余 18 个 SDK 模块共用同一个发布流程(`sdk-release.yml`,见 ADR 0008),发布新版本的步骤:
 
-1. 改动完成、合并到 `main`,更新 `gradle/version.properties` 的 `sdkVersion=`。
+1. 改动完成、合并到 `main`,更新 `version.properties` 的 `sdkVersion=`。
 2. 打裸 semver tag(不带 `v` 前缀,例如 `1.0.1`)并推送:`git tag 1.0.1 && git push origin 1.0.1`——这会触发 `sdk-release.yml`,一次性构建、验证、发布全部 19 个模块(含 `:updatechecker`)。
 3. 消费方把依赖版本改成新 tag 即可(`com.github.sanatowhite.sdk:updatechecker:1.0.1`),JitPack 会在第一次被请求时自动构建该 tag。
 

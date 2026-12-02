@@ -10,7 +10,7 @@ internal data class AppVersion(
 )
 
 /**
- * 版本号的单一真源是 `gradle/version.properties`，不从 git tag 推导。
+ * 版本号的单一真源是仓库根的 `version.properties`（跨平台共用一层），不从 git tag 推导。
  *
  * 理由：AGP 9 移除了 `applicationVariants`/`variantFilter` 等旧变体 API，
  * 唯一剩下的 variant 级写入点是 `androidComponents.onVariants { variant.outputs... }`，
@@ -20,7 +20,7 @@ internal data class AppVersion(
  * 不依赖任何 AGP 内部产物。
  */
 internal fun Project.readAppVersion(): AppVersion {
-    val file = rootProject.file("gradle/version.properties")
+    val file = rootProject.file("../version.properties")
     if (!file.exists()) return AppVersion(versionCode = 1, versionName = "0.0.1-nogit")
     val props = Properties().apply { file.inputStream().use(::load) }
     val name = props.getProperty("versionName") ?: "0.0.1-nogit"

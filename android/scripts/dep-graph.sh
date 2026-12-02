@@ -5,7 +5,7 @@
 # figure out why some library got pulled in.
 #
 # Usage:
-#   ./scripts/dep-graph.sh :app
+#   ./scripts/dep-graph.sh :app       # 或从仓库根跑 ./android/scripts/dep-graph.sh :app
 #   ./scripts/dep-graph.sh :core-net --configuration debugRuntimeClasspath
 set -euo pipefail
 

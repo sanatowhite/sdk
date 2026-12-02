@@ -149,7 +149,7 @@ swift run logkit-decrypt -h >/dev/null;                                         
 
 - **把整个 `~/Downloads` 扔进去**（Android 和 iOS 的两个归档同时在里头）会得到 `--verify-seq FAILED: duplicate=true` 和退出码 4。这是**正确**行为：两个独立归档的 `seq` 都从 0 开始，`seq` 只在**同一个归档生态**里是全序。要逐档校验就一次传一个文件，或者先按 `fileSeq` 分组。
 - **`keyID` 是归档的属性，不是私钥的属性。** 同一个 App 换过收件方公钥之后，**旧归档只能用旧私钥解**。两份私钥都得留着（`logkit-keygen.swift` 的提示也这么说）。
-- **模板默认的 `BuiltInRecipientKey` 在 iOS 侧没有配对的私钥可用。** 它是模板公钥，私钥从未入库（生成后丢弃）。所以一份**未改密钥**的 iOS build 写出来的归档，仓库里没有任何私钥能解——这跟 Android 不一样（Android 把 throwaway 私钥签进了 `logkit/keys/debug-private-key.pem`，那份**不能**解 iOS 模板归档，实测 keyID 是 `2783815290` vs `3176004453`）。要在 iOS 上调试自己的日志，**必须先跑 `logkit-keygen.swift` 并换掉内置公钥**。
+- **模板默认的 `BuiltInRecipientKey` 在 iOS 侧没有配对的私钥可用。** 它是模板公钥，私钥从未入库（生成后丢弃）。所以一份**未改密钥**的 iOS build 写出来的归档，仓库里没有任何私钥能解——这跟 Android 不一样（Android 把 throwaway 私钥签进了 `android/logkit/keys/debug-private-key.pem`，那份**不能**解 iOS 模板归档，实测 keyID 是 `2783815290` vs `3176004453`）。要在 iOS 上调试自己的日志，**必须先跑 `logkit-keygen.swift` 并换掉内置公钥**。
 - **别在 UI 线程/主线程上跑它。** 它一次把所有文件的记录读进内存再排序输出；一个几万条记录的归档会占几十 MB。它是 CLI，不是后台任务。
 - **别指望它做"部分恢复"以外的修复。** 单帧坏了就丢那一帧并报 `authFailed=1`；文件头坏了整份文件不可用（`--strict` 下变成失败）。没有"猜 header"的模式，也不该有。
 - **`--out` 会覆盖已有文件。** 别写 `--out ~/important.txt`。

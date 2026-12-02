@@ -18,7 +18,7 @@
 # process* — that is what keeps the "this screen rendered" flags alive across the tab tour.
 set -euo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."   # → android/，gradlew 和 :app 都在这里
 
 PKG="io.sanato.apptemplate.debug"
 ACTIVITY="$PKG/io.sanato.apptemplate.MainActivity"
@@ -146,8 +146,8 @@ if ./gradlew :logkit-decrypt:installDist --console=plain -q >/dev/null 2>&1; the
     {
       echo "\$ logkit-decrypt --private-key ios/Tests/Fixtures/golden-p256-private-key.pem \\"
       echo "    --in ios/Tests/Fixtures/android-written-lkf1.logkit --verify-seq"
-      "$CLI" --private-key ios/Tests/Fixtures/golden-p256-private-key.pem \
-        --in ios/Tests/Fixtures/android-written-lkf1.logkit --verify-seq 2>&1 || true
+      "$CLI" --private-key ../ios/Tests/Fixtures/golden-p256-private-key.pem \
+        --in ../ios/Tests/Fixtures/android-written-lkf1.logkit --verify-seq 2>&1 || true
       echo "exit=$?"
     } >"$EVIDENCE_LOCAL"
     "${ADB[@]}" shell mkdir -p "/sdcard/Android/data/$PKG/files" >/dev/null 2>&1 || true

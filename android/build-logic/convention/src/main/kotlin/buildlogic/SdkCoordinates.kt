@@ -9,7 +9,7 @@ internal data class SdkCoordinates(
 )
 
 /**
- * SDK 发布坐标的单一真源：`gradle/version.properties` 的 `sdkGroup` / `sdkVersion`。
+ * SDK 发布坐标的单一真源：仓库根的 `version.properties` 的 `sdkGroup` / `sdkVersion`。
  *
  * ⚠️ group 刻意【不】读 `-Pgroup`：Gradle 会把 `-Pgroup=X` 直接写进 `project.group`
  * （命令行属性覆盖同名 project 属性，这正是现在 `:updatechecker` 留空 groupId 也能
@@ -21,17 +21,18 @@ internal data class SdkCoordinates(
  * 文件里的 `sdkVersion` 只是本地 `publishToMavenLocal` 的兜底 + CI 断言的比对基准。
  */
 internal fun Project.readSdkCoordinates(): SdkCoordinates {
-    val file = rootProject.file("gradle/version.properties")
+    // Android 构建的 rootProject 是 android/，版本号文件在仓库根（跨平台共用一层）。
+    val file = rootProject.file("../version.properties")
     val props = Properties().apply { if (file.exists()) file.inputStream().use(::load) }
     val group =
         props.getProperty("sdkGroup")
-            ?: error("gradle/version.properties is missing sdkGroup=")
+            ?: error("../version.properties is missing sdkGroup=")
 
     // "unspecified" 是 Gradle 对未设置 version 的默认值；-Pversion 传进来时这里已经不是它了。
     val v =
         version.toString().takeUnless { it == Project.DEFAULT_VERSION }
             ?: props.getProperty("sdkVersion")
-            ?: error("gradle/version.properties is missing sdkVersion=")
+            ?: error("../version.properties is missing sdkVersion=")
 
     return SdkCoordinates(group, v)
 }

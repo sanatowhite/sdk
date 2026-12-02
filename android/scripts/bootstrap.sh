@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 #
-# Fork this repo, then run:
+# Fork this repo, then run (from the repo root; android/scripts/ is where this lives,
+# scripts/bootstrap.sh in the root is a thin forwarder for the same command):
 #   ./scripts/bootstrap.sh com.yourcompany.yourapp "Your App Name"
+#
+# ⚠️ 这个脚本假设脚本自己位于 android/scripts/, 所以 REPO_ROOT = android/ ——
+#    所有 descendant 路径(app/、settings.gradle.kts、logkit/)都是相对 android/ 的,
+#    跨平台共享的东西(version.properties、docs/)写成 ../xxx。
 #
 # This renames the template's io.sanato.apptemplate namespace to your own
 # applicationId everywhere it appears (package declarations, imports,
@@ -204,7 +209,7 @@ if [ -f logkit/keys/debug-private-key.pem ]; then
   echo "    那把私钥就在 logkit/keys/debug-private-key.pem（本仓库公开可读），"
   echo "    也就是说你用户的所有日志，任何人拿到本仓库都能解。"
   echo "    发版前必须做："
-  echo "      1) scripts/logkit-keygen.sh --out-dir ~/.logkit-keys"
+  echo "      1) android/scripts/logkit-keygen.sh --out-dir ~/.logkit-keys"
   echo "      2) 把输出的公钥贴进 logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey.kt"
   echo "      3) 删除 logkit/keys/debug-private-key.pem"
   echo "    没做的话，release 流水线会在 :app:verifyRecipientKeyRotation 上直接失败"
@@ -257,7 +262,7 @@ fi
 # 会把 sdkGroup/sdkVersion 一起删掉,导致任何 apply 了
 # sanato.android.library.published 的模块在配置期直接崩——这个脚本自己的
 # smoke test 步骤会当场抓到,但抓到时已经晚了,不如从根上不产生这个 bug。
-perl -pi -e 's/^versionCode=.*$/versionCode=1/; s/^versionName=.*$/versionName=0.1.0/' gradle/version.properties
+perl -pi -e 's/^versionCode=.*$/versionCode=1/; s/^versionName=.*$/versionName=0.1.0/' ../version.properties
 
 # ── Step 5: launcher icon (honest limitation, not a silent no-op) ─
 echo ""
@@ -268,17 +273,18 @@ echo "    Open Android Studio > right-click app/ > New > Image Asset to replace 
 echo ""
 
 # ── Step 6: render the fork's own README from the template ───────
-if [ -f docs/templates/README.app.md ]; then
+if [ -f ../docs/templates/README.app.md ]; then
   echo "==> Rendering README.md for the forked app"
   perl -pi -e "s/\{\{APP_NAME\}\}/${NEW_APP_NAME:-$NEW_APP_ID}/g; s/\{\{APP_ID\}\}/$NEW_APP_ID/g" \
-    docs/templates/README.app.md > README.md
+    ../docs/templates/README.app.md > ../README.md
 fi
 
 # ── Step 7: self-destruct + smoke test ────────────────────────────
 echo "==> Removing bootstrap.sh (single-use) and staging all changes"
 git add -A
-git rm -f --cached scripts/bootstrap.sh >/dev/null 2>&1 || true
-rm -f scripts/bootstrap.sh
+# 两个位置都要删:真正的脚本在 android/scripts/,仓库根的 scripts/bootstrap.sh 只是个转发壳。
+git rm -f --cached --ignore-unmatch :(top)android/scripts/bootstrap.sh :(top)scripts/bootstrap.sh >/dev/null 2>&1 || true
+rm -f scripts/bootstrap.sh ../scripts/bootstrap.sh
 git add -A
 
 echo "==> Smoke test: assembling debug + running :updatechecker/:logkit tests + verifying module/publish-set graphs"
