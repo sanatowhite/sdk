@@ -591,20 +591,57 @@ public class BackupOrchestrator(
      * 每个新增临时文件继续漂移。进程被系统回收（几百 MB 的 bundle 尤其容易）时，`finally`
      * 不会执行，明文就永久留在盘上。
      *
-     * 现在的规则只有一条：**`workDir` 是 backupkit 自己的暂存目录，进入任何操作时它的全部
-     * 内容都会被删除**；SDK 只往 [SCRATCH_DIR_NAME] 子目录里写临时文件。因此"上次进程被杀
-     * 留下的东西"在下一次操作开始时一定被清掉，与文件叫什么名字无关。
+     * 现在的规则是：**`workDir` 是 backupkit 自己的暂存目录，进入任何操作时它的全部内容都
+     * 会被删除**；SDK 只往 [SCRATCH_DIR_NAME] 子目录里写临时文件。因此"上次进程被杀留下的
+     * 东西"在下一次操作开始时一定被清掉，与文件叫什么名字无关。
+     *
+     * ⚠️ 只有"这个目录是我们的"才会清。判定用的是 [SCRATCH_DIR_NAME] 这个子目录本身存在：
+     *   - 存在 → 是我们的，清空根目录其余内容与暂存区内容；
+     *   - 目录为空 → 首次使用，直接采用；
+     *   - 其它（非空、且没有暂存子目录）→ **抛 `IllegalStateException`，一个字节都不动**。
+     * 加这条是因为"进入就清空"在宿主把 `cacheDir`/`filesDir` 本身传进来时等于删用户数据，
+     * 而这类输入是最自然会被写出来的。从旧版本升级、目录里还留着 `snapshot_*.zip` 的情况
+     * 也落在第三条：拒绝并给出可操作的报错，比猜"这些是不是我们的"安全。把 `workDir` 指到
+     * 一个空目录（或删掉旧残留）即可继续。
      *
      * ⚠️ 因为清空发生在**进入时**，同一个 `workDir` 不允许多个操作并发执行（这也是旧实现的
      * 隐含前提：它已经在 `finally` 里删共享目录里的文件了）。
      */
     private fun resetScratchDir(): File {
         workDir.mkdirs()
-        workDir.listFiles()?.forEach { f ->
+        val scratch = File(workDir, SCRATCH_DIR_NAME)
+        val existing = workDir.listFiles()?.toList().orEmpty()
+
+        // "Wipe the whole directory on entry" is only safe for a directory we created, and a
+        // host that upgrades from the previous version — or simply passes `cacheDir`/`filesDir`
+        // itself, which is the most natural thing to write — would otherwise have its own files
+        // deleted by a backup run.
+        //
+        // Ownership proof is `workDir/backupkit-work` itself, so there is no extra marker file
+        // to remember (and none to leave behind). Three cases:
+        //   1. it exists          -> ours, wipe the rest of the root and the scratch contents
+        //   2. workDir is empty   -> adopt it
+        //   3. anything else      -> someone else's directory, refuse without touching a byte
+        val ours = scratch.isDirectory
+        if (!ours) {
+            if (existing.isNotEmpty()) {
+                throw IllegalStateException(
+                    "workDir ${workDir.path} is not empty and was not created by backupkit; " +
+                        "refusing to delete its contents. Point workDir at a dedicated scratch " +
+                        "directory (or at a fresh, empty one).",
+                )
+            }
+            scratch.mkdirs()
+        }
+
+        existing.filter { it != scratch }.forEach { f ->
             runCatching { f.deleteRecursively() }
                 .onFailure { logger.warn("stale workDir entry could not be removed: ${f.name}", it) }
         }
-        val scratch = File(workDir, SCRATCH_DIR_NAME)
+        scratch.listFiles()?.forEach { f ->
+            runCatching { f.deleteRecursively() }
+                .onFailure { logger.warn("stale scratch entry could not be removed: ${f.name}", it) }
+        }
         scratch.mkdirs()
         return scratch
     }

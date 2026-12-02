@@ -132,4 +132,61 @@ class BackupOrchestratorWorkDirTest {
 
             assertEquals(emptyList<File>(), filesUnder(workDir))
         }
+
+    // ── 不删"不是自己建的东西" ──────────────────────────────────────────
+
+    @Test
+    fun aDirectoryThatIsNotOursIsRefusedInsteadOfWiped() =
+        runTest {
+            // 传进来的目录可能根本不是 scratch：宿主最容易写的就是 cacheDir / filesDir 本身。
+            // "进入就清空" 在这种输入上等于删用户数据，所以必须先确认这个目录是 SDK 自己
+            // 建的（空目录或带我们的标记），否则拒绝执行并且一个字节都不动。
+            val work = tmp.newFolder("shared")
+            val userFile = File(work, "user-notes.txt").apply { writeText("irreplaceable") }
+
+            val failure =
+                runCatching { orchestrator(InMemoryRemoteBackupStore(), workDir = work).writeSnapshot(1L) }
+                    .exceptionOrNull()
+
+            assertTrue("a foreign directory must be refused, got: $failure", failure != null)
+            assertTrue(
+                "the refusal must name workDir and say what to do: ${failure!!.message}",
+                failure.message.orEmpty().contains("workDir"),
+            )
+            assertEquals("nothing may be deleted", "irreplaceable", userFile.readText())
+        }
+
+    @Test
+    fun anEmptyDirectoryIsAdoptedAndWipedOnTheNextRun() =
+        runTest {
+            // Behavioural proof of adoption — deliberately not keyed on the marker's file name,
+            // so renaming the marker cannot silently break this test.
+            val work = tmp.newFolder("fresh")
+            val orchestrator = orchestrator(InMemoryRemoteBackupStore(), workDir = work)
+            orchestrator.writeSnapshot(1L)
+
+            val leftover = File(work, "leftover.bin").apply { writeText("from a killed run") }
+            orchestrator.writeSnapshot(2L)
+
+            assertTrue("after adoption the directory is ours and can be wiped", !leftover.exists())
+        }
+
+    @Test
+    fun aDirectoryLeftByThePreviousVersionIsRefusedRatherThanSilentlyWiped() =
+        runTest {
+            // The previous implementation wrote snapshot_*.zip straight into workDir, so an
+            // upgrade can find a non-empty, unmarked directory. It holds *plaintext backups*, so
+            // deleting it is arguably fine and deleting something else is not — and we cannot
+            // tell the two apart. Refuse, and say what to do; a crashed first run after upgrade
+            // is much cheaper than deleting a host's files.
+            val work = tmp.newFolder("upgraded")
+            val old = File(work, "snapshot_1700000000000.zip").apply { writeText("plaintext backup") }
+
+            val failure =
+                runCatching { orchestrator(InMemoryRemoteBackupStore(), workDir = work).writeSnapshot(1L) }
+                    .exceptionOrNull()
+
+            assertTrue("must refuse rather than guess", failure != null)
+            assertTrue("the inherited file must survive the refusal", old.exists())
+        }
 }
