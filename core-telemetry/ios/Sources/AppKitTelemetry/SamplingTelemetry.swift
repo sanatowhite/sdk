@@ -7,7 +7,8 @@ import Foundation
 ///
 /// `randomValue` is injected instead of computed internally purely so this is testable; in
 /// production pass `Double.random(in: 0..<1)` once per launch.
-public final class SamplingTelemetry: Telemetry {
+/// `Sendable`: both stored properties are `let`, and `delegate` is itself `Sendable`.
+public final class SamplingTelemetry: Telemetry, Sendable {
     private let delegate: any Telemetry
     private let sessionSampledIn: Bool
 

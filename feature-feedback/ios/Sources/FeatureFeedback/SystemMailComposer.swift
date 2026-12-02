@@ -22,7 +22,13 @@ import UIKit
 /// ⚠️ The host must **retain** the instance: `MFMailComposeViewController.mailComposeDelegate` is a weak
 /// reference, so a composer that is only referenced by the call stack is deallocated the moment
 /// `compose(_:)` returns and the sheet can never be dismissed.
-public final class SystemMailComposer: NSObject, FeedbackMailComposer, MFMailComposeViewControllerDelegate {
+/// `@unchecked Sendable`: both stored properties are `let`, and the one non-`Sendable` one
+/// (`presenter`, a closure returning a `UIViewController?`) is **only ever invoked from inside
+/// `compose(_:)`'s `MainActor.run` block** — that is the framework contract this relies on, since
+/// escaping a UIKit pointer across actors is exactly what the main-actor hop prevents. The
+/// `MFMailComposeViewControllerDelegate` callbacks arrive on the main thread (MessageUI documents
+/// this), so the delegate half is main-actor-serialized too.
+public final class SystemMailComposer: NSObject, FeedbackMailComposer, MFMailComposeViewControllerDelegate, @unchecked Sendable {
     private let recipient: String
     private let presenter: () -> UIViewController?
 

@@ -26,11 +26,13 @@ public enum DiagnosticLevel: String, Sendable, CaseIterable {
 ///
 /// Everything else (`startup`/`frame`/`networkRequest`/`screenView`/ordinary crash count) is
 /// delivered by binding a `Telemetry` backend directly, for free.
-public protocol DiagnosticLogSink: AnyObject {
+/// `Sendable` for the same reason as `Telemetry`: the crash handler writes to this sink from the
+/// thread that is already dying, i.e. not the one that created it.
+public protocol DiagnosticLogSink: AnyObject, Sendable {
     func log(level: DiagnosticLevel, tag: String, message: String, error: (any Error)?)
 }
 
-public final class NoOpDiagnosticLogSink: DiagnosticLogSink {
+public final class NoOpDiagnosticLogSink: DiagnosticLogSink, Sendable {
     public static let shared = NoOpDiagnosticLogSink()
 
     public init() {}
@@ -39,7 +41,9 @@ public final class NoOpDiagnosticLogSink: DiagnosticLogSink {
 }
 
 /// Records lines in memory — for tests and for the debug log viewer.
-public final class InMemoryDiagnosticLogSink: DiagnosticLogSink {
+/// `@unchecked Sendable`: `storage` is appended and read only with `lock` held, and `lock` itself is
+/// immutable. `Line` is an immutable value type.
+public final class InMemoryDiagnosticLogSink: DiagnosticLogSink, @unchecked Sendable {
     public struct Line: Equatable {
         public let level: DiagnosticLevel
         public let tag: String

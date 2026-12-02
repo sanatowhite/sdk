@@ -76,6 +76,12 @@ public final class InMemoryFlagCache: FlagCache, @unchecked Sendable {
 
     /// Replaces the whole snapshot. A partial write is impossible by construction.
     public func write(_ values: [String: FlagValue]) async {
+        // Routed through a synchronous helper so `NSLock` is never touched inside an `async` body
+        // (`NSLock.lock()` is `NS_SWIFT_UNAVAILABLE_FROM_ASYNC`).
+        replace(with: values)
+    }
+
+    private func replace(with values: [String: FlagValue]) {
         lock.lock()
         storage = values
         lock.unlock()

@@ -20,7 +20,9 @@ import Foundation
 /// // async source (a generated JSON file, a bundled manifest):
 /// LicensesScreen(entries: await LicenseCatalog.load(from: MyBundledDataSource()))
 /// ```
-public protocol LicenseDataSource: AnyObject {
+/// `Sendable` because a source is a process-wide, shared "what does this build owe" answer: the
+/// screen reads it from a SwiftUI `task`, and the host may hold the same instance elsewhere.
+public protocol LicenseDataSource: AnyObject, Sendable {
     /// Every attribution this build owes. Order is irrelevant — `LicenseCatalog.grouped` sorts and
     /// de-duplicates, so a source that emits the same library twice cannot produce a broken page.
     func licenseEntries() async -> [LicenseEntry]
@@ -28,7 +30,7 @@ public protocol LicenseDataSource: AnyObject {
 
 /// The default: nothing to attribute. A package that depends on nothing declares nothing, and a
 /// licenses page that renders "no third-party components" is honest.
-public final class EmptyLicenseDataSource: LicenseDataSource {
+public final class EmptyLicenseDataSource: LicenseDataSource, Sendable {
     public static let shared = EmptyLicenseDataSource()
 
     public init() {}
@@ -37,9 +39,9 @@ public final class EmptyLicenseDataSource: LicenseDataSource {
 }
 
 /// A fixed list, which is what most hosts actually have (a generated manifest read at launch, or a
-/// hand-written one). Deliberately not `Sendable`-constrained: a host that keeps the array behind a
-/// mutable store can serve it from here and refresh by replacing the instance.
-public final class StaticLicenseDataSource: LicenseDataSource {
+/// hand-written one). `Sendable` by construction: the only stored property is an immutable array of
+/// an already-`Sendable` entry type, so "refresh by replacing the instance" is still the model.
+public final class StaticLicenseDataSource: LicenseDataSource, Sendable {
     private let entries: [LicenseEntry]
 
     public init(entries: [LicenseEntry]) {

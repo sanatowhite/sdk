@@ -77,7 +77,12 @@ public struct WebSocketRetryPolicy: Equatable, Sendable {
 /// That is what stops "one failure" from being counted twice in a dashboard, and
 /// `close()` participates in the same guard: it reports the terminal event synchronously and the
 /// retry loop then stays silent for that session.
-public final class ManagedWebSocketConnection: WebSocketConnection {
+/// `@unchecked Sendable`: the retry loop runs on a `Task` while `close()`/`send()` arrive from the
+/// host's thread, so the class is genuinely shared. `stateStorage`, `session`, `active`, `loop` and
+/// `userClosed` are only ever read or written with `lock` held; `streamContinuation` and `stream`
+/// are `AsyncStream` primitives (thread-safe by contract) and the remaining stored properties
+/// (`config`, `retryPolicy`, `metricsSink`, the four injected closures) are `let`.
+public final class ManagedWebSocketConnection: WebSocketConnection, @unchecked Sendable {
     /// Builds one raw attempt. Injected so tests drive the loop without a socket, and so the
     /// composition root can hand in `WebSocketFactory.makeConnection` (which is instrumented
     /// *only* when used directly; a managed connection builds sink-free attempts itself).
@@ -148,11 +153,15 @@ public final class ManagedWebSocketConnection: WebSocketConnection {
         self.streamContinuation = captured!
     }
 
-    public static let wallClockMillis: () -> Int64 = {
+    // Both statics are `@Sendable` because they are handed out to any isolation domain: the
+    // production `nowMillis`/`sleepMillis` defaults below used to read as plain function values,
+    // which Swift 6 rejects as a concurrency-unsafe global. Neither closure captures anything
+    // mutable, so the annotation is a statement of fact rather than a suppression.
+    public static let wallClockMillis: @Sendable () -> Int64 = {
         WebSocketClock.millis()
     }
 
-    public static let realSleep: (Int64) async -> Void = { millis in
+    public static let realSleep: @Sendable (Int64) async -> Void = { millis in
         guard millis > 0 else { return }
         try? await Task.sleep(nanoseconds: UInt64(millis) * 1_000_000)
     }

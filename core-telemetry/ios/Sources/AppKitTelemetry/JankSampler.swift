@@ -56,7 +56,11 @@ public struct JankPolicy: Equatable, Sendable {
 /// what lets the thresholds, the longest-frame tracking and the cooldown be tested on a macOS host
 /// where `CADisplayLink` does not exist at all. Android made the same split between
 /// `ScreenJankReporter` (which owns `JankStats`) and the numbers it reports.
-public final class JankSampler {
+/// `@unchecked Sendable`: `windows`, `screenOrder`, `currentScreenName` and `lastReportAtMillis` are
+/// read and written only with `lock` held; `telemetry`, `policy` and `nowMillis` are `let`. This is
+/// the type `DisplayLinkJankDriver` calls into from the main run loop while `flush()`/`setScreen`
+/// arrive from the host's threads, so the sharing is real, not hypothetical.
+public final class JankSampler: @unchecked Sendable {
     private struct Window {
         var totalFrames: Int64 = 0
         var jankyFrames: Int64 = 0

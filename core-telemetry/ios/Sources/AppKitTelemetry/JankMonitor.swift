@@ -23,7 +23,10 @@ public protocol JankFrameDriver: AnyObject {
 /// Not a test-only stub: it is also the correct driver on any platform without `UIKit`, and the
 /// documented way for a host to pair the sampler with its own frame source. `deliver` is the only
 /// way in, so there is exactly one path from "a frame happened" to "the sampler saw it".
-public final class ManualJankFrameDriver: JankFrameDriver {
+/// `@unchecked Sendable`: `handler` is read and written only with `lock` held. `deliver` copies it
+/// out under the lock and calls it after unlocking, so a handler that re-enters `stop()` cannot
+/// self-deadlock on a non-recursive `NSLock`.
+public final class ManualJankFrameDriver: JankFrameDriver, @unchecked Sendable {
     private let lock = NSLock()
     private var handler: ((Double) -> Void)?
 
@@ -65,7 +68,10 @@ public final class ManualJankFrameDriver: JankFrameDriver {
 ///
 /// Separated from `JankSampler` rather than folded into it so the sampler stays a pure state
 /// machine (no driver, no lifecycle) and so a unit test can exercise thresholds without a monitor.
-public final class JankMonitor {
+/// `@unchecked Sendable`: `enabled` and `running` are only touched with `lock` held; `sampler` and
+/// `driver` are `let`. The driver's own threading contract is the driver's business (see
+/// `JankFrameDriver`) — this type never calls into it while holding the lock.
+public final class JankMonitor: @unchecked Sendable {
     private let sampler: JankSampler
     private let driver: (any JankFrameDriver)?
     private let lock = NSLock()

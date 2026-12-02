@@ -13,7 +13,7 @@ import Foundation
 /// The decision is split out into a pure function (`decide`) so it is unit-testable
 /// without sleeping or a network. The `URLSession` client is the only thing that actually
 /// awaits the delay.
-public struct RetryPolicy: Equatable {
+public struct RetryPolicy: Equatable, Sendable {
     public var maxRetries: Int
     public var baseDelaySeconds: Double
     public var maxDelaySeconds: Double
@@ -36,14 +36,14 @@ public struct RetryPolicy: Equatable {
     public static let disabled = RetryPolicy(maxRetries: 0)
 }
 
-public enum RetryDecision: Equatable {
+public enum RetryDecision: Equatable, Sendable {
     case stop
     case retry(afterSeconds: Double)
 }
 
 /// The retry brain. Named after the Android interceptor it mirrors even though nothing is
 /// literally "intercepted" here — the name keeps the cross-platform mapping obvious.
-public struct RetryInterceptor {
+public struct RetryInterceptor: Sendable {
     public let policy: RetryPolicy
 
     public init(policy: RetryPolicy = RetryPolicy()) {

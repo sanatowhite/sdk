@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// A data-driven list, not a hand-built view tree, so the row set is assertable in a unit test —
 /// a settings screen is exactly the kind of thing that silently loses a toggle in a refactor.
-public struct SettingsRow: Identifiable, Equatable {
+public struct SettingsRow: Identifiable, Equatable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
         case theme
         case dynamicColor
@@ -144,9 +144,15 @@ public struct SettingsScreen: View {
             Section("Preferences") {
                 Picker(
                     "Appearance",
+                    // The `set:` closure is written out rather than handing `onThemeChange` over
+                    // directly: `Binding.init(get:set:)` takes `@isolated(any) @Sendable`
+                    // closures, and passing a stored non-`Sendable` function value made the
+                    // compiler warn about an implicit conversion (Swift 6 mode only — the
+                    // behaviour is identical). The literal inherits `body`'s main-actor
+                    // isolation, which is where the host's callback already runs.
                     selection: Binding(
                         get: { settings.themeMode },
-                        set: onThemeChange
+                        set: { mode in onThemeChange(mode) }
                     )
                 ) {
                     Text("System").tag(ThemeMode.system)

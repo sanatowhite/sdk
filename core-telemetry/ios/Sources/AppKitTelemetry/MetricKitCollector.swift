@@ -34,7 +34,10 @@ import MetricKit
 /// separate design change, not a rename. The `@available(iOS 14.0, *)` guards stay even though the
 /// package floor is now higher: they are what keeps the `MX*` block honest about when that API
 /// actually exists, and they cost nothing.
-public final class MetricKitCollector {
+/// `@unchecked Sendable`: `running` and `subscriber` are only touched with `lock` held; `reporter`
+/// and `enabled` are `let`. `MXMetricManager.add/remove` are called after the lock is released so a
+/// re-entrant delegate callback cannot deadlock.
+public final class MetricKitCollector: @unchecked Sendable {
     private let reporter: MetricKitReporter
     private let enabled: Bool
     private let lock = NSLock()

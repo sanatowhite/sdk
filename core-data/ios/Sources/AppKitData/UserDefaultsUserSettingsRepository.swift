@@ -12,14 +12,19 @@ import Foundation
 /// `UserDefaults` is not transactional, so `current` is also cached in memory under a lock —
 /// `UserDefaults` itself is thread-safe but re-decoding JSON on every `body` evaluation is not
 /// acceptable. Writes update memory first, then disk.
-public final class UserDefaultsUserSettingsRepository: UserSettingsRepository {
+///
+/// `@unchecked Sendable` because the class is a shared singleton in practice while every stored
+/// property is either immutable (`defaults`, `storageKey`) or only touched with `lock` held
+/// (`cached`, `observers`); `UserDefaults` is documented thread-safe and is used as such. Encoding
+/// deliberately uses a fresh `JSONEncoder` per call rather than a shared stored one — `persist(_:)`
+/// runs *outside* the lock (disk I/O must not be serialized behind in-memory reads), so a shared
+/// encoder would have been the one field this claim could not cover.
+public final class UserDefaultsUserSettingsRepository: UserSettingsRepository, @unchecked Sendable {
     private let defaults: UserDefaults
     private let storageKey: String
     private let lock = NSLock()
     private var cached: UserSettings
     private var observers: [UUID: AsyncStream<UserSettings>.Continuation] = [:]
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
 
     public init(
         defaults: UserDefaults = .standard,
@@ -103,7 +108,7 @@ public final class UserDefaultsUserSettingsRepository: UserSettingsRepository {
 
     public func exportSnapshot() -> AppResult<Data> {
         do {
-            return .success(try encoder.encode(current))
+            return .success(try JSONEncoder().encode(current))
         } catch {
             return .failure(UserSettingsError(kind: .corruptStore, underlying: error))
         }
@@ -144,7 +149,7 @@ public final class UserDefaultsUserSettingsRepository: UserSettingsRepository {
     }
 
     private func persist(_ settings: UserSettings) {
-        guard let data = try? encoder.encode(settings) else { return }
+        guard let data = try? JSONEncoder().encode(settings) else { return }
         defaults.set(data, forKey: storageKey)
     }
 
