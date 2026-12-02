@@ -19,4 +19,5 @@ Lightweight ADRs (context / decision / consequences) for the choices made while 
 - [0015 — `:safemodekit`: app disguise as a zero-dependency `*kit` module](0015-safemodekit.md)
 - [0016 — Android 17 (API 37) 升级：compileSdk 37.1 + targetSdk 37，以及行为变更审计](0016-android-17-api-37-upgrade.md)
 - [0017 — iOS 侧镜像：`ios/` 里的 Swift Package 复刻同一套模块图](0017-ios-scaffold-mirroring-the-android-module-graph.md)
+- [0018 — 一次全仓安全审计之后：把承诺变成机制（发布签名、收件方密钥、flag 覆盖、秘密扫描、API 快照对 base 校验）](0018-security-review-gates.md)
 - [spike 0000 — Hilt library-module `@Module` aggregation (empirical spike behind 0008)](spike-0000-hilt-library-module-aggregation.md)
