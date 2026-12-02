@@ -45,5 +45,13 @@ internal data class TaskMetadata(
     val lastModified: String? = null,
     /** `false` once the server has told us (via a `200` reply to a `Range` request) that it doesn't support resuming. */
     val acceptRanges: Boolean = true,
+    /**
+     * `true` when [headers] was stripped of one or more credential headers
+     * before this sidecar was written, because the download directory lives on
+     * external storage (see [TaskStore]'s KDoc). Nothing on disk says *which*
+     * credential, and it cannot be recovered: a restored task carrying this flag
+     * must fail visibly instead of retrying without the header.
+     */
+    val credentialsStripped: Boolean = false,
     val state: PersistedState = PersistedState.QUEUED,
 )

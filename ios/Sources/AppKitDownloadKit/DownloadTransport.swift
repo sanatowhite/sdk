@@ -18,12 +18,27 @@ public struct DownloadTransferRequest: Sendable {
     /// The queue — not the transport — owns the checksum, the final rename and the resume
     /// bookkeeping, so a transport only ever has to know "append bytes here".
     public let destination: URL
+    /// Whether this attempt may use a cellular interface.
+    ///
+    /// The queue derives it per attempt from `DownloadRequest.allowsMeteredNetwork &&
+    /// DownloadConfig.allowsCellular`; `URLSessionDownloadTransport` turns it into
+    /// `URLSessionConfiguration.allowsCellularAccess`, which the OS enforces. Carried on the request
+    /// (rather than read off the transport) so an injected transport can honour it too, and so the
+    /// rule stays "the queue decides, the transport applies".
+    public let allowsCellular: Bool
 
-    public init(url: URL, headers: [String: String], resumeFrom: Int64, destination: URL) {
+    public init(
+        url: URL,
+        headers: [String: String],
+        resumeFrom: Int64,
+        destination: URL,
+        allowsCellular: Bool = true
+    ) {
         self.url = url
         self.headers = headers
         self.resumeFrom = resumeFrom
         self.destination = destination
+        self.allowsCellular = allowsCellular
     }
 }
 
@@ -83,6 +98,19 @@ public final class URLSessionDownloadTransport: DownloadTransport {
         self.configuration = configuration
     }
 
+    /// The configuration one attempt actually runs with.
+    ///
+    /// `DownloadRequest.allowsMeteredNetwork` / `DownloadConfig.allowsCellular` are not advisory
+    /// flags: `allowsCellularAccess` is enforced by the system's networking stack, so "only on
+    /// Wi-Fi" becomes a real constraint instead of a field nothing read. Derived per attempt (a
+    /// `copy()` per session, not a mutation of the injected base) so two tasks with different
+    /// policies never share one session.
+    func sessionConfiguration(for request: DownloadTransferRequest) -> URLSessionConfiguration {
+        let derived = (configuration.copy() as? URLSessionConfiguration) ?? configuration
+        derived.allowsCellularAccess = request.allowsCellular
+        return derived
+    }
+
     public func transfer(
         _ request: DownloadTransferRequest,
         onProgress: @Sendable (Int64, Int64) async -> Void
@@ -95,8 +123,8 @@ public final class URLSessionDownloadTransport: DownloadTransport {
             urlRequest.setValue("bytes=\(request.resumeFrom)-", forHTTPHeaderField: "Range")
         }
 
-        let receiver = DownloadChunkReceiver()
-        let session = URLSession(configuration: configuration, delegate: receiver, delegateQueue: nil)
+        let receiver = DownloadChunkReceiver(expectedURL: request.url)
+        let session = URLSession(configuration: sessionConfiguration(for: request), delegate: receiver, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
         let stream = receiver.makeStream()
@@ -207,10 +235,40 @@ public final class URLSessionDownloadTransport: DownloadTransport {
     }
 }
 
+/// "Same scheme and host" — the rule behind every off-origin refusal in this file.
+///
+/// Deliberately not "same URL": `AppKitDownloadKit` has no `willPerformHTTPRedirection` policy
+/// surface to hand a host, and `DownloadTransferResult` cannot report the URL a transfer actually
+/// ended on, so the only safe choices are "follow a hop that cannot move the request's credentials
+/// to someone else" or "refuse". Ports are ignored (same host, same credentials audience); scheme is
+/// not (`https` → `http` would downgrade the transfer silently).
+enum DownloadRedirectPolicy {
+    static func isSameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard
+            let lhsScheme = lhs.scheme?.lowercased(),
+            let rhsScheme = rhs.scheme?.lowercased(),
+            let lhsHost = lhs.host?.lowercased(),
+            let rhsHost = rhs.host?.lowercased()
+        else {
+            return false
+        }
+        return lhsScheme == rhsScheme && lhsHost == rhsHost
+    }
+}
+
 /// Bridges `URLSessionDataDelegate` callbacks into an `AsyncThrowingStream` of events.
 ///
 /// Every callback here runs on the session's delegate queue, hence the lock; the consumer is a
 /// single task, so the stream itself never needs more than one reader.
+///
+/// It is also where the **off-origin guard** lives, for the same reason the response head is
+/// validated here: this is the only place that sees the redirect before the system follows it. Two
+/// checks, because URLSession offers two ways to end up somewhere else:
+///
+/// - `willPerformHTTPRedirection` — refuse the hop itself, so the request (and its headers) is never
+///   sent to the new host;
+/// - `didReceive response` — belt and braces, and the only thing that catches a response whose `url`
+///   disagrees with the request for a reason other than a redirect.
 private final class DownloadChunkReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     enum Event {
         case response(URLResponse)
@@ -218,8 +276,14 @@ private final class DownloadChunkReceiver: NSObject, URLSessionDataDelegate, @un
     }
 
     private let lock = NSLock()
+    private let expectedURL: URL
     private var continuation: AsyncThrowingStream<Event, any Error>.Continuation?
     private var task: URLSessionDataTask?
+
+    init(expectedURL: URL) {
+        self.expectedURL = expectedURL
+        super.init()
+    }
 
     func makeStream() -> AsyncThrowingStream<Event, any Error> {
         AsyncThrowingStream { continuation in
@@ -245,6 +309,19 @@ private final class DownloadChunkReceiver: NSObject, URLSessionDataDelegate, @un
         task?.cancel()
     }
 
+    /// Ends the stream with [error] and stops the transfer. Idempotent: whoever wins clears the
+    /// continuation, so the `didCompleteWithError` that follows is a no-op.
+    private func refuse(_ error: DownloadError) {
+        lock.lock()
+        let continuation = self.continuation
+        let task = self.task
+        self.continuation = nil
+        self.task = nil
+        lock.unlock()
+        continuation?.finish(throwing: error)
+        task?.cancel()
+    }
+
     private func emit(_ event: Event) {
         lock.lock()
         let continuation = self.continuation
@@ -258,8 +335,33 @@ private final class DownloadChunkReceiver: NSObject, URLSessionDataDelegate, @un
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
+        let responseURL = response.url
+        if let responseURL, !DownloadRedirectPolicy.isSameOrigin(expectedURL, responseURL) {
+            refuse(.crossOriginRedirect(from: expectedURL, to: responseURL))
+            completionHandler(.cancel)
+            return
+        }
         emit(.response(response))
         completionHandler(.allow)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        let target = request.url
+        guard let target, DownloadRedirectPolicy.isSameOrigin(expectedURL, target) else {
+            // `nil` = do not follow. Cancelling as well stops the connection from delivering the
+            // redirect body to a consumer that has already been handed an error.
+            refuse(.crossOriginRedirect(from: expectedURL, to: target ?? expectedURL))
+            completionHandler(nil)
+            task.cancel()
+            return
+        }
+        completionHandler(request)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {

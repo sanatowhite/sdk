@@ -1,5 +1,6 @@
 package io.sanato.appkit.download
 
+import io.sanato.appkit.download.store.FileNamePolicy
 import java.io.File
 
 /**
@@ -8,6 +9,13 @@ import java.io.File
  * `store/TaskStore.kt`) so that calling `enqueue` again with an
  * equivalent request — e.g. after a process restart — resumes the same
  * on-disk task instead of starting a duplicate download.
+ *
+ * [fileName] is validated at construction (`IllegalArgumentException`): it is a
+ * *file name*, not a path, and `"../x"` must fail at the call site rather than
+ * becoming a write outside the target directory. The rule is
+ * `store/FileNamePolicy.kt` — no separators, no `.`/`..`, no control characters,
+ * not blank, at most 255 characters. A caller that wants a subdirectory sets
+ * [destDir] instead.
  */
 data class DownloadRequest(
     val url: String,
@@ -20,4 +28,8 @@ data class DownloadRequest(
     val allowMetered: Boolean = true,
     /** Higher runs first; ties broken by enqueue order. */
     val priority: Int = 0,
-)
+) {
+    init {
+        FileNamePolicy.require(fileName)
+    }
+}

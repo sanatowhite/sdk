@@ -98,6 +98,25 @@ public actor Downloader {
     @discardableResult
     public func enqueue(_ request: DownloadRequest) -> DownloadTask {
         let id = request.taskID
+        // A `fileName` that is a path can only ever produce a write outside the download
+        // directory, so it is refused here — before a single path is resolved or a byte is
+        // scheduled. Android throws from `DownloadRequest.init`; a public Swift `struct` cannot, so
+        // the queue turns it into a visible `.failed` instead. (Same rule: `FileNamePolicy`.)
+        if DownloadFileNamePolicy.violation(request.fileName) != nil {
+            let refused = Entry(
+                request: request,
+                phase: .failed,
+                bytesDownloaded: 0,
+                totalBytes: -1,
+                lastError: .invalidFileName(request.fileName),
+                generation: 0,
+                sequence: nextSequence
+            )
+            nextSequence += 1
+            entries[id] = refused
+            publish()
+            return publicTask(id: id, entry: refused)
+        }
         if let existing = entries[id], !existing.phase.isTerminal {
             return publicTask(id: id, entry: existing)
         }
@@ -112,7 +131,7 @@ public actor Downloader {
         )
         nextSequence += 1
         // A `.part` file from a previous launch means "resume", even before the transfer starts.
-        if let resumedBytes = Self.fileSize(partURL(for: request)), resumedBytes > 0 {
+        if let partURL = partURL(for: request), let resumedBytes = Self.fileSize(partURL), resumedBytes > 0 {
             entry.phase = .paused
             entry.bytesDownloaded = resumedBytes
         }
@@ -214,7 +233,7 @@ public actor Downloader {
             guard var current = entries[id], current.phase == .queued else { return }
             current.phase = .paused
             current.generation += 1
-            current.bytesDownloaded = Self.fileSize(partURL(for: current.request)) ?? current.bytesDownloaded
+            current.bytesDownloaded = partURL(for: current.request).flatMap(Self.fileSize) ?? current.bytesDownloaded
             entries[id] = current
             publish()
             pump()
@@ -225,7 +244,7 @@ public actor Downloader {
             guard var current = entries[id], current.phase == .running else { return }
             current.phase = .paused
             current.generation += 1
-            current.bytesDownloaded = Self.fileSize(partURL(for: current.request)) ?? current.bytesDownloaded
+            current.bytesDownloaded = partURL(for: current.request).flatMap(Self.fileSize) ?? current.bytesDownloaded
             entries[id] = current
             publish()
             pump()
@@ -241,7 +260,9 @@ public actor Downloader {
         await stopWorker(id: id)
         guard var current = entries[id], !current.phase.isTerminal else { return }
         // Delete only once no worker can be writing to it any more (see `stopWorker`).
-        try? FileManager.default.removeItem(at: partURL(for: current.request))
+        if let partURL = partURL(for: current.request) {
+            try? FileManager.default.removeItem(at: partURL)
+        }
         current.phase = .canceled
         current.generation += 1
         current.bytesDownloaded = 0
@@ -323,9 +344,19 @@ public actor Downloader {
         entries[id] = entry
 
         let request = entry.request
-        let partURL = partURL(for: request)
-        let destination = destinationURL(for: request)
+        // `enqueue` refuses a request that resolves outside the directory, so this can only be nil if
+        // a host built an `Entry` some other way — refuse loudly instead of writing somewhere else.
+        guard let destination = destinationURL(for: request), let partURL = partURL(for: request) else {
+            entry.phase = .failed
+            entry.lastError = .invalidFileName(request.fileName)
+            entries[id] = entry
+            publish()
+            return
+        }
         let retryPolicy = config.retryPolicy
+        // "May this attempt use cellular?" is decided here, once per attempt, and carried on the
+        // transfer request so an injected transport honours it too.
+        let allowsCellular = request.allowsMeteredNetwork && config.allowsCellular
         let transport = self.transport
 
         workers[id] = Task { [weak self] in
@@ -337,6 +368,7 @@ public actor Downloader {
                 partURL: partURL,
                 destination: destination,
                 retryPolicy: retryPolicy,
+                allowsCellular: allowsCellular,
                 transport: transport
             )
         }
@@ -362,6 +394,7 @@ public actor Downloader {
         partURL: URL,
         destination: URL,
         retryPolicy: DownloadRetryPolicy,
+        allowsCellular: Bool,
         transport: any DownloadTransport
     ) async {
         let startedAt = DispatchTime.now().uptimeNanoseconds
@@ -386,7 +419,8 @@ public actor Downloader {
                 url: request.url,
                 headers: request.headers,
                 resumeFrom: resumeFrom,
-                destination: partURL
+                destination: partURL,
+                allowsCellular: allowsCellular
             )
             do {
                 let result = try await transport.transfer(transferRequest) { written, total in
@@ -527,15 +561,7 @@ public actor Downloader {
             return
         }
         do {
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
-            }
-            // A 0-byte body (or a transport that returned without touching the file) still has to
-            // end up as a file: downloading an empty resource is a success, not an I/O failure.
-            if !FileManager.default.fileExists(atPath: partURL.path) {
-                FileManager.default.createFile(atPath: partURL.path, contents: nil)
-            }
-            try FileManager.default.moveItem(at: partURL, to: destination)
+            try Self.publish(partURL: partURL, destination: destination)
         } catch {
             await finishFailed(
                 id: id,
@@ -595,7 +621,7 @@ public actor Downloader {
         if entry.phase == .running {
             var updated = entry
             updated.phase = .paused
-            updated.bytesDownloaded = Self.fileSize(partURL(for: entry.request)) ?? entry.bytesDownloaded
+            updated.bytesDownloaded = partURL(for: entry.request).flatMap(Self.fileSize) ?? entry.bytesDownloaded
             entries[id] = updated
         }
         workers[id] = nil
@@ -646,13 +672,24 @@ public actor Downloader {
 
     // MARK: - Paths / metrics / misc
 
-    private func destinationURL(for request: DownloadRequest) -> URL {
-        (request.destinationDirectory ?? config.downloadDirectory)
-            .appendingPathComponent(request.fileName)
+    /// Where this request's finished file lands, or `nil` when the request cannot name a file inside
+    /// the download directory.
+    ///
+    /// `URL.appendingPathComponent` does not normalise `..`, so `fileName: "../x"` used to resolve
+    /// outside the directory — and `partURL` (the `.part` file plus its resume offset) followed it
+    /// there. `DownloadFileNamePolicy` refuses those names up front; the containment check here is
+    /// the second half of the same rule, and the reason this returns an optional rather than a URL.
+    private func destinationURL(for request: DownloadRequest) -> URL? {
+        let base = request.destinationDirectory ?? config.downloadDirectory
+        guard DownloadFileNamePolicy.isValid(request.fileName) else { return nil }
+        let root = base.standardizedFileURL
+        let candidate = root.appendingPathComponent(request.fileName).standardizedFileURL
+        guard candidate.deletingLastPathComponent().path == root.path else { return nil }
+        return candidate
     }
 
-    private func partURL(for request: DownloadRequest) -> URL {
-        destinationURL(for: request).appendingPathExtension("part")
+    private func partURL(for request: DownloadRequest) -> URL? {
+        destinationURL(for: request)?.appendingPathExtension("part")
     }
 
     private func publicTask(id: String, entry: Entry) -> DownloadTask {
@@ -697,6 +734,32 @@ public actor Downloader {
             return nil
         }
         return (attributes[.size] as? NSNumber)?.int64Value
+    }
+
+    /// Moves the `.part` file onto [destination] **atomically**, never "delete the old file first".
+    ///
+    /// `removeItem` + `moveItem` has a window where the destination does not exist, and dies in it
+    /// if the process is killed — leaving no file at all where a complete previous download used to
+    /// be. `rename(2)` is the same primitive Android's `File.renameTo` lands on (POSIX `rename`):
+    /// the destination is replaced in one step, or it keeps its old contents.
+    private static func publish(partURL: URL, destination: URL) throws {
+        // A 0-byte body (or a transport that returned without touching the file) still has to end
+        // up as a file: downloading an empty resource is a success, not an I/O failure.
+        if !FileManager.default.fileExists(atPath: partURL.path) {
+            FileManager.default.createFile(atPath: partURL.path, contents: nil)
+        }
+        let status = partURL.withUnsafeFileSystemRepresentation { from in
+            destination.withUnsafeFileSystemRepresentation { to in
+                rename(from, to)
+            }
+        }
+        guard status == 0 else {
+            throw NSError(
+                domain: NSPOSIXErrorDomain,
+                code: Int(errno),
+                userInfo: [NSFilePathErrorKey: destination.path]
+            )
+        }
     }
 
     // MARK: - Internal model

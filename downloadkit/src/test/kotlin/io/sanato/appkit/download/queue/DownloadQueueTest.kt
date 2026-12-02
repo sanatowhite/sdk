@@ -8,7 +8,10 @@ import io.sanato.appkit.download.DownloadState
 import io.sanato.appkit.download.engine.DownloadEngine
 import io.sanato.appkit.download.engine.ResponseInfo
 import io.sanato.appkit.download.engine.ResumeInfo
+import io.sanato.appkit.download.store.PersistedState
+import io.sanato.appkit.download.store.TaskMetadata
 import io.sanato.appkit.download.store.TaskStore
+import io.sanato.appkit.download.taskIdFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -378,4 +381,232 @@ class DownloadQueueTest {
             assertEquals(1, engine.callCount.get())
             assertEquals(DownloadState.Running(50L, 100L), queue.stateOf("a"))
         }
+
+    // ── Restored state: nothing runs without the host asking ─────────
+
+    /** A sidecar exactly as it would be found after a process death. */
+    private fun persistedRequest(name: String) =
+        DownloadRequest(url = "https://example.invalid/$name", fileName = "$name.bin")
+
+    private fun TestScope.newQueueFromDisk(
+        engine: DownloadEngine,
+        vararg restored: TaskMetadataLike,
+    ): Pair<DownloadQueue, TaskStore> {
+        val downloadDir = tempFolder.newFolder()
+        val store = TaskStore(downloadDir)
+        restored.forEach { spec ->
+            store.save(
+                TaskMetadata(
+                    id = taskIdFor(spec.request.url, spec.request.fileName),
+                    url = spec.request.url,
+                    fileName = spec.request.fileName,
+                    destDir = downloadDir.absolutePath,
+                    headers = spec.request.headers,
+                    credentialsStripped = spec.credentialsStripped,
+                    state = spec.state,
+                ),
+            )
+        }
+        val config = DownloadConfig(downloadDir = downloadDir, maxConcurrent = 2)
+        val queue =
+            DownloadQueue(
+                scope = backgroundScope,
+                config = config,
+                store = store,
+                engine = engine,
+                initialTasks = store.loadAll(),
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+            )
+        return queue to store
+    }
+
+    @Test
+    fun `a task restored from disk is never started without an explicit resume`() =
+        runTest {
+            val engine =
+                ScriptedEngine { _, _, destination, onHeaders, onProgress ->
+                    onHeaders(ResponseInfo(4, null, null, true))
+                    destination.writeBytes(ByteArray(4))
+                    onProgress(4)
+                }
+
+            val (queue, _) =
+                newQueueFromDisk(
+                    engine,
+                    TaskMetadataLike(persistedRequest("a"), state = PersistedState.QUEUED),
+                )
+            runCurrent()
+
+            assertEquals("a restored task must not touch the network on its own", 0, engine.callCount.get())
+            assertEquals(DownloadState.Paused(0L, -1L), queue.stateOf("a"))
+        }
+
+    @Test
+    fun `a restored task whose credential headers were stripped fails with an explicit reason`() =
+        runTest {
+            val engine =
+                ScriptedEngine { _, _, destination, onHeaders, onProgress ->
+                    onHeaders(ResponseInfo(4, null, null, true))
+                    destination.writeBytes(ByteArray(4))
+                    onProgress(4)
+                }
+
+            val (queue, _) =
+                newQueueFromDisk(
+                    engine,
+                    TaskMetadataLike(
+                        persistedRequest("private"),
+                        state = PersistedState.PAUSED,
+                        credentialsStripped = true,
+                    ),
+                )
+            runCurrent()
+
+            // Not "retry without the header until 401 kills it": a download that
+            // needed credentials cannot be resumed by this process at all, and
+            // the host has to re-enqueue it (see TaskStore's KDoc).
+            val state = queue.stateOf("private")
+            assertTrue("expected a visible failure, was $state", state is DownloadState.Failed)
+            assertTrue(
+                "expected the reason to name the credentials, was ${(state as DownloadState.Failed).error}",
+                state.error is DownloadError.CredentialsUnavailable,
+            )
+            assertEquals("no attempt may be made without the header", 0, engine.callCount.get())
+        }
+
+    @Test
+    fun `resuming a credentials-stripped task does not put it back on the wire`() =
+        runTest {
+            val engine =
+                ScriptedEngine { _, _, _, _, _ ->
+                    throw DownloadError.Http(401)
+                }
+            val (queue, _) =
+                newQueueFromDisk(
+                    engine,
+                    TaskMetadataLike(
+                        persistedRequest("private"),
+                        state = PersistedState.PAUSED,
+                        credentialsStripped = true,
+                    ),
+                )
+            val id = taskIdFor("https://example.invalid/private", "private.bin")
+
+            queue.resume(id)
+            runCurrent()
+
+            assertEquals(0, engine.callCount.get())
+            assertTrue(queue.stateOf("private") is DownloadState.Failed)
+        }
+
+    @Test
+    fun `enqueueing with fresh headers recovers a credentials-stripped task`() =
+        runTest {
+            val engine =
+                ScriptedEngine { _, _, destination, onHeaders, onProgress ->
+                    onHeaders(ResponseInfo(4, null, null, true))
+                    destination.writeBytes(ByteArray(4))
+                    onProgress(4)
+                }
+            val (queue, _) =
+                newQueueFromDisk(
+                    engine,
+                    TaskMetadataLike(
+                        persistedRequest("private"),
+                        state = PersistedState.PAUSED,
+                        credentialsStripped = true,
+                    ),
+                )
+            runCurrent()
+
+            // The documented recovery path: the host re-enqueues the request,
+            // which brings fresh headers with it.
+            queue.enqueue(persistedRequest("private").copy(headers = mapOf("Authorization" to "Bearer fresh")))
+            runCurrent()
+
+            assertTrue(queue.stateOf("private") is DownloadState.Completed)
+            assertEquals(1, engine.callCount.get())
+        }
+
+    // ── Publishing is atomic ─────────────────────────────────────────
+
+    @Test
+    fun `a failed publish leaves the previously downloaded file intact`() =
+        runTest {
+            val downloadDir = tempFolder.newFolder()
+            val destDir = tempFolder.newFolder("dest")
+            val store = TaskStore(downloadDir)
+            val config = DownloadConfig(downloadDir = downloadDir, maxConcurrent = 1)
+            // Succeeds without writing a byte: whatever is at the `.part` path
+            // when the publish runs is not this attempt's output.
+            val engine =
+                ScriptedEngine { _, _, _, onHeaders, _ ->
+                    onHeaders(ResponseInfo(4, null, null, true))
+                }
+            val queue =
+                DownloadQueue(
+                    scope = backgroundScope,
+                    config = config,
+                    store = store,
+                    engine = engine,
+                    ioDispatcher = StandardTestDispatcher(testScheduler),
+                )
+            val request =
+                DownloadRequest(
+                    url = "https://example.invalid/a.bin",
+                    fileName = "a.bin",
+                    destDir = destDir,
+                )
+            // A `.part` that cannot be read as a file: the publish step must
+            // fail *before* anything touches the file already in place.
+            File(downloadDir, "${taskIdFor(request.url, request.fileName)}.part").mkdirs()
+            val alreadyThere = File(destDir, "a.bin").apply { writeText("OLD") }
+
+            queue.enqueue(request)
+            runCurrent()
+
+            assertTrue(
+                "expected Failed, was ${queue.stateOf("a")} / all=${queue.tasks.value.map { it.state }}",
+                queue.stateOf("a") is DownloadState.Failed,
+            )
+            assertEquals("an interrupted publish must not destroy the good copy", "OLD", alreadyThere.readText())
+        }
+
+    @Test
+    fun `a completed publish replaces the previous file with the transferred bytes`() =
+        runTest {
+            val destDir = tempFolder.newFolder("dest")
+            val engine =
+                ScriptedEngine { _, _, destination, onHeaders, onProgress ->
+                    onHeaders(ResponseInfo(3, null, null, true))
+                    destination.writeBytes(ByteArray(3) { 'x'.code.toByte() })
+                    onProgress(3)
+                }
+            val downloadDir = tempFolder.newFolder()
+            val queue =
+                DownloadQueue(
+                    scope = backgroundScope,
+                    config = DownloadConfig(downloadDir = downloadDir, maxConcurrent = 1),
+                    store = TaskStore(downloadDir),
+                    engine = engine,
+                    ioDispatcher = StandardTestDispatcher(testScheduler),
+                )
+            val alreadyThere = File(destDir, "a.bin").apply { writeText("OLD") }
+
+            queue.enqueue(DownloadRequest(url = "https://example.invalid/a.bin", fileName = "a.bin", destDir = destDir))
+            runCurrent()
+
+            assertTrue(
+                "expected Completed, was ${queue.stateOf("a")} / all=${queue.tasks.value.map { it.state }}",
+                queue.stateOf("a") is DownloadState.Completed,
+            )
+            assertEquals("xxx", alreadyThere.readText())
+            assertEquals(listOf("a.bin"), destDir.list()!!.toList())
+        }
+
+    private data class TaskMetadataLike(
+        val request: DownloadRequest,
+        val state: PersistedState,
+        val credentialsStripped: Boolean = false,
+    )
 }

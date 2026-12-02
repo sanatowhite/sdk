@@ -95,6 +95,36 @@ public struct DownloadRetryPolicy: Equatable, Sendable {
     }
 }
 
+/// The rule for `DownloadRequest.fileName`, shared by both platforms.
+///
+/// Android enforces it at `DownloadRequest.init` (an `IllegalArgumentException` at the call site);
+/// Swift cannot make a public `struct` initializer throw without breaking every call site, so this
+/// is a *value* the queue checks instead: `Downloader.enqueue` refuses such a name by putting the
+/// task straight into `.failed(.invalidFileName)`. Same rule, different shape of the rejection.
+///
+/// `fileName` is the only request field that becomes a path fragment. `URL.appendingPathComponent`
+/// does **not** normalise `..`, so `destinationURL` used to resolve to a path outside the download
+/// directory — and the `.part` file and its resume byte count followed it there.
+public enum DownloadFileNamePolicy {
+    /// Longest name a mainstream filesystem accepts (`NAME_MAX`, 255 bytes).
+    public static let maxLength = 255
+
+    /// `nil` when `name` is a plain file name inside one directory, otherwise what is wrong with it.
+    public static func violation(_ name: String) -> String? {
+        if name.isEmpty { return "file name is empty" }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return "file name is blank" }
+        if name.count > maxLength { return "file name is longer than \(maxLength) characters" }
+        if name == "." || name == ".." { return "file name is a directory reference" }
+        if name.contains("/") || name.contains("\\") { return "file name contains a path separator" }
+        if name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+            return "file name contains a control character"
+        }
+        return nil
+    }
+
+    public static func isValid(_ name: String) -> Bool { violation(name) == nil }
+}
+
 public enum DownloadError: Error, LocalizedError {
     case http(code: Int)
     case network(any Error)
@@ -113,6 +143,19 @@ public enum DownloadError: Error, LocalizedError {
     case truncated(expected: Int64, actual: Int64)
     case cancelled
     case maxAttemptsExceeded(attempts: Int, underlying: (any Error)?)
+    /// `DownloadRequest.fileName` is a path, a directory reference, a control character, blank, or
+    /// too long. Refused at `enqueue`, before any path is resolved; never retryable.
+    case invalidFileName(String)
+    /// The server tried to move the transfer to another scheme/host, or answered with a response head
+    /// that is not the URL we asked for.
+    ///
+    /// Following either would hand the request's headers (an `Authorization` token, a session cookie)
+    /// to whoever the redirect points at, and `DownloadTransferResult` cannot report the final URL
+    /// back to the queue — so the transport refuses instead of silently resolving a different
+    /// resource. The rule is exact scheme + host: a redirect to another **port** on the same host is
+    /// allowed (a CDN terminating on :8443 is the same origin in every sense that matters here), and
+    /// a same-origin path hop (`/f.bin` → `/cdn/f.bin`) keeps working.
+    case crossOriginRedirect(from: URL, to: URL)
 
     public var errorDescription: String? {
         switch self {
@@ -127,6 +170,8 @@ public enum DownloadError: Error, LocalizedError {
             return "Checksum mismatch: expected \(expected), got \(actual)"
         case .cancelled: return "Cancelled."
         case let .maxAttemptsExceeded(attempts, _): return "Gave up after \(attempts) attempts."
+        case let .invalidFileName(name): return "Not a usable file name: `\(name)`"
+        case let .crossOriginRedirect(from, to): return "Refused a redirect from \(from) to \(to)"
         }
     }
 }
