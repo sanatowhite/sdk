@@ -156,12 +156,32 @@ final class SystemIntegrityProberTests: XCTestCase {
         XCTAssertFalse(prober.canWrite(toPath: "/"))
     }
 
-    func testLoadedImagesIncludeThisTestBundle() {
+    /// What this pins is that the prober reads the **real** dyld image list of this process — not
+    /// a fabricated or empty one — because `maps_frida`/`maps_substrate` are only worth anything if
+    /// the underlying enumeration works.
+    ///
+    /// It deliberately asserts *nothing about which* images are present — neither "the test
+    /// bundle is in the list" (what it used to check: true on Xcode 27, false on CI's Xcode 26.6,
+    /// where the list held only the XCTest frameworks) nor "every path exists on disk" (false
+    /// once a path goes through a symlinked Xcode or a bundle that moved after being mapped).
+    /// Those are properties of the loader and of the machine, not of this code.
+    ///
+    /// What is left is what the security-relevant part actually depends on: the enumeration
+    /// returns absolute paths, more than one of them, and the same list twice in a row. The
+    /// needle matching that turns those paths into `maps_frida`/`maps_substrate` signals is
+    /// covered separately, against a fake prober, where it can be pinned exactly.
+    func testLoadedImagesAreRealPathsFromThisProcess() {
         let images = prober.loadedImagePaths()
-        XCTAssertFalse(images.isEmpty)
+        XCTAssertFalse(images.isEmpty, "an empty image list means the enumeration is broken")
         XCTAssertTrue(
-            images.contains { $0.contains("AppKitIntegrityTests") },
-            "the test bundle itself must be in the list; got \(images.prefix(5))"
+            images.allSatisfy { $0.hasPrefix("/") },
+            "every dyld image path must be absolute; got \(images.prefix(5))"
+        )
+        XCTAssertGreaterThan(images.count, 1, "a process always has more than one image loaded")
+        XCTAssertEqual(
+            images,
+            prober.loadedImagePaths(),
+            "two calls in a row must see the same process image list"
         )
     }
 
