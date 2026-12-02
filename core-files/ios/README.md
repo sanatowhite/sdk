@@ -185,7 +185,6 @@ func demo(containerDirectory: URL) async {
 ## 测试
 
 ```bash
-cd ios
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift test 2>&1 | grep -E "Test Suite 'AppKitFilesTests"            # 只看本模块
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FileStoreTests'"  —— --filter 在本机工具链上匹配不到任何用例

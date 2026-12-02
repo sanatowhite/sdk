@@ -138,7 +138,6 @@ precondition(!policy.shouldAutoCheck())     // 同一天 → false
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'VersionCompareTests'"              #  5 个：数字优先、点分数字、非数字段、退化路径
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'VersionCompareEdgeCaseTests'"      # 14 个：build 号压过矛盾的 versionName、相等不算更新、降级、两条比较器一致、单侧不可用才退化、字段缺失、负数/0、点分数字、尾零、前导零、预发布后缀、非数字段按文本、段内空格、空串最旧
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'UpdateCheckerTests'"               #  5 个：有新版、已最新、跳过语义、fetch 失败、坏 JSON

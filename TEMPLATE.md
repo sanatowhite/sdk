@@ -1,18 +1,18 @@
 # TEMPLATE.md
 
-> **Layout note (2026-12).** The Gradle build moved into **`android/`** (`gradlew`, `settings.gradle.kts`,
-> every `app`/`core-*`/`feature-*`/`*kit` module, `build-logic/`), `ios/` is the Swift package, and
-> `version.properties` plus `docs/` sit at the repo root. So every `./gradlew …` below means
-> `cd android && ./gradlew …`, and every module path below is relative to `android/`
-> (`app/` → `app/android/`, `logkit/` → `logkit/android/`, …). `./tools/bootstrap.sh` at the repo
-> root still works — it forwards to `tools/bootstrap.sh`.
+> **Layout note (2026-12).** The repo is **module-first**: one top-level directory per capability,
+> with each module's Android body under `<module>/android/` and its iOS body under `<module>/ios/`
+> (`app/` → `app/android/`, `logkit/` → `logkit/android/` + `logkit/ios/`, …). Gradle's root **and**
+> the Swift package's root are the repository root (`gradlew`, `settings.gradle.kts`, `Package.swift`
+> all live there), so every `./gradlew …` below runs from the repo root with no `cd`. Module-level
+> rules live at `<module>/README.md` / `AGENTS.md` / `CLAUDE.md`.
 
 This is a checklist and reference for people who forked `android-app-template` (or copied one of its modules). It answers three questions: what do I do right after forking, what do I delete if I don't need a capability, and what should I expect to break as Android tooling moves forward.
 
 ## Fork checklist
 
 1. Run `./tools/bootstrap.sh com.yourcompany.yourapp "Your App Name"` on a clean working tree. It renames the `io.sanato.apptemplate` namespace everywhere (never touching `:updatechecker` or `:logkit` — see `CLAUDE.md`'s "three-segment token" note), updates `rootProject.name`, resets the repo-root `version.properties` to `1` / `0.1.0`, renders `README.md` from `docs/templates/README.app.md`, and self-deletes. Review the resulting branch's diff before merging — it runs a smoke test (`assembleDebug`, `:updatechecker:test`, `:logkit:test`, `verifyModuleGraph`) and refuses to commit if that fails.
-2. Replace the launcher icon. `bootstrap.sh` deliberately does not touch binary image assets — open Android Studio, right-click `app/` → New → Image Asset, and replace `ic_launcher_*`.
+2. Replace the launcher icon. `bootstrap.sh` deliberately does not touch binary image assets — open Android Studio, right-click `app/android/` → New → Image Asset, and replace `ic_launcher_*`.
 3. Replace `app/android/src/main/res/raw/privacy_policy.md` and `terms_of_service.md` with your real legal text (they currently contain placeholder copy).
 4. If you use the update-check feature, provide a `UpdateConfigOverride` Hilt binding (see `feature-update/README.md`) pointing at your own update JSON — without it, `:feature-update` stays on a placeholder URL and `checkForUpdate()` just returns `UpdateResult.Error` forever, it won't crash. JSON schema is documented in `updatechecker/README.md`; `sanatowhite/version_check` is a reference "static app store" repo you can fork alongside this one.
 5. For a real release build, create `keystore.properties` at the repo root (never commit it — see `.gitignore`):
@@ -40,7 +40,7 @@ This is a checklist and reference for people who forked `android-app-template` (
 
 ### iOS 半边（只有你要做 iOS app 时才需要）
 
-`ios/` 是独立的 SPM 包，Android 的 `bootstrap.sh` **不碰它**（两半零耦合，这是刻意的）。所以 fork 之后要单独做四件事：
+iOS 侧是仓库根上那个独立的 SPM 包（target 分散在各模块的 `ios/` 里），Android 的 `bootstrap.sh` **不碰它**（两半零耦合，这是刻意的）。所以 fork 之后要单独做四件事：
 
 1. **改部署目标**（如果你不跟 iOS 27）：`Package.swift` 的 `platforms: [.iOS("27.0")]`。注意 `.iOS(.v27)` 这种 enum
    写法要求 `swift-tools-version >= 6.x`，抬版本会让整包切到 Swift 6 语言模式（严格并发）——那是另一次迁移，
@@ -52,25 +52,25 @@ This is a checklist and reference for people who forked `android-app-template` (
 4. **改 demo 的 bundle id**（可选，只在你想装模拟器看效果时）：`demo/ios/run-demo.sh` 里的 `io.sanato.demo` 与
    `Info.plist` 段。
 
-想确认没搞坏：`cd ios && ./tools/build-test.sh` 全绿（19 library + 19 test target + 1 工具，模块图无非法边）。
-模块级文档在 `ios/Docs/`；不打算做 iOS 就整删 `ios/`（下面一节就说了这事）。
+想确认没搞坏：`./tools/build-test.sh` 全绿（24 library + 24 test target + 1 工具，模块图无非法边）。
+模块级文档在各模块的 `<module>/ios/README.md`（索引 `docs/ios-index.md`）；不打算做 iOS 就把每个 `<module>/ios/` 连同 `Package.swift`、`demo/ios/`、`docs/ios-*.md`、`tools/*.swift` 一起删掉（下面一节就说了这事）。
 
 ## Removing what you don't need
 
-**The whole `ios/` directory is the easiest thing in this repo to drop**: it is an independent Swift Package with no Gradle reference in either direction, so `rm -rf ios/` leaves the Android build untouched (delete the `ios/` line from `README.md` and ADR 0017's index entry if you want a tidy diff). Keep it only if you actually ship an iOS app.
+**The whole iOS side is the easiest thing in this repo to drop**: it is an independent Swift Package with no Gradle reference in either direction, so deleting every `<module>/ios/` plus `Package.swift`, `demo/ios/`, `docs/ios-*.md` and `tools/*.swift` leaves the Android build untouched (also drop the iOS lines from `README.md` and ADR 0017's index entry if you want a tidy diff). Keep it only if you actually ship an iOS app.
 
 Every `core-*`/`feature-*` module is independently deletable/swappable — they're published SDK coordinates now (`com.github.sanatowhite.sdk:<module>:<version>`), not code you copied into `:app`, so "removing" one is usually just dropping the `implementation(...)` line, not surgery on shared files. `verifyModuleGraph` will tell you immediately if you've left a dangling reference between modules that do stay. General procedure for removing a **published** module `:module-x` from a fork that consumes it via `project(...)` (the default, since `:app` builds against the same repo checkout — see `docs/adr/`):
 
-1. Remove `implementation(project(":module-x"))` (or the Maven coordinate, once you've switched `:app` to consume published artifacts instead of `project(...)`) from `app/android/build.gradle.kts` and any Hilt module in `app/di/` that wires it up.
+1. Remove `implementation(project(":module-x"))` (or the Maven coordinate, once you've switched `:app` to consume published artifacts instead of `project(...)`) from `app/android/build.gradle.kts` and any Hilt module under `app/android/src/main/kotlin/.../di/` that wires it up. Then delete the module's directory and its `include`/`projectDir` entries in `settings.gradle.kts` (plus `sdkModules` in the root `build.gradle.kts` if it was published).
 2. If you're not keeping the module around at all (not even as an unused dependency), also remove it from `settings.gradle.kts`'s `include(...)` list and delete the module directory.
-3. Run `(cd android && ./gradlew :app:assembleDebug)` — the compiler will point at every remaining reference.
+3. Run `./gradlew :app:assembleDebug)` — the compiler will point at every remaining reference.
 
 Capability-specific notes:
 
 | Remove | What goes with it | What to watch for |
 |---|---|---|
 | `:feature-update` (+ `:updatechecker`) | The update-check dialog, `UpdateCheckHost`/`UpdateViewModel`, and its Hilt module — all in `:feature-update`. `:updatechecker` itself has zero Compose/Hilt and zero internal dependents, so it's safe to drop on its own if you only want the raw checker API without the dialog wiring. | If you keep `:feature-settings`, its `settingsGraph(onCheckForUpdates = ...)` parameter just goes back to its default `null` — the "check for updates" row disappears from the settings page, no dead reference. |
-| `:logkit` (+ `tools/logkit-decrypt`) | `app/android/src/main/kotlin/io/sanato/apptemplate/logging/` (`LogKitModule`/`LogKitDiagnosticSink`/`LogKitTelemetry`/`LogKitInstall`), the `LogKit.install`/`LogKit.i(...)` calls in `AppTemplateApp`/`MainActivity`/`AppNavHost`, `app/android/src/debug/.../LogKitDebugPanel.kt` (plugged into `:debug-tools`'s `DebugDrawer` via its `extraContent` slot — see `debug-tools/README.md`), `tools/logkit-keygen.sh`. | `:core-telemetry`'s `DiagnosticLogSink` interface lives in `:core-telemetry` itself, defaulted to `DiagnosticLogSink.NoOp` (zero dependency edge to `:logkit`, mirrors the `NetworkMetricsSink` note above) — deleting `:logkit` does not require touching `:core-telemetry`, `:debug-tools`, `CrashRecorder`, or `AnrExitInfoReaper` at all. |
+| `:logkit` (+ `logkit/android/tools/logkit-decrypt`) | `app/android/src/main/kotlin/io/sanato/apptemplate/logging/` (`LogKitModule`/`LogKitDiagnosticSink`/`LogKitTelemetry`/`LogKitInstall`), the `LogKit.install`/`LogKit.i(...)` calls in `AppTemplateApp`/`MainActivity`/`AppNavHost`, `app/android/src/debug/.../LogKitDebugPanel.kt` (plugged into `:debug-tools`'s `DebugDrawer` via its `extraContent` slot — see `debug-tools/README.md`), `tools/logkit-keygen.sh`. | `:core-telemetry`'s `DiagnosticLogSink` interface lives in `:core-telemetry` itself, defaulted to `DiagnosticLogSink.NoOp` (zero dependency edge to `:logkit`, mirrors the `NetworkMetricsSink` note above) — deleting `:logkit` does not require touching `:core-telemetry`, `:debug-tools`, `CrashRecorder`, or `AnrExitInfoReaper` at all. |
 | `:core-telemetry` (+ `:telemetry-firebase`, `:core-telemetry-hilt`, `:net-telemetry-hilt`) | All startup/jank/crash/ANR/memory/network-timing collection, `AppInitializers`' `@Eager`/`@Deferred` driving code, the settings-page telemetry toggle, `:feature-feedback`'s log-attachment (its `RingLogBuffer` dependency). | `:core-net`'s `NetworkMetricsSink` interface lives in `:core-net` itself (zero dependency edge to telemetry) — deleting telemetry does not require touching `:core-net`. Dropping telemetry without dropping `:feature-feedback` means removing the "include logs" checkbox yourself (fork `:feature-feedback` or file an issue — it's not currently a config toggle). |
 | `:debug-tools` | The Debug Drawer overlay and its `debugImplementation` wiring in `:app`. | Remove the `app/android/src/{debug,release,staging}/.../debug/DebugOverlay.kt` facade files too — they exist only to give the drawer a swap point per build type. |
 | `:core-data` (+ `:core-data-hilt`) | DataStore-backed `UserSettings` (theme/dynamic color/notifications/telemetry (opt-out)/consent version) and `:feature-settings`'s persistence. | `:feature-settings` depends on `:core-data`'s `UserSettingsRepository` interface as `api` — you'd need to fork or drop the settings screen entirely, or `exclude(module = "core-data-hilt")` and provide your own `@Binds ... : UserSettingsRepository` (see `core-data-hilt/README.md`). |
@@ -102,4 +102,4 @@ Called out here because it's exactly the kind of thing that's invisible until a 
 - **`proguard-android.txt`** (non-optimize variant) — AGP 9 already disallows it via `android.r8.proguardAndroidTxt.disallowed=true`; this template only ever references `proguard-android-optimize.txt`. Don't add the non-optimize file back if you're debugging R8 issues — disable minification instead (`isMinifyEnabled = false` on a throwaway build type).
 - **Non-KTS build scripts** — Groovy DSL support is expected to keep shrinking in convention-plugin-adjacent APIs (`CommonExtension` generics, `androidComponents`). This template is 100% Kotlin DSL already; if you add a module, keep it that way.
 
-When in doubt: `cd android && ./gradlew :app:dependencies --configuration releaseRuntimeClasspath` (wrapped as `tools/dep-graph.sh`) shows you exactly what's resolving where before you upgrade anything.
+When in doubt: `./gradlew :app:dependencies --configuration releaseRuntimeClasspath` (wrapped as `tools/dep-graph.sh`) shows you exactly what's resolving where before you upgrade anything.

@@ -275,7 +275,6 @@ final class FileFlagCache: FlagCache, @unchecked Sendable {
 ## 测试
 
 ```bash
-cd ios
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # 没有 Xcode 的 XCTest 就跑不起来
 
 # 全量跑，然后按 suite 名 grep —— 这台工具链上 `swift test --filter <类名>` 匹配不到类名，

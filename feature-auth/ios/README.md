@@ -339,7 +339,7 @@ private func submitSignIn() async {
 成功判据：
 
 ```bash
-cd ios && ./tools/build-test.sh            # ✓ module graph OK
+./tools/build-test.sh            # ✓ module graph OK
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FeatureAuthTests'"       # 全绿（导航表 + 文案表 + 表单规则）
 ./demo/ios/run-demo.sh                         # Auth tab 底部的 devBar 可以逐条走 AuthGraph 的边，
                                            # 并把 stack 打印出来（"stack: signIn → signUp"）

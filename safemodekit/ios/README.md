@@ -140,7 +140,6 @@ precondition(state.onAppForegrounded() == true)    // 超过宽限期 → 锁上
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'SafeModeLockStateTests'"    # 10 个：初值/无宽限期/宽限期/外跳/验证中/锁屏/keep-alive/lockNow
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'HoldToUnlockDetectorTests'" # 4 个：时长不足、够时长只解一次、重复 begin、progress 钳位
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'SafeModeControllerTests'"   # 5 个：启用→伪装→解锁、未启用短路、验证失败仍锁、设置覆盖 config、说明文案

@@ -159,7 +159,6 @@ sampler.flush()     // → 一条 jank 事件 + 一条 FrameReport(Home, 2 帧, 
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'SamplingTelemetryTests'"   # 3 个：未入选全丢、崩溃绕过采样、入选全转发
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'CompositeTelemetryTests'"  # 3 个：扇出到每个后端、崩溃到禁用后端、isEnabled 取或
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'NoOpTelemetryTests'"       # 2 个：静默且禁用、eventIfEnabled 不构造参数

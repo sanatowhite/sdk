@@ -254,7 +254,7 @@ case let .show(entry):
 验证这一屏是否真的接对了（不跑模拟器也能查一半）：
 
 ```bash
-cd ios && ./tools/build-test.sh          # 期望最后一行含 ✓ module graph OK
+./tools/build-test.sh          # 期望最后一行含 ✓ module graph OK
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FeatureSettingsTests'" # 期望全绿
 ./demo/ios/run-demo.sh                      # Settings tab 里改开关 → 值留在界面上
 ```

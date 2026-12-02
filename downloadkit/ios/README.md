@@ -198,7 +198,6 @@ let summary = DownloadSummary.make(from: tasks)   // percent == 10（不是 55�
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadQueueConcurrencyTests'"   # 10 个：并发上限/FIFO/取消排队/暂停续传/重试占槽/去重/queuedCount/cancel/park/resume
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadSummaryPercentTests'"     # 5 个：字节加权/未知总大小/queued+paused 不算/完成不算活跃/整数截断
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'DownloadRequestTests'"            # 2 个：taskID 稳定性与差异化

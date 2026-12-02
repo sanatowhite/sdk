@@ -252,8 +252,8 @@ private fun DemoDeps.probeTelemetryFirebase(): ProbeResult {
     }
     throw CapabilitySkipped(
         "needs live firebase project: FirebaseTelemetry constructed over FirebaseAnalytics + " +
-            "FirebaseCrashlytics and :telemetry-firebase is on the app's Telemetry set, but app/android/google-services.json " +
-            "points at a shared placeholder project",
+            "FirebaseCrashlytics and :telemetry-firebase is on the app's Telemetry set, but " +
+            "app/android/google-services.json points at a shared placeholder project",
     )
 }
 

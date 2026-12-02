@@ -200,7 +200,6 @@ let withStores = InMemoryAuthRepository(accounts: [...], sessionStores: [myStore
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'SessionScopedRegistryTests'"  # 2 个：clearAll 调到每个 store、空登记表安全
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AuthStateTests'"              # 3 个：unknown 不算登出、signedOut 带原因、signedIn 暴露 user
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AuthErrorTests'"              # 2 个：中立文案、conflict 带 linking handle

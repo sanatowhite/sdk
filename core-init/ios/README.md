@@ -113,7 +113,6 @@ precondition(probe.ran && firstFrame.didFire)
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AppInitializersTests'"  # 3 个：按 group 分桶、eager 全部跑到、deferred 等首帧信号
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FirstFrameTests'"       # 4 个：一次性触发、已触发后立即执行、可丢弃、resetForTesting
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AppLaunchContextTests'" # 1 个：单调时钟毫秒、时钟回拨钳 0

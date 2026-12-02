@@ -17,12 +17,9 @@ on:
 permissions:
   contents: read
 
-# Android 构建整棵树在 android/ 里（gradlew、settings.gradle.kts、:app）。
-# profile 的落盘位置 app/android/src/release/generated/... 相对默认目录 android/，
-# 所以下面的 git add 路径不用带前缀。
-defaults:
-  run:
-    working-directory: android
+# Gradle 根就是仓库根（gradlew、settings.gradle.kts 在这一层；:app 的 Android 身体在
+# app/android/）。run 步骤不需要 defaults.working-directory，git add 的 pathspec 直接
+# 写仓库根相对路径。
 
 jobs:
   generate:

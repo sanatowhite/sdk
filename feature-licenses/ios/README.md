@@ -97,7 +97,7 @@ LicensesScreen(entries: entries)
 成功判据：
 
 ```bash
-cd ios && ./tools/build-test.sh                # ✓ module graph OK
+./tools/build-test.sh                # ✓ module graph OK
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FeatureLicensesTests'"       # 全绿
 ./demo/ios/run-demo.sh                             # 宿主接了许可页的话：分组正确、同一许可证下的库按字母序
 ```

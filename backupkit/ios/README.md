@@ -235,7 +235,6 @@ precondition(plan.orphanEntryKeys == ["ghost"])
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupIncrementTests'"              # 12 个：指纹退化、hash 优先、单侧 hash、key 不符、plan 各分支、entry 名往返
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupPassphraseFallbackTests'"     # 10 个：只对 wrongPassphrase 继续、顺序/去重/截断、损坏即中止、上限
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupMediaTests'"                  # 13 个：分块、续传对齐、上传决策矩阵、重试不重来、耗尽即抛、下载重组、名字编解码

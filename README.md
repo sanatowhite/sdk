@@ -1,7 +1,12 @@
 # app-template + SDK (Android **和** iOS)
 
 > 仓库原名 `android-app-template`。Android 半边仍然叫这个名字（`bootstrap.sh`、tag 命名、JitPack 坐标都没变），
-> 但从 iOS 镜像落地之后，这个仓库是**一条共享规则、两套语言实现**的 SDK：Android 在根目录，iOS 在 [`ios/`](docs/ios-index.md)。
+> 但从 iOS 镜像落地之后，这个仓库是**一条共享规则、两套语言实现**的 SDK。
+>
+> **布局：功能模块优先。** 每个能力一个顶层目录，模块自己的约束在模块根，平台在下面：
+> `<module>/android/` 与 `<module>/ios/`（例如 `core-net/android/` + `core-net/ios/`）。
+> Gradle 根和 Swift 包的根都是仓库根——`gradlew` 与 `Package.swift` 就在这一层。
+> 37 个模块目录中 27 个同时有 `android/` 和 `ios/`（`app`/`benchmark`/`baselineprofile` 只有 Android）。
 
 **Android 半边**：A fork-able Android app template: Compose + Hilt + Navigation, in-app update checking, performance monitoring (startup/jank/crash/ANR/memory/network), and a standard set of pages (settings, about, consent, feedback) — with a CI release pipeline already wired up. Fork it, run one script, get a runnable app.
 
@@ -11,20 +16,21 @@ Every `core-*`/`feature-*` capability behind that app — plus `:updatechecker`,
 
 A second standalone module, `:logkit`, adds encrypted, compressed, order-consistent rolling log capture (with crash/ANR stack traces written in by `:core-telemetry`) — see `docs/adr/0010-logkit-pipeline-vs-apm-detection.md` for why detection and logging are split across two modules. It is **not** part of the published `sdkModules` set yet (see CLAUDE.md's "five `:logkit` rules") — copy the module directory to use it standalone.
 
-## iOS 半边（`ios/`）
+## iOS 半边（`<module>/ios/`）
 
-iOS 侧是同一套模块图的 Swift 镜像（19 个 library target + 19 个 XCTest target + 1 个 `logkit-decrypt` 可执行工具），
+iOS 侧是同一套模块图的 Swift 镜像（24 个 library target + 24 个 XCTest target + 1 个 `logkit-decrypt` 可执行工具），
 **不发布**：宿主按路径/源码引用（`Package.swift` 示例见 [`docs/ios-usage.md`](docs/ios-usage.md)）。它和 Gradle 构建
-零耦合——`rm -rf ios/` 不影响 Android 的任何一行，反之亦然；两半只共享 `docs/adr/`。
+零耦合——删掉任何一个 `<module>/ios/` 都不影响 Android 的任何一行，反之亦然；两半只共享 `docs/`、
+`version.properties`、`tools/` 和跨平台的 `logkit/fixtures/`。
 
 三条入口，按你是谁挑：
 
 - **接进 app、写业务代码** → [`docs/ios-usage.md`](docs/ios-usage.md)（网络/日志/更新/设置/登录/备份/下载/安全模式，逐条可抄）
 - **改这个包本身（AI 会话首选）** → [`docs/ios-index.md`](docs/ios-index.md)（20 份模块文档的索引 + 任务路由表）和 [`docs/ios-agents.md`](docs/ios-agents.md)（铁律与工具链陷阱）
-- **想跑起来看一眼** → `cd ios && ./demo/ios/run-demo.sh`（装进模拟器、四个 tab 各截一张图）
+- **想跑起来看一眼** → `./demo/ios/run-demo.sh`（装进模拟器、四个 tab 各截一张图）
 
 ```bash
-cd ios && ./tools/build-test.sh          # build + test + 模块图，一条命令
+./tools/build-test.sh                    # build + test + 模块图，一条命令（在仓库根跑）
 ```
 
 `swift test` 需要 Xcode 提供的 XCTest（Command Line Tools 没有），脚本会自己借；iOS 27.0 是部署目标。
@@ -44,7 +50,7 @@ Then see:
 - **`CLAUDE.md`** — commands, module graph, and the constraints future changes need to respect.
 - **`TEMPLATE.md`** — post-fork checklist, a per-capability removal guide, a 15-minute recipe for adding Room, and what to expect from AGP 10.
 - **`docs/adr/`** — why the build is shaped the way it is (AGP 9 built-in Kotlin, the SDK-publishing architecture, the module topology, the `api()`/`implementation` judgment rule). iOS 侧另见 ADR 0016/0017。
-- **`ios/Docs/`** — iOS 的模块文档（`modules/`，一个 target 一份，机检齐全）与宿主使用手册（`USAGE.md`）。
+- **`docs/ios-index.md`** — iOS 的模块文档索引（每个 target 的契约在 `<module>/ios/README.md`，机检齐全）；宿主手册是 `docs/ios-usage.md`，架构与差异清单是 `docs/ios-architecture.md`。
 
 ## I just want one (or a few) capabilities
 
@@ -66,7 +72,7 @@ dependencies {
 | [`:updatechecker`](updatechecker/android/README.md) | In-app update check → download → SHA-256 verify → install. Zero third-party dependencies beyond `core-ktx`/`coroutines-android`. | Zero internal dependencies — usable completely on its own. |
 | [`:backupkit`](backupkit/android/README.md) | Self-describing encrypted backup container format (SBK1) + zip packaging + upload/snapshot/restore orchestration + a GMS-free SAF `RemoteBackupStore`. Read-only legacy decoder for three prior formats. Zero third-party dependencies beyond `coroutines-android`. | Zero internal dependencies. Passphrase is fully host-injected — the SDK never manages key material sourcing. |
 | [`:backupkit-drive`](backupkit-drive/android/README.md) | Google Drive REST v3 `RemoteBackupStore` implementation + GMS Authorization API wrapper. | Depends on `:backupkit`. Vendor-backed module (see its README's "为什么这个模块可以带三方依赖" and ADR 0011) — no GMS type ever appears in its public signatures. |
-| [`:logkit`](logkit/android/README.md) | Multi-threaded, order-consistent, compressed-and-encrypted rolling log SDK (5MB budget, oldest-first eviction) + an offline decrypt CLI (`tools/logkit-decrypt`). Zero third-party dependencies. | **Not** in the published `sdkModules` set (see CLAUDE.md's "five `:logkit` rules") — copy the module directory; run `tools/logkit-keygen.sh` and swap the built-in public key before shipping anything real. |
+| [`:logkit`](logkit/android/README.md) | Multi-threaded, order-consistent, compressed-and-encrypted rolling log SDK (5MB budget, oldest-first eviction) + an offline decrypt CLI (`logkit/android/tools/logkit-decrypt`). Zero third-party dependencies. | **Not** in the published `sdkModules` set (see CLAUDE.md's "five `:logkit` rules") — copy the module directory; run `tools/logkit-keygen.sh` and swap the built-in public key before shipping anything real. |
 | [`:core-common`](core-common/android/README.md) | Shared result/UI-state types, coroutine dispatcher qualifiers, `AppBuildInfo`. | Depended on by almost everything else; depends on nothing. |
 | [`:core-init`](core-init/android/README.md) | `AppInitializer`/`AppInitializers`/`FirstFrame` startup orchestration, framework-agnostic. | Pairs with `:core-init-hilt` for a ready-to-use `Application` base class. |
 | [`:core-ui`](core-ui/android/README.md) | M3 theme (dynamic color), spacing tokens, loading/empty/error state components, page scaffolding. | Only depends on `:core-common`. No `apiCheck` (Compose compiler version drift is noise — see ADR 0009). |
@@ -80,7 +86,7 @@ dependencies {
 | [`:core-flags`](core-flags/android/README.md) | Feature flags / remote config — `Flag<T>` declarations + a `Flags` facade with `LocalOverride (debug) > Remote > Cache > Default`, type-mismatch fall-through with diagnostics, and a failed refresh that never blanks the current values. | Only depends on `:core-common`. The host supplies both the remote `FlagSource` and the `FlagCache` (an `ObjectStore` adapter), so it never depends on `:core-files` and a vendor SDK (Remote Config, GrowthBook) never enters the SDK. |
 | **`-hilt` companion modules** | [`core-common-hilt`](core-common-hilt/android/README.md), [`core-init-hilt`](core-init-hilt/android/README.md), [`core-data-hilt`](core-data-hilt/android/README.md), [`core-telemetry-hilt`](core-telemetry-hilt/android/README.md), [`net-telemetry-hilt`](net-telemetry-hilt/android/README.md), [`auth-net-hilt`](auth-net-hilt/android/README.md) | Default Hilt wiring for the capability modules above, as **separate artifacts** — take a capability module without any DI framework lock-in, or add its `-hilt` companion for working Hilt bindings out of the box. `auth-net-hilt` is the second cross-Tier-1 bridge (after `net-telemetry-hilt`): authenticated `OkHttpClient` + WebSocket token provider, bridging `:core-auth` and `:core-net`. See "DI boundary" in `CLAUDE.md` for why this split exists. |
 | [`:telemetry-firebase`](telemetry-firebase/android/README.md) | Firebase Analytics/Crashlytics implementation of `Telemetry`. `:app`'s default backend. | `:app` ships with a real, working `google-services.json` for a shared demo project by default (see `TEMPLATE.md`) — swap in your own before shipping anything real. |
-| [`:auth-firebase`](android/auth-firebase/README.md) | Firebase Auth implementation of `:core-auth`'s interfaces — email+password, Google (Credential Manager), Apple (`OAuthProvider`), phone SMS code. | Depends on `:core-auth`. Vendor-backed module (see its README's "为什么这个模块可以带三方依赖" and ADR 0011) — no Firebase/Credential-Manager type ever appears in its public signatures. |
+| [`:auth-firebase`](auth-firebase/android/README.md) | Firebase Auth implementation of `:core-auth`'s interfaces — email+password, Google (Credential Manager), Apple (`OAuthProvider`), phone SMS code. | Depends on `:core-auth`. Vendor-backed module (see its README's "为什么这个模块可以带三方依赖" and ADR 0011) — no Firebase/Credential-Manager type ever appears in its public signatures. |
 | [`:debug-tools`](debug-tools/android/README.md) | In-app Debug Drawer (feature flag overrides, crash/ANR/OOM triggers, log viewer). `debugImplementation` only. | Depends on `:core-telemetry`. |
 | [`:downloadkit`](downloadkit/android/README.md) | Resumable downloads — HTTP Range resume, bounded-concurrency queue, on-disk checkpointing, optional foreground-service + notification progress. `Downloader.getInstance(context)` entry point. | Depends on `:core-net` — the only `*kit` module that isn't zero-dependency (see ADR 0013). |
 | [`:downloadkit-hilt`](downloadkit-hilt/android/README.md) | Default Hilt wiring for `Downloader` (`@Singleton`, `@BindsOptionalOf` config/notifier overrides). | Depends on `:downloadkit`/`:core-net`/`:core-common`. |
@@ -99,50 +105,41 @@ dependencies {
 ## Repository layout
 
 ```
-sdk/
-├── android/                -- the whole Gradle build (open THIS directory in Android Studio)
-│   ├── app/                    -- the template shell; most of what you customize after forking
-│   ├── core-common/ core-init/ core-ui/ core-net/ core-data/ core-telemetry/ core-auth/
-│   ├── core-files/ core-flags/  -- atomic local file store + feature flags (assembly layer)
-│   ├── core-i18n/               -- BCP-47 resolution, fallback chain, RTL
-│   ├── core-common-hilt/ core-init-hilt/ core-data-hilt/ core-telemetry-hilt/ net-telemetry-hilt/ auth-net-hilt/
-│   ├── debug-tools/            -- debugImplementation only, zero release residue
-│   ├── telemetry-firebase/     -- :app's default telemetry backend
-│   ├── auth-firebase/          -- :app's Firebase Auth implementation of :core-auth
-│   ├── feature-settings/ feature-feedback/ feature-licenses/ feature-update/ feature-auth/
-│   ├── sdk-bom/                -- java-platform version alignment
-│   ├── updatechecker/          -- standalone update-check SDK, zero internal dependencies
-│   ├── backupkit/              -- standalone backup/restore SDK (SBK1 format + orchestration + SAF)
-│   ├── backupkit-drive/        -- Google Drive RemoteBackupStore for :backupkit, vendor-backed module
-│   ├── downloadkit/ downloadkit-hilt/  -- resumable download SDK (depends on :core-net, see ADR 0013) + its Hilt wiring
-│   ├── safemodekit/            -- app disguise / safe mode SDK, zero internal dependencies (ADR 0015)
-│   ├── permissionkit/          -- permission decision state machine + gateways, zero internal dependencies
-│   ├── integritykit/           -- runtime self-check (own signature + root heuristics), report-only, zero internal dependencies
-│   ├── logkit/                 -- second standalone SDK (encrypted rolling logs), not published yet
-│   ├── tools/logkit-decrypt/   -- pure-JVM offline decrypt CLI for :logkit's archive format
-│   ├── checks/consumer-smoke/  -- independent Gradle build verifying published coordinates actually work
-│   ├── benchmark/ baselineprofile/
-│   ├── build-logic/convention/ -- precompiled Gradle script plugins
-│   ├── config/detekt/          -- detekt ruleset consumed by build-logic
-│   ├── scripts/                -- bootstrap.sh, new-module.sh, dep-graph.sh, logkit-keygen.sh, run-android-demo.sh
-│   ├── gradlew, settings.gradle.kts, build.gradle.kts, gradle/libs.versions.toml
-│   └── ios/                    -- ✗ not here (see below)
-├── ios/                    -- the iOS mirror (SPM package `SanatoAppKit`): same 4-tier module graph in Swift
-├── docs/                   -- cross-platform docs: adr/, demo-parity.md, templates/
-├── scripts/                -- compare-demo-matrix.sh (cross-platform) + thin forwarders: bootstrap.sh, …
-├── version.properties      -- single source of truth for BOTH version axes (app + sdk)
-├── .github/workflows/      -- CI (Gradle runs with working-directory: android)
-├── CLAUDE.md               -- guidance for AI coding assistants working in this repo
-├── AGENTS.md               -- same content, in OpenCode's entry-point filename
-└── TEMPLATE.md             -- fork checklist and removal guide
+<repo root>                        -- Gradle 根 + Swift 包的根都在这一层
+├── settings.gradle.kts           -- 每个 project 显式 projectDir（:core-net -> core-net/android）
+├── Package.swift                 -- 唯一的 SPM 清单，每个 target 显式 path（<module>/ios/Sources/<Target>）
+├── gradlew, gradle/, build.gradle.kts, build-logic/convention/, config/detekt/, gradle.properties
+├── core-common/                  -- 模块目录（37 个）。模块自己的约束在 README.md / AGENTS.md / CLAUDE.md
+│   ├── android/                  -- 该模块的 Gradle project（src/、api/、build.gradle.kts）
+│   └── ios/                      -- 该模块的 Swift target（README.md 是它的契约、Sources/、Tests/）
+├── core-init/ core-ui/ core-net/ core-data/ core-telemetry/ core-auth/ core-files/ core-flags/ core-i18n/
+├── core-common-hilt/ core-init-hilt/ core-data-hilt/ core-telemetry-hilt/ net-telemetry-hilt/ auth-net-hilt/
+├── updatechecker/                -- 独立更新检查 SDK，零内部依赖
+├── backupkit/ backupkit-drive/   -- 独立备份/恢复 SDK（SBK1 格式 + 编排 + SAF）+ Google Drive 后端
+├── downloadkit/ downloadkit-hilt/-- 可续传下载 SDK（依赖 :core-net，见 ADR 0013）+ Hilt 接线
+├── safemodekit/ permissionkit/ integritykit/   -- 三个零内部依赖的 Tier 0 SDK
+├── logkit/                       -- 第二个独立 SDK（加密滚动日志）+ android/tools/logkit-decrypt/ + fixtures/
+├── telemetry-firebase/ auth-firebase/ debug-tools/
+├── feature-settings/ feature-feedback/ feature-licenses/ feature-update/ feature-auth/
+├── sdk-bom/                      -- java-platform 版本对齐
+├── app/ benchmark/ baselineprofile/  -- 只有 android/（没有 iOS 对应物）
+├── checks/consumer-smoke/        -- 独立 Gradle build，验证发布坐标真的能被消费
+├── demo/ios/                     -- demo app（独立 SPM 包，按路径依赖 ../..）
+├── docs/                         -- 跨模块文档：adr/、ios-index.md、ios-usage.md、ios-architecture.md、
+│                                    ios-agents.md、demo-parity.md、examples/ios/、templates/
+├── tools/                        -- bootstrap.sh、check-module-graph.swift、build-test.sh、logkit-keygen.{sh,swift}、
+│                                    run-android-demo.sh、compare-demo-matrix.sh、dep-graph.sh、new-module.sh
+├── version.properties            -- 两条版本轴的唯一真源（app versionCode/versionName + sdkGroup/sdkVersion）
+├── .github/workflows/            -- CI（Gradle 与 Swift 都在仓库根跑）
+├── CLAUDE.md / AGENTS.md         -- 给 AI 编码助手的指引（同一内容，两个入口文件名）
+└── TEMPLATE.md                   -- fork 清单与能力移除指南
 ```
 
 ## Building
 
-Everything Gradle runs from `android/` (the iOS half is a separate Swift package, see below):
+Everything Gradle runs from the repository root (the iOS half is the Swift package at the same root, see below):
 
 ```bash
-cd android
 ./gradlew :app:assembleDebug                          # the template app
 ./gradlew :updatechecker:test                         # the standalone SDK module, runs in isolation from everything else
 ./gradlew :backupkit:test :backupkit-drive:test       # backup/restore SDK + its Google Drive companion
@@ -151,12 +148,12 @@ cd android
 JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=probe   # SDK-only build, mirrors what JitPack actually runs
 ```
 
-JDK 17 required. See `CLAUDE.md` for the full command reference and `android/gradle/gradle-daemon-jvm.properties` if your local daemon can't find it.
+JDK 17 required. See `CLAUDE.md` for the full command reference and `gradle/gradle-daemon-jvm.properties` if your local daemon can't find it.
 
-iOS side (`ios/`, source-only SPM package — nothing is published; docs in [`ios/Docs/`](docs/ios-index.md)):
+iOS side (source-only SPM package at the repo root — nothing is published; docs start at [`docs/ios-index.md`](docs/ios-index.md)):
 
 ```bash
-cd ios && ./tools/build-test.sh          # swift build + swift test + module-graph check, one command
+./tools/build-test.sh                    # swift build + swift test + module-graph check, one command
 swift tools/check-module-graph.swift     # the 4-tier rule check on its own (mirrors verifyModuleGraph)
 ```
 

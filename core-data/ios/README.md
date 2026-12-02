@@ -114,7 +114,6 @@ defaults.removePersistentDomain(forName: suiteName)
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'UserDefaultsUserSettingsRepositoryTests'"   # 6 个：默认值、跨实例读回、观察者先当前后变化、快照往返、拒绝垃圾快照、损坏 blob 回退
 ```
 

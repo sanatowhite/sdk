@@ -42,8 +42,9 @@ install:
   #
   # 不加 -x test / -x lint：publishSdkToMavenLocal 的任务图里本来就没有它们，
   # 对不在图里的任务用 -x 会被 Gradle 报 "Task not found" 直接失败。
-  # Android 构建整棵树在 android/ 里（ios/ 与版本文档在外层），所以先 cd 进去。
-  - cd android && ./gradlew publishSdkToMavenLocal -Pversion=$VERSION --no-daemon --stacktrace
+  # Gradle 根就是仓库根（每个模块的 Android 身体在 <module>/android/，由 settings.gradle.kts
+  # 的 projectDir 映射进来），所以不需要 cd。
+  - ./gradlew publishSdkToMavenLocal -Pversion=$VERSION --no-daemon --stacktrace
   # 把 JitPack 实际会索引的东西打印出来——构建日志里能一眼核对坐标对不对、
   # 有没有多出 -test-fixtures 之类不该发的 artifact。绝对路径，不需要 cd。
   - find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort

@@ -206,7 +206,6 @@ if let first = await iterator.next() { print("online=\(first)") }
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'HTTPRequestInterceptorTests'"  # 7 个：装饰生效、401 只重放一次、拦截器错误不分类、装饰失败不发送、无拦截器不重试、两套预算独立、factory 下发给两个 client
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'HttpClientTransportTests'"     # 19 个：headers/body/超时上线、5xx 重试、预算耗尽、幂等、4xx 不重放、传输失败分类且不重放、解码失败、Retry-After 三种形态、退避封顶、disabled 只发一次、sendAcceptingHTTPErrors、每次尝试一条 metrics、nil status、无 sink、取消
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'HttpClientFactoryTests'"       # 6 个：标准超时、长连接无 resource 超时、派生 client 不共享 session、普通重试/长连接不重试、retryPolicy 生效、sink 下发

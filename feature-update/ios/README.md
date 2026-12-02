@@ -120,7 +120,7 @@ checker.skipVersion(info.versionCode)
 成功判据：
 
 ```bash
-cd ios && ./tools/build-test.sh            # ✓ module graph OK
+./tools/build-test.sh            # ✓ module graph OK
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FeatureUpdateTests'"     # 全绿
 ```
 

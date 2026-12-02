@@ -106,7 +106,7 @@ enum NetworkWiring {
 成功判据：
 
 ```bash
-cd ios && ./tools/build-test.sh                          # ✓ module graph OK（含"包内无人依赖桥"）
+./tools/build-test.sh                          # ✓ module graph OK（含"包内无人依赖桥"）
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AuthRequestAuthorizerTests'"           # 401 → 刷新 → 重放成功
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AuthInterceptorWiringTests'"           # 接缝两半对得上（真实 URLSession + 桥）
 ```

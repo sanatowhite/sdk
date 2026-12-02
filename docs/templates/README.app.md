@@ -17,7 +17,7 @@ Built from [android-app-template](https://github.com/sanatowhite/version-check-s
 ./gradlew :app:assembleDebug
 ```
 
-Replace the placeholder launcher icon (Android Studio > right-click `app/` > New > Image Asset), update `app/android/src/main/res/raw/{privacy_policy,terms_of_service}.md` with your real legal text, and point `app/android/src/main/kotlin/.../update/UpdateConfig.kt`'s `UPDATE_CONFIG_URL` at your own update JSON if you use the update-check feature.
+Replace the placeholder launcher icon (Android Studio > right-click `app/android/` > New > Image Asset), update `app/android/src/main/res/raw/{privacy_policy,terms_of_service}.md` with your real legal text, and point `app/android/src/main/kotlin/.../update/UpdateConfig.kt`'s `UPDATE_CONFIG_URL` at your own update JSON if you use the update-check feature.
 
 ## Signing
 

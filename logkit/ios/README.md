@@ -167,7 +167,6 @@ func logPipeline() throws {
 运维/支持侧（离线解密 CLI，参数与退出码与 Android `tools/logkit-decrypt` 逐字相同）：
 
 ```bash
-cd ios
 swift run logkit-decrypt --private-key ~/.logkit-keys/recipient-private.pem --in ~/Downloads --verify-seq
 swift run logkit-decrypt --private-key k.hex --in a.logkit --json > records.jsonl
 # 退出码：0 正常 / 1 用法 / 2 密钥不匹配 / 3 格式版本不支持 / 4 --verify-seq 失败
@@ -205,7 +204,6 @@ CLI 读的就是 `LogArchiveReader.scan(url:privateKey:)`；私钥只从**文件
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'LogKitTests'"                     # 14 个：写读往返/密文落地/错钥匙/头分诊/并发保序/滚动淘汰/未装 no-op/级别过滤/fatal/截断/purge/export/未装 export/装不上
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'LogFormatGoldenVectorTests'"      #  9 个：钥匙自洽、读 Android 档逐字段、公开读者一致、截尾保帧、篡改帧跳过、错钥匙、iOS 档可复现、iOS 档读回、公开管线产出 LKF1
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'LogQueueAndConcurrencyTests'"     #  6 个：满队列丢最旧（含丢计数与 seq 缺口）、并发不交错+seq 唯一、多线程混调入口、多字节截断、截断边界精确、超长 tag

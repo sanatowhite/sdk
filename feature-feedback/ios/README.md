@@ -167,7 +167,7 @@ func makeSystemComposer(root: @escaping () -> UIViewController?) -> any Feedback
 成功判据：
 
 ```bash
-cd ios && ./tools/build-test.sh              # ✓ module graph OK
+./tools/build-test.sh              # ✓ module graph OK
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'FeatureFeedbackTests'"     # 全绿
 ./demo/ios/run-demo.sh                           # 模拟器里点 Settings →（宿主接的）反馈页，发送会拉起邮件 App
 ```

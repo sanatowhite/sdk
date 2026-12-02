@@ -107,7 +107,6 @@ print(asDebug.isDebugBuild)              // true
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AppResultTests'"    # 4 个：map 变换、失败透传、两个副作用钩子、get 重抛
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'UiStateTests'"      # 3 个：loading 保旧数据、failure 保旧数据、空态判定
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AppBuildInfoTests'" # 4 个：纯数字 versionCode、displayVersion、formattedBuildTime、current 读 Bundle

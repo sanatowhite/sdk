@@ -106,7 +106,6 @@ precondition(presentation == .content(isRefreshing: true))
 ## 测试
 
 ```bash
-cd ios
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'StatePresentationTests'"  # 6 个：首载、刷新保内容、无兜底错误、错误保内容、全空、空集合
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'AppSpacingTests'"         # 2 个：刻度严格递增不重复、5 个 token 与 Android 对齐
 ```

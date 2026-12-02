@@ -130,7 +130,7 @@ func reportTransportFailure() {
 成功判据：
 
 ```bash
-cd ios && ./tools/build-test.sh                       # ✓ module graph OK
+./tools/build-test.sh                       # ✓ module graph OK
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'TelemetryNetworkMetricsSinkTests'"    # HTTP 字段映射
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'TelemetrySinkWiringTests'"            # 真实 client/socket → 后端（14 个用例总量）
 ```

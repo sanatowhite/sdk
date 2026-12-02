@@ -14,35 +14,70 @@ These two halves are published on **different tag namespaces** (bare semver `*.*
 
 ## Repository layout
 
-Two independent builds, side by side, one repo:
+**Module-first**: one top-level directory per capability, with that module's own rules at its root
+and its two platform halves underneath it. Gradle's root **and** the Swift package's root are the
+repository root, so there is no "the Android tree" / "the iOS tree" any more — only
+`<module>/android/` and `<module>/ios/`.
 
 ```
-android/            the whole Gradle build — gradlew, settings.gradle.kts, build.gradle.kts,
-                    build-logic/, every module (:app, core-*, feature-*, *-hilt, *kit,
-                    :sdk-bom, :updatechecker, :logkit, :logkit-decrypt under tools/),
-                    checks/consumer-smoke/, and the Android-only scripts
-ios/                the Swift package (SanatoAppKit) + its Demo package, its own toolchain
-docs/               cross-platform docs: adr/, demo-parity.md, templates/
-scripts/            cross-platform scripts (compare-demo-matrix.sh) + thin forwarders
-                    (bootstrap.sh, …) for the ones that now live under tools/
-version.properties  the single source of truth for BOTH version axes (app versionCode/
-                    versionName and sdkGroup/sdkVersion) — repo root, shared by both halves
-.github/            workflows (they run Gradle with working-directory: android)
+<repo root>
+├── Package.swift            the one SPM package — every target carries an explicit `path:`
+│                            (<module>/ios/Sources/<Target>); read docs/ios-architecture.md
+├── settings.gradle.kts      every Gradle project carries an explicit `projectDir`
+│                            (`:core-net` -> core-net/android); read ADR 0008
+├── build.gradle.kts, gradlew(.bat), gradle/, build-logic/, config/, gradle.properties
+├── version.properties       the single source of truth for BOTH version axes (app versionCode/
+│                            versionName and sdkGroup/sdkVersion) — shared by both halves
+├── <module>/                one directory per capability (37 of them):
+│   ├── android/             that module's Gradle project (build.gradle.kts, src/, api/, …)
+│   ├── ios/
+│   │   ├── README.md        the target's contract, machine-checked by tools/check-module-graph.swift
+│   │   ├── Sources/<Target>/  and Tests/<Target>Tests/
+│   │   └── tools/<Tool>.md  only for executable tool targets
+│   ├── README.md            module-level constraints (platform-independent first, then Android)
+│   ├── AGENTS.md            directory-scoped rules for agents
+│   └── CLAUDE.md
+├── app/, benchmark/, baselineprofile/   android/ only — no iOS counterpart
+├── checks/consumer-smoke/   a genuinely separate Gradle build (consumer-side verification)
+├── demo/ios/                the demo app — a separate SPM package consuming `../..` by path
+├── docs/                   cross-module docs: adr/, ios-index.md, ios-usage.md,
+│                           ios-architecture.md, ios-agents.md, demo-parity.md,
+│                           examples/ios/, templates/
+├── tools/                  cross-platform scripts: bootstrap.sh, check-module-graph.swift,
+│                           build-test.sh, logkit-keygen.{sh,swift}, run-android-demo.sh,
+│                           compare-demo-matrix.sh, dep-graph.sh, new-module.sh
+└── .github/, jitpack.yml, lefthook.yml, .gitignore, .gitleaks.toml, renovate.json
 ```
 
-Nothing in `android/` may depend on `ios/` and vice versa; the only shared artifacts are
-`version.properties`, `docs/`, and the committed cross-platform fixtures under `logkit/fixtures/`.
+Nothing under `<module>/android/` may depend on `<module>/ios/` or vice versa, and no SDK module may
+depend on `app/`/`demo/`. The only things both halves share are `version.properties`, `docs/`, the
+cross-platform `logkit/fixtures/` (the `LKF1` golden vectors — Android and iOS tests read the same
+two files), and `tools/`.
+
+Consequences worth knowing before you touch a path:
+
+- **Gradle project names did not change** (`:core-net`, `:app`, …), only `projectDir`. Published
+  coordinates, task paths and every documented command keep working.
+- **`/ios/` is no longer a package root.** `swift build`, `swift test` and `Package.swift`-relative
+  tooling all run from the repository root.
+- Adding a module means touching three hand-written lists: `settings.gradle.kts`'s
+  `publishableModules`, `build.gradle.kts`'s `sdkModules`, and `tools/bootstrap.sh`'s
+  `PUBLISHED_MODULES`. `verifySdkModuleList` compares them; don't let them drift.
 
 ## Commands
 
-**All Gradle commands below run from `android/`** — the Android build (gradlew, `settings.gradle.kts`,
-`build.gradle.kts`, `build-logic/`, every `app`/`core-*`/`feature-*`/`*kit` module) lives there, the
-Swift package lives in `ios/`, and only repo-wide things (`version.properties`, `docs/`, `.github/`)
-stay at the root. So: `cd android && ./gradlew <task>`, or `(cd android && ./gradlew <task>)` when
-you are one-shotting it from the root.
+**All commands below run from the repository root** — that is where `gradlew`, `settings.gradle.kts`
+and `Package.swift` live.
 
 ```bash
-cd android        # ← every ./gradlew below assumes this cwd
+# SDK-only build (mirrors what JitPack actually runs)
+JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=probe
+find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the actual published artifact set
+
+# :logkit — not published, but run in isolation the same way (`logkit-guard` CI job)
+./gradlew :logkit:test :logkit:apiCheck :logkit-decrypt:test   # decrypt-tool test is the encrypt→decrypt round trip
+./gradlew :logkit-decrypt:installDist                          # build the offline decrypt CLI (logkit/android/tools/logkit-decrypt/build/install/logkit-decrypt/bin/logkit-decrypt)
+./tools/logkit-keygen.sh --out-dir ~/.logkit-keys
 
 # SDK-only build (mirrors what JitPack actually runs)
 JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=probe
@@ -139,15 +174,15 @@ Not part of the published sdkModules set (see "The five :logkit rules" below):
 :benchmark / :baselineprofile → only via targetProjectPath to :app
 ```
 
-`:core-ui` never depends on `:core-net`/`:core-data` — a UI component library that can pull in the network stack would slow down every screenshot test and blur where wiring happens. `verifyModuleGraph` also enforces a publish-correctness rule: **a publishable module must not depend on a non-publishable one** (would put an unresolvable coordinate in a published POM). Run `(cd android && ./gradlew verifyModuleGraph)` after changing any module's dependencies; it inspects the actual `implementation`/`api` configurations, not just this diagram — and this diagram has to be kept in sync with the map in `build.gradle.kts` by hand (see ADR 0003).
+`:core-ui` never depends on `:core-net`/`:core-data` — a UI component library that can pull in the network stack would slow down every screenshot test and blur where wiring happens. `verifyModuleGraph` also enforces a publish-correctness rule: **a publishable module must not depend on a non-publishable one** (would put an unresolvable coordinate in a published POM). Run `./gradlew verifyModuleGraph)` after changing any module's dependencies; it inspects the actual `implementation`/`api` configurations, not just this diagram — and this diagram has to be kept in sync with the map in `build.gradle.kts` by hand (see ADR 0003).
 
 Two sibling drift-checks guard the other hand-written lists this graph depends on: `verifySdkModuleList` (the `sdkModules` array in `build.gradle.kts` vs. which subprojects actually apply `maven-publish`) and `verifySdkBomConstraints` (`sdk-bom`'s constraint list vs. `sdkModules`).
 
-### The iOS half (`ios/`) mirrors the same graph in Swift
+### The iOS half (`<module>/ios/`, one package at the repo root) mirrors the same graph in Swift
 
-`ios/` is a second, **independent** Swift Package (`SanatoAppKit`, `swift-tools-version:5.9`, **iOS 27.0** deployment target, `.iOS("27.0")` string form because `.v27` would require tools-version 6.x and that switches the package to the Swift 6 language mode) repeating this module graph 1:1 — `core-common` → `AppKitCommon`, `feature-settings` → `FeatureSettings`, and so on, 24 library targets + 24 XCTest targets (22 module mirrors + the two Tier-3 bridges `AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`, mirroring `:auth-net-hilt` / `:net-telemetry-hilt`), plus one executable tool target `LogKitDecrypt` (`swift run logkit-decrypt`, the counterpart of the Android `android/tools/logkit-decrypt` CLI — flags, output and exit codes are identical, and no library may depend on it). It shares *rules*, not code: `:core-ui`'s "never depends on net/data", the zero-internal-dependency `*kit` set, "base layers never depend on `Feature*`", and "only additive public API" all carry over; Kotlin/Compose/Hilt become Swift/SwiftUI/protocol-plus-composition-root. Nothing in `ios/` is published (no tag, no registry, no `.podspec`) and it has no dependency edge in either direction with the Gradle build — the two halves only share `docs/adr/`.
+The root `Package.swift` is a second, **independent** Swift Package (`SanatoAppKit`, `swift-tools-version:6.4`, **iOS 27.0** deployment target via the typed `.iOS(.v27)` form) whose targets live in each module's own `ios/` directory — every target declares an explicit `path:` (`<module>/ios/Sources/<Target>`), mirroring `settings.gradle.kts`'s explicit `projectDir`. It repeats this module graph 1:1 — `core-common` → `AppKitCommon`, `feature-settings` → `FeatureSettings`, and so on, 24 library targets + 24 XCTest targets (22 module mirrors + the two Tier-3 bridges `AppKitAuthNetBridge` / `AppKitNetTelemetryBridge`, mirroring `:auth-net-hilt` / `:net-telemetry-hilt`), plus one executable tool target `LogKitDecrypt` (`swift run logkit-decrypt`, the counterpart of the Android `logkit/android/tools/logkit-decrypt` CLI — flags, output and exit codes are identical, and no library may depend on it). It shares *rules*, not code: `:core-ui`'s "never depends on net/data", the zero-internal-dependency `*kit` set, "base layers never depend on `Feature*`", and "only additive public API" all carry over; Kotlin/Compose/Hilt become Swift/SwiftUI/protocol-plus-composition-root. Nothing on the iOS side is published (no tag, no registry, no `.podspec`) and it has no dependency edge in either direction with the Gradle build — the two halves only share `docs/`, `version.properties`, `tools/`, and `logkit/fixtures/`.
 
-- **AI entry point for the iOS half: `ios/Docs/`.** `docs/ios-index.md` is the routing index (20 per-target module docs + a task table: "I want to change X → read these"); `docs/ios-usage.md` is the host-facing recipe book (network / logging / update / settings / auth / backup / download / safe mode, every snippet runnable). Read the index before touching a target, and keep the per-module doc in sync — the graph script fails when a library target or the tool has no `ios/Docs/modules/<Target>.md`.
+- **AI entry point for the iOS half: `docs/ios-index.md`.** It is the routing index (one line per target, plus a task table: "I want to change X → read these"); `docs/ios-usage.md` is the host-facing recipe book (network / logging / update / settings / auth / backup / download / safe mode, every snippet runnable), `docs/ios-architecture.md` is the human-facing design doc, and `docs/ios-agents.md` holds the iOS-side rules an agent must know. The per-target contract itself lives at `<module>/ios/README.md` — keep it in sync, because `tools/check-module-graph.swift` fails when a library target has no `<module>/ios/README.md` (or an executable tool has no `<module>/ios/tools/<Target>.md`).
 - **`tools/check-module-graph.swift` is the iOS `verifyModuleGraph`.** It reads `Package.swift` through `swift package dump-package` (not regex over the text — the regex version silently passes after someone reorders the file) and fails on illegal edges. Run it after touching `Package.swift`.
 - **Cross-platform on-disk formats are locked by committed fixtures, not by good intentions.** `AppKitLogKit` writes/reads Android's published `LKF1` byte for byte; `logkit/fixtures/` holds both directions (Android-written read by Swift, Swift-written read by a Kotlin test), and each side asserts its writer still reproduces the fixture. Change one side's format without regenerating both fixtures and the other side's test fails — that is the mechanism. `AppKitBackupKit`'s container is **not** aligned yet (`SBKI` vs `SBK1`) and the ADR explains why it is a >900-line job.
 - **`tools/build-test.sh` runs all three iOS gates** (`swift build`, `swift test`, graph check). `swift test` alone fails on a machine whose `xcode-select -p` points at Command Line Tools (XCTest ships with Xcode only); the script borrows an installed Xcode for that run without changing the machine's selection.
@@ -172,7 +207,7 @@ Both are checked by hand at PR review time, not mechanically — there is no `ve
 3. **Applies only the two purely-additive publishing mix-ins** (`sanato.android.library.published`, `sanato.api.check`), never `sanato.android.library` itself or any other convention plugin. Those two are structurally incapable of injecting a dependency or changing `consumerProguardFiles`/`namespace` — see `SanatoPublishedLibraryConventionPlugin.kt`'s own doc comment for why that's true by construction, not by care. Anything else risks silently changing the published artifact.
 4. **Only additions, never removals or signature changes**, to its public API — same `apiCheck` gate every other non-Compose-heavy SDK module now has (`sanato.api.check`, ADR 0009), just applied here first. Java bytecode target stays 11 for **every** published module now (not just `:updatechecker` — see the Java version note below), since consumers may still be on older AGP.
 
-If you touch anything under `updatechecker/android/`, run `(cd android && ./gradlew :updatechecker:test :updatechecker:apiCheck)` before anything else.
+If you touch anything under `updatechecker/android/`, run `./gradlew :updatechecker:test :updatechecker:apiCheck)` before anything else.
 
 ### The five `:logkit` rules
 
@@ -184,7 +219,7 @@ If you touch anything under `updatechecker/android/`, run `(cd android && ./grad
 4. **Additive-only public API**, mechanically enforced by its own copy of the `apiDump`/`apiCheck` javap-based tasks (deliberately duplicated from `updatechecker/android/build.gradle.kts` rather than shared via `build-logic` — sharing would violate rule 3 and the subtree-mirror path).
 5. **It is a pipeline, not a detector.** `:logkit` never installs a `Thread.UncaughtExceptionHandler`, never runs an ANR watchdog, never registers a `ContentProvider`, never reads `UserSettings`/DataStore. Crash/ANR/jank *detection* is `:core-telemetry`'s job; `:core-telemetry` writes into `:logkit` through the app-level bridge described below, not the other way around. This is what keeps its public API frozen-small and keeps `CrashRecorder` as the repo's only crash handler.
 
-If you touch anything under `logkit/android/` or `android/tools/logkit-decrypt/`, run `(cd android && ./gradlew :logkit:test :logkit:apiCheck :logkit-decrypt:test)` before anything else — the last one is the real encrypt-in-`:logkit` → decrypt-in-tool round trip and is the only thing that catches format drift.
+If you touch anything under `logkit/android/` or `android/tools/logkit-decrypt/`, run `./gradlew :logkit:test :logkit:apiCheck :logkit-decrypt:test)` before anything else — the last one is the real encrypt-in-`:logkit` → decrypt-in-tool round trip and is the only thing that catches format drift.
 
 **Two-channel bridge to `:core-telemetry`** (`app/android/src/main/kotlin/io/sanato/apptemplate/logging/`): `LogKitTelemetry` is bound `@IntoSet Telemetry` and gets every `startup`/`frame`/`networkRequest`/`crash`/`anr`/`screenView`/`event` signal for free — zero `:core-telemetry` changes needed. The only signals `Telemetry` structurally can't carry are handled by `:core-telemetry`'s own `DiagnosticLogSink` interface (mirrors `:core-net`'s `NetworkMetricsSink` pattern so `:core-telemetry` still doesn't depend on `:logkit`): the crash handler (`CrashRecorder.install(context, logSink)` — a defaulted constructor param, not a mutable static, because the call site in `AppTemplateApp.attachBaseContext` is already hand-written and Hilt doesn't exist yet) and the ANR trace bytes (`AnrExitInfoReaper.readAnrTrace()` — a separate, non-consuming method; `reapNewAnrExits()` itself is destructively consuming and must have exactly one caller per launch, see its KDoc).
 

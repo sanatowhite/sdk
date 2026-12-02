@@ -90,7 +90,6 @@
 **A. 唯一"开箱可跑"的例子**——用仓库里那份一次性 golden 私钥解两份 golden 归档：
 
 ```bash
-cd ios
 swift run logkit-decrypt \
   --private-key logkit/fixtures/golden-p256-private-key.pem \
   --in logkit/fixtures/android-written-lkf1.logkit \
@@ -111,7 +110,6 @@ swift run logkit-decrypt \
 **B. 真的解用户日志**——先有一对自己生成的收件方密钥：
 
 ```bash
-cd ios
 swift tools/logkit-keygen.swift --out-dir ~/.logkit-keys
 # 输出里有 keyID / publicKeyBase64，以及 0600 的私钥：
 #   ~/.logkit-keys/logkit-recipient-private.pem
@@ -133,7 +131,6 @@ LOGKIT_PRIVATE_KEY_FILE=~/.logkit-keys/logkit-recipient-private.pem \
 **C. 想验证退出码确实分得开**（拿 fixture 就能跑，不需要真日志）：
 
 ```bash
-cd ios
 K=logkit/fixtures/golden-p256-private-key.pem
 printf 'deadbeef%.0s' {1..8} > /tmp/wrong.hex
 

@@ -201,7 +201,6 @@ precondition(Integrity.check(expectation, prober: SilentProber()).signature == .
 ## 测试
 
 ```bash
-cd ios
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift test 2>&1 | awk '/AppKitIntegrityTests.xctest/{f=1} f' | grep -E "Test Suite|Executed"
 # ⚠️ 不要用 --filter：本机工具链上它匹配不到任何用例（"Executed 0 tests" 且退出 0）。

@@ -5,10 +5,10 @@ description: "本仓库(android-app-template)的本地开发工作流。用户�
 
 # apptemplate-work — 本仓库的本地开发工作流
 
-> **路径说明(2026-12):Android 构建整棵树搬进了 `android/`**(`gradlew`、`settings.gradle.kts`、所有
-> `app`/`core-*`/`feature-*`/`*kit` 模块、`build-logic/`),`ios/` 是独立的 Swift 包,`version.properties`
-> 和 `docs/` 在仓库根。本文里所有 `./gradlew ...` 都按 **`cd android && ./gradlew ...`** 执行,
-> 模块路径(`app/`、`logkit/`、`tools/` …)相对 `android/`。
+> **路径说明(2026-12):仓库是功能模块优先布局。** 每个能力一个顶层目录,平台在下面:
+> `<module>/android/` 与 `<module>/ios/`;Gradle 根和 Swift 包的根都是仓库根
+> (`gradlew`、`settings.gradle.kts`、`Package.swift` 都在这一层)。本文里所有 `./gradlew ...`
+> 都在仓库根直接执行,模块路径写成 `app/android/`、`logkit/android/` …;跨模块脚本在 `tools/`。
 
 改编自 `plaud-native-app2` 的 `plaud-work`(团队三端 monorepo + Jenkins + 飞书 + gbrain + Notion/Linear 的完整工作流)。本仓库是**个人 SDK/模板仓库**,没有团队、没有那些外部系统,但"quick/standard 双模式"、"TDD"、"self code review"、"PR 主题一致性自检"这几条核心工程纪律和团队规模无关,原样保留。
 
