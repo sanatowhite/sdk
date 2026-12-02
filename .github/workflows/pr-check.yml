@@ -329,8 +329,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Swift toolchain
-        run: swift --version
+      - name: Select the newest Xcode on the image
+        # 不依赖 runner 的默认 Xcode。镜像里通常装了多个版本，默认那个可能落后一两个大版本
+        # （`macos-latest` 的默认 Xcode 曾长期是 Swift 6.3，而仓库本机是 6.4）——用默认值意味着
+        # CI 比开发机旧，新的并发诊断/新语言特性在 CI 上完全看不到。
+        #
+        # 这不是把"跑最新"变成硬要求：`Package.swift` 的 tools-version 是对**使用者**的最低
+        # 要求（6.0，任何 Xcode 26+ 都能解析），一个包里两个数字各管各的。
+        #
+        # 选最新的那个，并且把它打印出来 —— 这样"CI 用的是哪版 Swift"在日志里是可查事实，
+        # 而不是一个需要猜的镜像属性。
+        run: |
+          set -euo pipefail
+          newest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$newest" ]; then
+            echo "::error::no Xcode found on this runner"
+            exit 1
+          fi
+          echo "selected: $newest"
+          sudo xcode-select -s "$newest/Contents/Developer"
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+          echo "--- all Xcodes on the image:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          echo "--- selected toolchain:"
+          swift --version
       - name: Build + test + module graph
         # 三个 gate 一条命令（见 tools/build-test.sh）。CI 上的 runner 自带完整 Xcode，
         # 所以脚本里那段"CLT 没有 XCTest 就临时借 Xcode"的逻辑在这里不会触发——它存在的
