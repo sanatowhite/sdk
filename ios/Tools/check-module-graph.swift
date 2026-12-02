@@ -29,6 +29,7 @@ let requiredLibraryTargets = [
     // Tier 0 — standalone kits
     "AppKitUpdateChecker", "AppKitLogKit", "AppKitBackupKit",
     "AppKitDownloadKit", "AppKitSafeModeKit", "AppKitPermissionKit",
+    "AppKitIntegrity",
     // Tier 2 — standard pages
     "FeatureSettings", "FeatureFeedback", "FeatureLicenses",
     "FeatureUpdate", "FeatureAuth",
@@ -85,6 +86,7 @@ let allowedDependencies: [String: Set<String>] = [
     "AppKitBackupKit": [],
     "AppKitSafeModeKit": [],
     "AppKitPermissionKit": [],
+    "AppKitIntegrity": [],
     // The single reviewed exception: `:downloadkit → :core-net` (ADR 0013), mirrored so the
     // Android↔iOS module mapping stays 1:1. Any *other* `*Kit` gaining a dependency is a failure.
     "AppKitDownloadKit": ["AppKitCommon", "AppKitNet"],
@@ -143,6 +145,11 @@ let forbiddenDependencies: [(from: String, to: [String], why: String)] = [
         from: "AppKitSafeModeKit",
         to: ["AppKitCommon", "AppKitNet", "AppKitInit", "AppKitTelemetry"],
         why: "safemodekit is pure state + UIKit, with nothing to inject (ADR 0015)"
+    ),
+    (
+        from: "AppKitIntegrity",
+        to: ["AppKitCommon", "AppKitNet", "AppKitInit", "AppKitTelemetry"],
+        why: "integrity is a self-contained signal source: it must be liftable into any app on its own, and a host decides what to do with the report"
     ),
 ]
 

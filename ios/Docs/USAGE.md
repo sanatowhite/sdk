@@ -19,6 +19,7 @@ targets: [
         .product(name: "AppKitCommon", package: "SanatoAppKit"),
         .product(name: "AppKitNet", package: "SanatoAppKit"),
         .product(name: "AppKitLogKit", package: "SanatoAppKit"),
+        .product(name: "AppKitIntegrity", package: "SanatoAppKit"),   // 运行时完整性自检
         // 按需取：页面层 FeatureSettings / FeatureAuth / FeatureFeedback / FeatureLicenses / FeatureUpdate
         // 桥（只有组合根能 import）：AppKitAuthNetBridge / AppKitNetTelemetryBridge
     ]),
@@ -344,7 +345,56 @@ MetricKitCollector(reporter: MetricKitReporter(telemetry: telemetry), enabled: t
 - 崩溃**永不采样**（`SamplingTelemetry` 无条件转发 `crash`）。
 - 采集器**默认关闭**、不自我注册——没有订阅就没有开销。
 
-## 12. 排障表
+## 12. 完整性自检（`AppKitIntegrity`）
+
+要做什么：知道"这个二进制还是不是我发的那个""这台设备是不是越狱了"，并且**只拿到信号、不做安全决定**。
+
+```swift
+import AppKitIntegrity
+
+// ① App Store 分发 → 用 team id；企业/内部分发 → 才用证书摘要。
+//    bundle id 两种模式都必填：它防的是"同 team 的另一个 app"。
+let expectation: SigningExpectation = .teamIdentifier(
+    "ABCDE12345",
+    bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.example.app"
+)
+
+// ② 一次跑完，同步、不抛、不弹框。启动期 / 回前台 / 敏感操作前都可以调。
+let report = Integrity.check(expectation)
+
+// ③ 两件事分开看：
+//    signature  —— "能证明"的那一维（match / mismatch / unknown）
+//    rootConfidence —— "分级"的那一维（none / suspicious / strong）
+switch report.signature {
+case .match:
+    break
+case let .mismatch(actual, expected):
+    logger.error("integrity: signature mismatch actual=\(actual) expected=\(expected)")
+case let .unknown(reason):
+    // 读不到 ≠ 通过。模拟器、ad-hoc 构建都会走到这里；原样上报，别据此做安全决定。
+    logger.notice("integrity: signature unknown reason=\(reason)")
+}
+
+if report.isCompromised {   // 只有 mismatch 或 strong 才为 true
+    // 你自己的策略：只上报 / 降级功能 / 要求重新登录。SDK 不会替你退出或清数据。
+    telemetry.event("integrity_compromised", [
+        "signature": "\(report.signature)",
+        "root": report.rootConfidence.rawValue,
+        "signals": report.signals.map(\.id).joined(separator: ","),
+    ])
+}
+```
+
+注意什么：
+
+- **别把 `.unknown` 当成通过，也别当成失败。** 它是第三种状态，专为"读不到"而存在；把两种判断揉成一个 `Bool` 是这类模块最常见的退化。
+- **App Store 构建不要用 `.certificateDigests`。** 商店会重签，用户设备上的证书是 Apple 的，每一台都会 `.mismatch`。只有企业 / MDM 分发才用证书摘要。
+- **`report.rootConfidence == .none` 不等于"设备干净"**，只等于"我看到的这些都没命中"；iOS 沙箱让大部分越狱痕迹本来就看不到。
+- **`canOpenURL` 那条探针要真起作用，得在宿主 `Info.plist` 的 `LSApplicationQueriesSchemes` 里列出 `cydia`/`sileo`/`zbra`/`filza`/`activator`**（上限 50 条）。不列就是恒阴性——假阴性，不是假阳性。
+- **跑在后台线程上时 scheme 探针恒 `false`（`UIApplication.shared` 只能主线程问）。** 要么主线程跑自检，要么接受这一档没有信号。
+- **不要加"检测到就退出/清库"。** 误报的代价是删掉用户真实数据；这种决定带着上报一起做，而不是让一次启发式判断直接执行。
+
+## 13. 排障表
 
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
@@ -353,13 +403,16 @@ MetricKitCollector(reporter: MetricKitReporter(telemetry: telemetry), enabled: t
 | `NetworkMonitor.currentIsOnline` 一直是 `false` | 首次 path 更新前它返回"不知道" | 订阅 `isOnline()` 取第一个值；别把"未知"当"离线" |
 | 日志解不开 / `.badMagic` | 收件方密钥不匹配，或拿到了旧 `LKFI` 档 | 用对应私钥；`logkit-decrypt` 退出码 2 = 密钥不匹配 |
 | 请求自签/内网地址失败 | iOS 27 默认开证书透明度；局域网需要权限 | 配 `network-security-config`；局域网声明 `ACCESS_LOCAL_NETWORK`（见 `core-net/README.md` 的 Android 17 一节，iOS 同理） |
+| `Integrity` 的 `signature` 一直是 `.unknown` | 当前构建是 ad-hoc / 模拟器（没有 team id，也没有证书）；或期望里少了 bundle id | 读 `reason`：模拟器属于正常；真机/商店构建仍是 `.unknown` 说明期望配置不全，或误用 `.certificateDigests` 去比 App Store 包 |
+| `Integrity` 的 `rootConfidence` 一直是 `.none` | 沙箱让路径/scheme 探针看不到任何东西（这是正常情况） | 不要把它当"设备干净"；只有 `strong` 才有实际判定力 |
 | `Package.swift` 加 target 后 gate 红 | 图脚本要求：每个 target 有测试、有文档、边在允许表里 | 读 `ios/CLAUDE.md` 的四层规则 + `ios/Docs/README.md` |
 | 改了 iOS-only 分支却没验证 | macOS 宿主根本不编那段 | 跑模拟器那一行（见上） |
 
-## 13. 现在还没有的（别在文档里假装有）
+## 14. 现在还没有的（别在文档里假装有）
 
 完整清单在 [`../README.md`](../README.md) 的"待办"。常被问到的三个：
 
+0. **内容完整性与 App Attest 没有做**：`AppKitIntegrity` 只比签名身份 + 越狱启发式，不做可执行段哈希、不验 receipt、不接 App Attest（后者必须服务端参与）。不要把它宣传成"防篡改"。
 1. 备份容器与 Android `SBK1` 不通用（需要 >900 行移植 + `CommonCrypto` 的 AES-CTR）。
 2. 媒体加密上传需要容器级 `sealBlob/openBlob`，目前媒体通道默认关闭。
 3. 手机号登录只有 UI，能力层缺 `signInWithPhoneNumber` / `confirmPhoneVerificationCode`。

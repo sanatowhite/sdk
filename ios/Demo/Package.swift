@@ -44,6 +44,7 @@ let package = Package(
                 .product(name: "AppKitDownloadKit", package: "SanatoAppKit"),
                 .product(name: "AppKitSafeModeKit", package: "SanatoAppKit"),
                 .product(name: "AppKitPermissionKit", package: "SanatoAppKit"),
+                .product(name: "AppKitIntegrity", package: "SanatoAppKit"),
                 // Tier 2 — screens
                 .product(name: "FeatureSettings", package: "SanatoAppKit"),
                 .product(name: "FeatureFeedback", package: "SanatoAppKit"),
