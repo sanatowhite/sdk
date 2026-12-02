@@ -167,6 +167,40 @@ internal object ContainerHeaderCodec {
             throw BackupFormatException.HeaderCorrupted(path)
         }
 
+        // ⚠️ 下面这些字段都是**未认证**的（MAC 覆盖 header，但要先按这些字段去算 MAC），却直接
+        // 决定 PBKDF2 的轮数和 `IvParameterSpec` 的长度。所以必须在这里、在任何派生运算之前
+        // 按规范常量硬校验——否则 `ivLength=1`/`keyLength=0` 会抛出不继承
+        // BackupFormatException 的 JCE 异常、`kdfIterations=0x7FFFFFFF` 会让 PBKDF2 空转。
+        requireHeaderParameter(
+            "kdfIterations",
+            kdfIterations.toLong(),
+            "in [${BackupAlgorithms.MIN_PBKDF2_ITERATIONS}, ${BackupAlgorithms.MAX_PBKDF2_ITERATIONS}]",
+        ) {
+            kdfIterations in BackupAlgorithms.MIN_PBKDF2_ITERATIONS..BackupAlgorithms.MAX_PBKDF2_ITERATIONS
+        }
+        requireHeaderParameter("saltLength", saltLength.toLong(), "== ${BackupAlgorithms.SALT_SIZE}") {
+            saltLength == BackupAlgorithms.SALT_SIZE
+        }
+        requireHeaderParameter("ivLength", ivLength.toLong(), "== ${BackupAlgorithms.IV_SIZE}") {
+            ivLength == BackupAlgorithms.IV_SIZE
+        }
+        requireHeaderParameter("macLength", macLength.toLong(), "== ${BackupAlgorithms.MAC_SIZE}") {
+            macLength == BackupAlgorithms.MAC_SIZE
+        }
+        requireHeaderParameter("keyLength", keyLength.toLong(), "== ${BackupAlgorithms.KEY_SIZE}") {
+            keyLength == BackupAlgorithms.KEY_SIZE
+        }
+        // 变长尾也必须装得进头部：producerLength 同样未认证，一个 0xFFFF 会让下面的
+        // ByteBuffer 抛 BufferUnderflowException（又一个从 restore() 冒出去的 RuntimeException）。
+        val tailSize = saltLength + ivLength + producerLength
+        requireHeaderParameter(
+            "headerLength",
+            headerLength.toLong(),
+            ">= ${BackupAlgorithms.HEADER_FIXED_SIZE + tailSize} (salt+iv+producer)",
+        ) {
+            headerLength >= BackupAlgorithms.HEADER_FIXED_SIZE + tailSize
+        }
+
         val tailBuf =
             ByteBuffer.wrap(
                 fullHeader,
@@ -196,5 +230,20 @@ internal object ContainerHeaderCodec {
             salt = salt,
             iv = iv,
         )
+    }
+
+    /**
+     * 未认证头部字段的硬校验。[requirement] 是人类可读的要求（如 `== 16`）并进错误消息——
+     * 读方需要知道"哪个字段、什么值、本该是什么"，不是一句"backup file invalid"。
+     */
+    private inline fun requireHeaderParameter(
+        field: String,
+        value: Long,
+        requirement: String,
+        isAcceptable: () -> Boolean,
+    ) {
+        if (!isAcceptable()) {
+            throw BackupFormatException.InvalidHeaderParameter(field, value, requirement)
+        }
     }
 }

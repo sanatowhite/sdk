@@ -1,6 +1,7 @@
 package io.sanato.appkit.backup.remote
 
 import io.sanato.appkit.backup.archive.ArchiveBuilder
+import io.sanato.appkit.backup.archive.ArchiveEntryNames
 import io.sanato.appkit.backup.archive.ArchiveReader
 import io.sanato.appkit.backup.core.BackupDataSource
 import io.sanato.appkit.backup.core.BackupLogger
@@ -60,8 +61,9 @@ public class BackupOrchestrator(
     /** 日常保存：媒体先行 → 写该条记录的仅清单 entry。返回实际备份条数（0 = 本 dataSource 查无此条，未上传）。 */
     public suspend fun backupEntryDelta(recordId: String): Int =
         withContext(ioDispatcher) {
+            val scratch = resetScratchDir()
             val record = dataSource.loadRecord(recordId) ?: return@withContext 0
-            val tmpZip = File(workDir, "bk_entry_${System.nanoTime()}.zip")
+            val tmpZip = File(scratch, "bk_entry_${System.nanoTime()}.zip")
             try {
                 val built =
                     ArchiveBuilder.build(
@@ -74,8 +76,8 @@ public class BackupOrchestrator(
                         includeMediaBytes = false,
                         resolveMedia = dataSource::resolveLocalMedia,
                     )
-                ensureMediaUploaded(built.mediaFiles, null)
-                val sealed = File(workDir, "bk_entry_seal_${System.nanoTime()}$sealedSuffix")
+                ensureMediaUploaded(built.mediaFiles, null, scratch)
+                val sealed = File(scratch, "bk_entry_seal_${System.nanoTime()}$sealedSuffix")
                 try {
                     codec.seal(
                         tmpZip,
@@ -103,7 +105,8 @@ public class BackupOrchestrator(
         onProgress: ProgressListener? = null,
     ): Int =
         withContext(ioDispatcher) {
-            val tmpZip = File(workDir, "snapshot_${System.nanoTime()}.zip")
+            val scratch = resetScratchDir()
+            val tmpZip = File(scratch, "snapshot_${System.nanoTime()}.zip")
             try {
                 val summaries = dataSource.listRecordSummaries()
                 val records = summaries.mapNotNull { dataSource.loadRecord(it.id) }
@@ -122,10 +125,10 @@ public class BackupOrchestrator(
                         includeMediaBytes = false,
                         resolveMedia = dataSource::resolveLocalMedia,
                     )
-                ensureMediaUploaded(built.mediaFiles, onProgress) // 不变式①：媒体先行
+                ensureMediaUploaded(built.mediaFiles, onProgress, scratch) // 不变式①：媒体先行
 
                 val snapshotName = snapshotName(snapshotTimeMillis)
-                val sealed = File(workDir, "snapshot_seal_${System.nanoTime()}$sealedSuffix")
+                val sealed = File(scratch, "snapshot_seal_${System.nanoTime()}$sealedSuffix")
                 try {
                     codec.seal(
                         tmpZip,
@@ -163,7 +166,8 @@ public class BackupOrchestrator(
     /** 低频自包含整包（含媒体，零依赖兜底）。保留最近 [bundleRetention] 份；media 永不删。 */
     public suspend fun writeArchiveBundle(bundleTimeMillis: Long): Int =
         withContext(ioDispatcher) {
-            val tmpZip = File(workDir, "bundle_${System.nanoTime()}.zip")
+            val scratch = resetScratchDir()
+            val tmpZip = File(scratch, "bundle_${System.nanoTime()}.zip")
             try {
                 val summaries = dataSource.listRecordSummaries()
                 val records = summaries.mapNotNull { dataSource.loadRecord(it.id) }
@@ -182,7 +186,7 @@ public class BackupOrchestrator(
                     resolveMedia = dataSource::resolveLocalMedia,
                 )
                 val name = bundleName(bundleTimeMillis)
-                val sealed = File(workDir, "bundle_seal_${System.nanoTime()}$sealedSuffix")
+                val sealed = File(scratch, "bundle_seal_${System.nanoTime()}$sealedSuffix")
                 try {
                     codec.seal(
                         tmpZip,
@@ -241,6 +245,7 @@ public class BackupOrchestrator(
      */
     public suspend fun auditRemote(): RemoteAudit =
         withContext(ioDispatcher) {
+            val scratch = resetScratchDir()
             val entryRecordIds =
                 store
                     .list(RemoteBackupStore.FOLDER_ENTRIES)
@@ -265,8 +270,8 @@ public class BackupOrchestrator(
                         mediaNames = mediaNames,
                     )
 
-            val sealed = File(workDir, "audit_dl_${System.nanoTime()}$sealedSuffix")
-            val plainZip = File(workDir, "audit_${System.nanoTime()}.zip")
+            val sealed = File(scratch, "audit_dl_${System.nanoTime()}$sealedSuffix")
+            val plainZip = File(scratch, "audit_${System.nanoTime()}.zip")
             try {
                 store.download(latestSnapshot.id, sealed)
                 codec.unseal(sealed, plainZip, unsealPassphrases)
@@ -281,7 +286,6 @@ public class BackupOrchestrator(
             } finally {
                 sealed.delete()
                 plainZip.delete()
-                sweepWorkDir()
             }
         }
 
@@ -293,6 +297,7 @@ public class BackupOrchestrator(
      */
     public suspend fun restore(onProgress: ProgressListener? = null): Int =
         withContext(ioDispatcher) {
+            val scratch = resetScratchDir()
             try {
                 var restored = 0
                 // 整轮只列一次远端 media 库，按 name 建索引——修复了"每补一个媒体就 list()
@@ -321,34 +326,36 @@ public class BackupOrchestrator(
                 primary?.let {
                     restored +=
                         if (it === latestSnapshot) {
-                            importRemote(it.id, remoteMediaIndex, onProgress)
+                            importRemote(it.id, remoteMediaIndex, scratch, onProgress)
                         } else {
-                            importRemote(it.id, null, null)
+                            importRemote(it.id, null, scratch, null)
                         }
                 }
                 for (e in store.list(RemoteBackupStore.FOLDER_ENTRIES)) {
-                    restored += importRemote(e.id, remoteMediaIndex, null)
+                    restored += importRemote(e.id, remoteMediaIndex, scratch, null)
                 }
                 if (latestSnapshot != null && restored == 0 && latestBundle != null) {
-                    restored += importRemote(latestBundle.id, null, null)
+                    restored += importRemote(latestBundle.id, null, scratch, null)
                 }
                 restored
             } finally {
-                sweepWorkDir()
+                // 单个操作的文件在各自 finally 里已经删掉；这里只兜"中途抛错留下的那些"。
+                scratch.deleteRecursively()
             }
         }
 
     private suspend fun importRemote(
         fileId: String,
         remoteMediaIndex: Map<String, RemoteFile>?,
+        scratch: File,
         onProgress: ProgressListener?,
     ): Int {
-        val sealed = File(workDir, "restore_dl_${System.nanoTime()}$sealedSuffix")
-        val plainZip = File(workDir, "restore_${System.nanoTime()}.zip")
+        val sealed = File(scratch, "restore_dl_${System.nanoTime()}$sealedSuffix")
+        val plainZip = File(scratch, "restore_${System.nanoTime()}.zip")
         return try {
             store.download(fileId, sealed)
             codec.unseal(sealed, plainZip, unsealPassphrases)
-            importArchive(plainZip, remoteMediaIndex, onProgress)
+            importArchive(plainZip, remoteMediaIndex, scratch, onProgress)
         } finally {
             sealed.delete()
             plainZip.delete()
@@ -358,6 +365,7 @@ public class BackupOrchestrator(
     private suspend fun importArchive(
         zipFile: File,
         remoteMediaIndex: Map<String, RemoteFile>?,
+        scratch: File,
         onProgress: ProgressListener?,
     ): Int {
         val mediaDir = restoreTarget.mediaDirectory()
@@ -367,13 +375,25 @@ public class BackupOrchestrator(
         // record.mediaNames 对 legacy 记录恒为空（见 BackupRestoreTarget.additionalMediaNames
         // 的 KDoc）——并入宿主按正文扫描出的补充名单，否则 Drive/SAF 这类媒体单独存远端库的
         // 场景，legacy 记录的媒体永远不会被下载。
+        //
+        // ⚠️ 这份名单是**解密后的数据**，不是可信输入：不合规的名字（`..`、绝对路径、盘符、
+        // 反斜杠、解析后逃出媒体目录）在这里一次性丢弃并 warn，下面的每一次 `File(mediaDir, …)`
+        // 也仍然各自过一遍策略（`ArchiveEntryNames`，与 ArchiveReader 共用同一份实现）。
         val neededNames =
             parsed.manifest.records
                 .flatMap { record -> record.mediaNames + restoreTarget.additionalMediaNames(record) }
                 .distinct()
+        val unsafeNames = neededNames.filterNot(ArchiveEntryNames::isSafe)
+        unsafeNames.forEach { name ->
+            logger.warn(
+                "restore: dropping unsafe media name '$name': ${ArchiveEntryNames.rejectionReason(name)}",
+                null,
+            )
+        }
+        val safeNeededNames = neededNames - unsafeNames.toSet()
         val toDownload =
             if (remoteMediaIndex != null) {
-                neededNames.filter { name -> name !in parsed.extractedMedia && !hasLocalMedia(mediaDir, name) }
+                safeNeededNames.filter { name -> name !in parsed.extractedMedia && !hasLocalMedia(mediaDir, name) }
             } else {
                 emptyList()
             }
@@ -386,10 +406,14 @@ public class BackupOrchestrator(
         for (record in parsed.manifest.records) {
             val resolvedMedia = mutableMapOf<String, File>()
             for (name in record.mediaNames + restoreTarget.additionalMediaNames(record)) {
+                // 已在上面 warn 过，这里只是不把它当路径用。
+                if (!ArchiveEntryNames.isSafe(name)) continue
                 val embedded = parsed.extractedMedia[name]
                 val local = if (embedded == null) localMediaFileOrNull(mediaDir, name) else null
                 val file =
-                    embedded ?: local ?: remoteMediaIndex?.let { idx -> downloadAndUnsealMedia(name, idx, mediaDir) }
+                    embedded ?: local ?: remoteMediaIndex?.let { idx ->
+                        downloadAndUnsealMedia(name, idx, mediaDir, scratch)
+                    }
                 if (file != null) {
                     resolvedMedia[name] = file
                     if (embedded == null && local == null) {
@@ -409,7 +433,14 @@ public class BackupOrchestrator(
         name: String,
         remoteMediaIndex: Map<String, RemoteFile>,
         mediaDir: File,
+        scratch: File,
     ): File? {
+        // 目标路径先过名字策略：manifest 里的名字不可信，一个 `../x` 会把解密产物写到媒体目录之外。
+        val plain =
+            ArchiveEntryNames.resolveWithin(mediaDir, name) ?: run {
+                logger.warn("restore: refusing to write unsafe media name '$name'", null)
+                return null
+            }
         val remote =
             remoteMediaIndex[name + sealedSuffix] ?: run {
                 logger.warn(
@@ -418,8 +449,7 @@ public class BackupOrchestrator(
                 )
                 return null
             }
-        val sealed = File(workDir, "media_dl_${System.nanoTime()}$sealedSuffix")
-        val plain = File(mediaDir, name)
+        val sealed = File(scratch, "media_dl_${System.nanoTime()}$sealedSuffix")
         return try {
             store.download(remote.id, sealed)
             codec.unseal(sealed, plain, unsealPassphrases)
@@ -440,7 +470,10 @@ public class BackupOrchestrator(
     private fun localMediaFileOrNull(
         mediaDir: File,
         name: String,
-    ): File? = File(mediaDir, name).takeIf { it.isFile && it.length() > 0L }
+    ): File? =
+        ArchiveEntryNames
+            .resolveWithin(mediaDir, name)
+            ?.takeIf { it.isFile && it.length() > 0L }
 
     /**
      * 把单个媒体文件 seal 后 upload-if-absent 进 media 库。整轮只列一次远端 media 库，
@@ -449,6 +482,7 @@ public class BackupOrchestrator(
     private suspend fun ensureMediaUploaded(
         mediaFiles: List<File>,
         onProgress: ProgressListener?,
+        scratch: File,
     ) {
         val present =
             runCatching {
@@ -462,16 +496,19 @@ public class BackupOrchestrator(
         val total = missing.size
         if (onProgress != null && total > 0) onProgress.onProgress(BackupProgress(TransferPhase.UPLOADING, 0, total))
         for ((i, mf) in missing.withIndex()) {
-            uploadOneMediaWithRetry(mf)
+            uploadOneMediaWithRetry(mf, scratch)
             onProgress?.onProgress(BackupProgress(TransferPhase.UPLOADING, i + 1, total))
         }
     }
 
     /** 上传单个媒体失败自动重试（移动网络易抖）；已传的由 uploadIfAbsent 跳过，重试不会重复上传成功的文件。 */
-    private suspend fun uploadOneMediaWithRetry(mf: File) {
+    private suspend fun uploadOneMediaWithRetry(
+        mf: File,
+        scratch: File,
+    ) {
         var attempt = 0
         while (true) {
-            val sealed = File(workDir, "media_${System.nanoTime()}$sealedSuffix")
+            val sealed = File(scratch, "media_${System.nanoTime()}$sealedSuffix")
             try {
                 codec.seal(
                     mf,
@@ -545,13 +582,31 @@ public class BackupOrchestrator(
             }
     }
 
-    private fun sweepWorkDir() {
+    /**
+     * 每次操作进入时把 `workDir` 整目录清空，并返回 SDK 自己的暂存子目录。
+     *
+     * **刻意不做名字白名单**：旧实现的 `sweepWorkDir()` 只清 `media_dl_`/`media_pl_`/`restore_`
+     * 三个前缀，而真正写出来的是 `snapshot_*.zip`（全量明文备份）、`bundle_*.zip`、
+     * `bk_entry_*.zip`、`*_seal_*.sdb`、`audit_*`——白名单从第一天起就不覆盖它们，而且会随
+     * 每个新增临时文件继续漂移。进程被系统回收（几百 MB 的 bundle 尤其容易）时，`finally`
+     * 不会执行，明文就永久留在盘上。
+     *
+     * 现在的规则只有一条：**`workDir` 是 backupkit 自己的暂存目录，进入任何操作时它的全部
+     * 内容都会被删除**；SDK 只往 [SCRATCH_DIR_NAME] 子目录里写临时文件。因此"上次进程被杀
+     * 留下的东西"在下一次操作开始时一定被清掉，与文件叫什么名字无关。
+     *
+     * ⚠️ 因为清空发生在**进入时**，同一个 `workDir` 不允许多个操作并发执行（这也是旧实现的
+     * 隐含前提：它已经在 `finally` 里删共享目录里的文件了）。
+     */
+    private fun resetScratchDir(): File {
+        workDir.mkdirs()
         workDir.listFiles()?.forEach { f ->
-            val n = f.name
-            if (n.startsWith("media_dl_") || n.startsWith("media_pl_") || n.startsWith("restore_")) {
-                runCatching { f.delete() }
-            }
+            runCatching { f.deleteRecursively() }
+                .onFailure { logger.warn("stale workDir entry could not be removed: ${f.name}", it) }
         }
+        val scratch = File(workDir, SCRATCH_DIR_NAME)
+        scratch.mkdirs()
+        return scratch
     }
 
     private fun entryName(recordId: String) = "$ENTRY_PREFIX$recordId$sealedSuffix"
@@ -571,6 +626,8 @@ public class BackupOrchestrator(
     private fun List<RemoteFile>.maxByName(): RemoteFile? = maxByOrNull { it.name }
 
     private companion object {
+        /** SDK 自己的暂存子目录名。`workDir` 里除它以外的一切都会在操作进入时被删除。 */
+        const val SCRATCH_DIR_NAME = "backupkit-work"
         const val SNAPSHOT_PREFIX = "snapshot_"
         const val BUNDLE_PREFIX = "bundle_"
         const val ENTRY_PREFIX = "entry_"

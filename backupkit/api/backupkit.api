@@ -14,6 +14,15 @@ public final class io.sanato.appkit.backup.archive.ArchiveBuilder$BuildResult {
 }
 
 
+Compiled from "ArchiveEntryNames.kt"
+public final class io.sanato.appkit.backup.archive.ArchiveEntryNames {
+  public static final io.sanato.appkit.backup.archive.ArchiveEntryNames INSTANCE;
+  public final java.lang.String rejectionReason(java.lang.String);
+  public final boolean isSafe(java.lang.String);
+  public final java.io.File resolveWithin(java.io.File, java.lang.String);
+}
+
+
 Compiled from "ArchiveReader.kt"
 public final class io.sanato.appkit.backup.archive.ArchiveReader {
   public static final io.sanato.appkit.backup.archive.ArchiveReader INSTANCE;
@@ -163,6 +172,8 @@ public final class io.sanato.appkit.backup.format.BackupAlgorithms {
   public static final int PROFILE_MANIFEST_ONLY;
   public static final int PROFILE_MEDIA;
   public static final int DEFAULT_PBKDF2_ITERATIONS;
+  public static final int MIN_PBKDF2_ITERATIONS;
+  public static final int MAX_PBKDF2_ITERATIONS;
   public static final java.lang.String MAGIC;
   public static final int SALT_SIZE;
   public static final int IV_SIZE;
@@ -216,6 +227,15 @@ Compiled from "BackupFormatException.kt"
 public final class io.sanato.appkit.backup.format.BackupFormatException$HeaderCorrupted extends io.sanato.appkit.backup.format.BackupFormatException {
   public io.sanato.appkit.backup.format.BackupFormatException$HeaderCorrupted(java.lang.String);
   public final java.lang.String getPath();
+}
+
+
+Compiled from "BackupFormatException.kt"
+public final class io.sanato.appkit.backup.format.BackupFormatException$InvalidHeaderParameter extends io.sanato.appkit.backup.format.BackupFormatException {
+  public io.sanato.appkit.backup.format.BackupFormatException$InvalidHeaderParameter(java.lang.String, long, java.lang.String);
+  public final java.lang.String getField();
+  public final long getValue();
+  public final java.lang.String getRequirement();
 }
 
 
@@ -343,6 +363,7 @@ public final class io.sanato.appkit.backup.format.LegacySdbCodec$LegacyFormat ex
 
 Compiled from "Sbk1BackupCodec.kt"
 public final class io.sanato.appkit.backup.format.Sbk1BackupCodec implements io.sanato.appkit.backup.format.BackupCodec {
+  public io.sanato.appkit.backup.format.Sbk1BackupCodec(boolean);
   public io.sanato.appkit.backup.format.Sbk1BackupCodec();
   public io.sanato.appkit.backup.format.BackupContainerInfo inspect(java.io.File);
   public java.lang.Object seal(java.io.File, java.io.File, io.sanato.appkit.backup.core.PassphraseProvider, io.sanato.appkit.backup.format.SealOptions, kotlin.coroutines.Continuation<? super kotlin.Unit>);
@@ -372,6 +393,7 @@ public final class io.sanato.appkit.backup.format.StreamCipherPipeline {
 
 Compiled from "BackupOrchestrator.kt"
 public final class io.sanato.appkit.backup.remote.BackupOrchestrator {
+  public static final java.lang.String SCRATCH_DIR_NAME;
   public static final java.lang.String SNAPSHOT_PREFIX;
   public static final java.lang.String BUNDLE_PREFIX;
   public static final java.lang.String ENTRY_PREFIX;

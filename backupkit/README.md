@@ -6,6 +6,8 @@
 
 内置一个**只读**的 legacy 解码器（`LegacySdbCodec`），认识三种旧格式：SDB1（AES-GCM，一次性缓冲）、SDB2（AES-CTR+HMAC，流式）、裸 zip。这不是"兼容历史版本"承诺——`:backupkit` 自己只写 SBK1，legacy 解码器存在纯粹是因为很多消费方（包括本仓库的 `:app`）云端已经有大量旧格式存量数据，SDK 必须能读，但不会再写这些格式，也不接受把新格式改造成兼容旧格式的请求。
 
+⚠️ **三种 legacy 格式里只有裸 zip 默认被拒绝**（`Sbk1BackupCodec()` 的默认行为）。裸 zip 没有任何认证材料：探测只看前 4 字节 `PK\x03\x04`，`unseal()` 收到的口令一个字节都不参与，manifest 还是 legacy 信封（`payloadSchema` 校验在那条分支上不生效）。放行它等于"任何能往备份目录/云盘写文件的人都能往用户库里注入任意记录"，而 `restore()` 又按文件名取最新快照——一个 `snapshot_9999999999999.sdb` 就能把真实密文快照顶掉。需要抢救迁移前的明文包时，显式构造 `Sbk1BackupCodec(allowUnauthenticatedLegacyRestore = true)` 并把它作为 `codec` 传进 `BackupOrchestrator`；默认 `false`。
+
 **不是**：不管密钥从哪来——`PassphraseProvider` 是唯一入口，SDK 内部没有任何 KDF salt 之外的密钥材料，也不知道"账号""口令强度"这些概念，全部留给宿主。不做业务去重——`BackupRestoreTarget.accept()` 返回 `true`/`false` 决定是否落库，去重逻辑（按 id 还是按内容 hash）完全是宿主的事。不含任何具体云盘实现——Google Drive 在 `:backupkit-drive`，别的云盘（iCloud/OneDrive/自建 S3）需要消费方自己实现 `RemoteBackupStore`（4 个 suspend 方法：`list/uploadIfAbsent/upload/download/delete`）。不做 UI、不做通知、不做前台服务/WakeLock——这些留给宿主（本仓库消费方在 `JournalBackupService` 里做）。
 
 ## 独立引入
@@ -41,9 +43,10 @@ dependencies {
 2. 把 `BackupRecord.body` 定义成宿主自己的 JSON 字符串——SDK 只透传这个字段，不解析、不校验其内部结构，业务字段（正文/标签/心情……）全部自己决定 schema。
 3. 组装 `BackupOrchestrator(store, dataSource, restoreTarget, sealPassphrase, unsealPassphrases, workDir, codec, logger, sealedSuffix, ioDispatcher)`（后四个都有默认值，通常只需要传前六个）：
    - `unsealPassphrases` 是一个列表，用于"曾经改过口令派生算法"的场景——恢复时按顺序逐个尝试，直到某个能通过 MAC 校验；新装机场景传空列表即可。
-   - `codec` 默认已经是 `Sbk1BackupCodec()`（目前唯一实现，`seal()` 只写 SBK1，`unseal()` 按 magic 自动分派到 SBK1 或三种 legacy 格式），一般不需要覆盖。
+   - `codec` 默认已经是 `Sbk1BackupCodec()`（目前唯一实现，`seal()` 只写 SBK1，`unseal()` 按 magic 自动分派到 SBK1 或 SDB1/SDB2）。默认**拒绝未认证的裸 zip**；确实需要读它时传 `Sbk1BackupCodec(allowUnauthenticatedLegacyRestore = true)`——那是宿主在本机做的显式决定，不是 SDK 的默认。
    - `sealedSuffix` 默认 `.sdb`，不要改（见下方"已知限制"）。
    - `ioDispatcher` 默认 `Dispatchers.IO`，一般不需要覆盖。
+   - `workDir` 是 **SDK 自己的暂存目录**：每次操作进入时会把它整个清空，SDK 只在自己的 `backupkit-work/` 子目录里落临时文件。所以①传一个专用目录（别传 `cacheDir` 根、别和宿主文件混放）；②同一个 `workDir` 不能并发跑两个操作。
 4. 调用：`backupEntryDelta(entryId)` 单条增量、`writeSnapshot(sinceMillis, progressListener)` 快照、`writeArchiveBundle(sinceMillis)` 整包、`restore(progressListener)` 恢复（内部已经把远端媒体目录 list 一次并缓存，不会对每个媒体文件单独发一次 list 请求）。
 
 **验证**：`./gradlew :backupkit:test` 通过；用 `Sbk1BackupCodec().seal()`+`unseal()` 跑一轮往返，再用一份已知的旧格式文件跑 `LegacySdbCodec().detect()`+`decodeSdb1/decodeSdb2`，确认三种 legacy 格式都能正确探测。
@@ -69,7 +72,8 @@ dependencies {
 - `BackupCodec` 接口 + `Sbk1BackupCodec` 实现 — `inspect(file): BackupContainerInfo`（未认证头部视图）、`suspend fun seal(plain, sealed, passphraseProvider, options)`、`suspend fun unseal(sealed, plain, passphraseProviders)`。
 - `SealOptions(contentType, payloadProfile, kdfIterations, producer)` — 默认构造已经填好 `CONTENT_ARCHIVE_ZIP`/`PROFILE_FULL`/`DEFAULT_PBKDF2_ITERATIONS`。
 - `BackupContainerInfo` — `inspect()` 的返回值，**未认证**（读头部即可得到，不代表通过了 MAC 校验），只能用于 UI 展示/诊断，不能用于任何安全判定。
-- `BackupFormatException` 六个子类：`UnsupportedFormatVersion`、`UnsupportedAlgorithm`、`UnsupportedManifestVersion`、`HeaderCorrupted`、`Truncated`、`AuthenticationFailed`、`NotABackupFile`、`SchemaMismatch`——每类都携带具体的字段名/数值，禁止吞掉细节改成一句"backup file invalid"。
+- `BackupFormatException` 九个子类：`UnsupportedFormatVersion`、`UnsupportedAlgorithm`、`UnsupportedManifestVersion`、`HeaderCorrupted`、`InvalidHeaderParameter(field, value, requirement)`、`Truncated`、`AuthenticationFailed`、`NotABackupFile`、`SchemaMismatch`——每类都携带具体的字段名/数值，禁止吞掉细节改成一句"backup file invalid"。`InvalidHeaderParameter` 覆盖的是"头部里某个未认证的长度/轮数字段不合规范"（见下方"头部参数校验"）。
+- `Sbk1BackupCodec()` / `Sbk1BackupCodec(allowUnauthenticatedLegacyRestore: Boolean)` — 两个构造函数，后者默认 `false`（见上文"裸 zip 默认拒绝"）。
 - `LegacySdbCodec`（internal 之外唯一公开的 legacy 入口）— `detect(file): LegacyFormat?`（`SDB1_GCM`/`SDB2_CTR`/`PLAIN_ZIP`，探测不出返回 null）、`decodeSdb1(sealed, plain, passphraseBytes, ...)`、`decodeSdb2(...)`。**只读**，没有对应的 encode 方法。
 
 ### `archive` 包——zip 打包/解包
@@ -189,6 +193,22 @@ macKey  = HKDF-Expand-SHA256(master, info="SBK1/mac/v1")    // KeySchedule.deriv
 3. entry 名不含 `/`、`\`、`..`，也不是绝对路径或 Windows 盘符路径（`C:\...`）。
 4. 解析后的目标路径做 canonical path 检查，必须仍然位于媒体目录 canonical path 之下——即便前三条都通过，符号链接等边界情况仍可能逃逸，这一步是最后一道防线。
 5. entry 数量上限 100,000，解压后总字节数上限默认 8GiB（可配置）——挡 zip bomb。
+6. **编排层用同一份名字策略**（`ArchiveEntryNames`，`ArchiveReader` 与 `BackupOrchestrator` 共用同一个函数，不是各写一份）。manifest 里的 `mediaNames` 是**解密后的数据**，恢复时每一处 `File(mediaDir, name)` 之前都过 `ArchiveEntryNames.resolveWithin(mediaDir, name)`；不合规（`..`、绝对路径、盘符、反斜杠、解析后逃出媒体目录）的名字**丢弃该条并 warn**，记录正文照常导入——媒体缺一个不能让整条记录失败。
+
+### 头部参数校验（未认证字段，验证在派生之前）
+
+`kdfIterations`/`saltLength`/`ivLength`/`macLength`/`keyLength` 都在头部里、都在 MAC 之前被用到（要先按它们算 MAC）。`ContainerHeaderCodec.decode()` 在读完固定头、校验完 CRC 之后**立刻**按规范常量硬校验，不合即抛 `InvalidHeaderParameter`（带字段名、实际值、要求）：
+
+| 字段 | 合法值 |
+|---|---|
+| `kdfIterations` | `[MIN_PBKDF2_ITERATIONS, MAX_PBKDF2_ITERATIONS]` = `[10_000, 1_000_000]` |
+| `saltLength` | `16` |
+| `ivLength` | `16` |
+| `macLength` | `32` |
+| `keyLength` | `32` |
+| `headerLength` | ≥ `48 + saltLength + ivLength + producerLength`（挡 `BufferUnderflowException`） |
+
+为什么必须在派生之前：`ivLength=1` 会抛 `InvalidAlgorithmParameterException`、`keyLength=0` 会抛 `IllegalArgumentException`——两个都**不继承** `BackupFormatException`，会从 `restore()` 里直接冒到宿主；`kdfIterations=0x7FFFFFFF` 更狠，PBKDF2 直接空转（ANR）。`seal()` 侧也守同一个区间（写一个自己读不回来的容器没有意义）。
 
 ## 已知限制 / 不要做的事
 
@@ -198,4 +218,6 @@ macKey  = HKDF-Expand-SHA256(master, info="SBK1/mac/v1")    // KeySchedule.deriv
 - **不会新增任何"写 legacy 格式"的能力**——`LegacySdbCodec` 是且只会是只读的；如果某天需要支持第三种旧格式，加一个新的只读解码分支即可，不要给 SDB1/SDB2 补 encode 方法。
 - **suspend fun interface 对纯 Java 消费方不友好**——`PassphraseProvider`/`RemoteBackupStore` 等接口的 suspend 方法在 Java 里需要手写 `Continuation`，这个模块目前不提供 Java 友好的桥接层（本仓库所有消费方都是 Kotlin）。
 - **PBKDF2 120k 轮的性能成本是按调用次数算的，不是按数据量算的**——每次 `seal()`/`unseal()` 只跑一次 KDF（不管文件多大），但如果宿主对"每个媒体文件"都单独 `seal()` 一次（而不是把媒体和正文打进同一个 zip 再整体 `seal()`），会产生 N 次 KDF 开销；`kdfId=2`（HKDF 单次无拉伸）是为这种场景保留的选项，首发默认不启用，需要的话自己在 `SealOptions` 里显式指定。
+- **裸 zip 默认不可恢复**（`allowUnauthenticatedLegacyRestore = false`）——它不是"兼容性退化"而是本轮安全修复：未认证格式不能作为恢复链路的默认输入。要读它必须显式打开，且只有在该开关为 `true` 时才会放行（配了几个 `PassphraseProvider` 都不改变这一点）。
+- **`workDir` 会在每次操作进入时被整个清空，且不支持并发**——这是"进程被系统回收后不在盘上留下明文"的实现方式：不再维护临时文件名白名单（旧实现的 `sweepWorkDir()` 只清 `media_dl_`/`media_pl_`/`restore_` 三个前缀，而实际写出的是 `snapshot_*.zip`（全量明文备份）、`bundle_*.zip`、`*_seal_*.sdb`、`audit_*`，白名单从第一天起就不覆盖它们）。SDK 现在只往 `workDir/backupkit-work/` 里写，进入操作时把 `workDir` 全部内容删掉——与文件叫什么名字无关，新增临时文件也不需要再改任何清理代码。**不要把宿主自己的文件放进去。**
 - **远端文件名后缀必须保持 `.sdb`**——格式身份只认 magic 字节，不认后缀；但 `BackupOrchestrator` 内部的 `list()`/清理逻辑目前按 `.sdb` 后缀过滤远端文件，改后缀会导致这些文件在远端清理/去重逻辑里被当成"不认识的文件"而永久保留，不会被自动清理也不会报错。

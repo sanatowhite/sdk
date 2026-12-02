@@ -30,6 +30,22 @@ public sealed class BackupFormatException(
         public val path: String,
     ) : BackupFormatException("Header CRC32 mismatch, file corrupted: $path")
 
+    /**
+     * 头部里某个**未认证的长度/轮数字段**不符合格式规范：`saltLength`/`ivLength`/`macLength`/
+     * `keyLength`/`kdfIterations`/`headerLength`。
+     *
+     * 为什么必须是一个明确的格式错误，而不是让它去炸别的地方：这些字段直接喂给 PBKDF2 与
+     * `IvParameterSpec`，`ivLength=1` 会抛 `InvalidAlgorithmParameterException`、`keyLength=0`
+     * 会抛 `IllegalArgumentException`——两个都**不继承** [BackupFormatException]，会从
+     * `restore()` 里直接冒到宿主；`kdfIterations=Int.MAX_VALUE` 更狠，PBKDF2 直接空转
+     * （ANR）。校验必须发生在任何派生运算之前。
+     */
+    public class InvalidHeaderParameter(
+        public val field: String,
+        public val value: Long,
+        public val requirement: String,
+    ) : BackupFormatException("Invalid $field=$value in backup header ($requirement)")
+
     /** MAC 校验失败：口令错误，或文件被篡改。fail-closed——在这个异常之前不会向调用方交付任何一个明文字节。 */
     public class AuthenticationFailed(
         public val path: String,

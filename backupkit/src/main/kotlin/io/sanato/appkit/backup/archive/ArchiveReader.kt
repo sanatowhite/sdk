@@ -62,7 +62,6 @@ internal object ArchiveReader {
         logger: BackupLogger = BackupLogger.None,
     ): ReadResult {
         mediaDir.mkdirs()
-        val mediaDirCanonicalPrefix = mediaDir.canonicalFile.path + File.separator
 
         var manifest: ParsedManifest? = null
         val extracted = mutableMapOf<String, File>()
@@ -90,7 +89,7 @@ internal object ArchiveReader {
                         val currentManifest = manifest
                         val name = entry.name.removePrefix(ArchiveBuilder.MEDIA_DIR)
                         if (currentManifest == null ||
-                            !isAcceptableMediaEntry(name, currentManifest, mediaDir, mediaDirCanonicalPrefix)
+                            !isAcceptableMediaEntry(name, currentManifest, mediaDir)
                         ) {
                             logger.warn("skip unsafe or undeclared media entry: ${entry.name}")
                         } else if (!extracted.containsKey(name)) {
@@ -142,23 +141,17 @@ internal object ArchiveReader {
         return out.toString(Charsets.UTF_8.name())
     }
 
+    /**
+     * 名字策略本身在 [ArchiveEntryNames]（编排层用的是同一份实现——两处必须一致，见该文件的
+     * KDoc）。这里只额外做 manifest 白名单交叉校验。
+     */
     private fun isAcceptableMediaEntry(
         name: String,
         manifest: ParsedManifest,
         mediaDir: File,
-        mediaDirCanonicalPrefix: String,
     ): Boolean {
-        if (!isSafeEntryName(name)) return false
+        if (ArchiveEntryNames.resolveWithin(mediaDir, name) == null) return false
         if (manifest.mediaNames.isNotEmpty() && name !in manifest.mediaNames) return false
-        val resolved = File(mediaDir, name).canonicalFile
-        return resolved.path.startsWith(mediaDirCanonicalPrefix)
-    }
-
-    private fun isSafeEntryName(name: String): Boolean {
-        if (name.isBlank()) return false
-        if (name.contains("..")) return false
-        if (name.startsWith("/") || name.startsWith("\\")) return false
-        if (name.length >= 2 && name[1] == ':') return false // Windows 盘符绝对路径
         return true
     }
 }
