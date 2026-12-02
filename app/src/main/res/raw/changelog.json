@@ -1,6 +1,19 @@
 {
   "entries": [
     {
+      "versionCode": 2,
+      "versionName": "0.2.0",
+      "date": "2026-12-02",
+      "highlights": [
+        "Privacy: the diagnostics switch now actually stops collection, and reports whether it is on",
+        "Security: runtime integrity self-check (:integritykit) — own signing certificate and root signals",
+        "Security: update downloads verify the APK is signed by us, install a private copy, and refuse non-https sources",
+        "Security: sign-out clears every session-scoped store; concurrent 401s share one token refresh; tokens are limited to known hosts",
+        "Security: backups reject unauthenticated containers; downloads no longer persist credentials or follow off-origin redirects",
+        "Fixes: jank-free startup when an initializer throws, corrupt settings self-heal instead of crashing, atomic file publication"
+      ]
+    },
+    {
       "versionCode": 1,
       "versionName": "0.1.0",
       "date": "2026-08-06",
