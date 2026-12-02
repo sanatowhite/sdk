@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.4
 import PackageDescription
 
 // SanatoAppKit — the iOS mirror of this repository's Android SDK module graph.
@@ -9,10 +9,18 @@ import PackageDescription
 //
 // Deliberate platform choice: the deployment target is **iOS 27.0** — this scaffold only
 // supports the current iOS release, mirroring how the Android half sets `targetSdk` to the
-// newest API level instead of carrying a compat matrix. Written as the string form
-// `.iOS("27.0")` rather than `.iOS(.v27)` on purpose: the `.v27` enum case requires
-// `swift-tools-version >= 6.x`, and bumping the tools version would silently switch this
-// package to the Swift 6 language mode (strict concurrency), which is a separate migration.
+// newest API level instead of carrying a compat matrix.
+//
+// `swift-tools-version:6.4` buys the modern manifest API — the typed `.iOS(.v27)` platform
+// below, and targets that no longer need `path:` boilerplate — **without** forcing the Swift 6
+// language mode, because `swiftLanguageModes: [.v5]` is declared explicitly at the bottom of
+// this file. Those two are independent in tools 6.x; the earlier 5.9 pin was only there
+// because `.v27` did not exist yet, and it tied the two together.
+//
+// ⚠️ Do not delete `swiftLanguageModes: [.v5]` on its own. Flipping it to `.v6` turns on
+// strict concurrency for 24 library targets and 24 test targets at once, which is a real
+// migration (Sendable audits, actor isolation, `nonisolated` escape hatches) and needs its
+// own change — not a manifest edit.
 //
 // `.macOS(.v13)` is here so the whole package compiles and `swift test`s on a macOS host
 // without a simulator. Nothing in the library targets macOS as a product; every UIKit-specific
@@ -20,7 +28,7 @@ import PackageDescription
 let package = Package(
     name: "SanatoAppKit",
     platforms: [
-        .iOS("27.0"),
+        .iOS(.v27),
         .macOS(.v13),
     ],
     products: [
@@ -153,5 +161,9 @@ let package = Package(
             name: "AppKitNetTelemetryBridgeTests",
             dependencies: ["AppKitNetTelemetryBridge", "AppKitNet", "AppKitTelemetry"]
         ),
-    ]
+    ],
+    // Pinned to the Swift 5 language mode on purpose — see the comment at the top of this file.
+    // Tools 6.x lets the manifest be modern while the sources stay in the semantics they were
+    // written for; the strict-concurrency migration is a separate change.
+    swiftLanguageModes: [.v5]
 )
