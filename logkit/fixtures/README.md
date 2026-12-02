@@ -41,10 +41,20 @@ test cross-checks them (raw scalar → public key → SPKI → `keyId`) so they 
 
 Only after an **intentional** format change, and both sides must be regenerated together:
 
+Both commands run from the repository root (the Swift package's root is the repo root):
+
 ```bash
 LOGKIT_GOLDEN_WRITE=1 ./gradlew :logkit:testDebugUnitTest --tests "io.sanato.logkit.GoldenVectorInteropTest"
-cd ios && LOGKIT_GOLDEN_WRITE=1 swift test --filter LogFormatGoldenVectorTests
+LOGKIT_GOLDEN_WRITE=1 swift test    # then grep the output for "Test Suite 'LogFormatGoldenVectorTests'"
 ```
+
+⚠️ Do **not** narrow the Swift run with `--filter`: on the host toolchain it matches nothing and
+exits 0 with "Executed 0 tests", which looks like a pass while having regenerated nothing.
+
+These fixtures live in the `logkit` **module** directory (`logkit/fixtures/`), deliberately outside
+both SPM target directories — Android's `:logkit` tests and iOS's `AppKitLogKitTests` read the same
+two files, so they cannot belong to either platform's tree. That is the whole reason they moved here
+when the repository became module-first.
 
 Without the environment variable both tests assert instead of write: the Kotlin one compares the
 committed Android archive with freshly-produced bytes, and the Swift one does the same for the iOS

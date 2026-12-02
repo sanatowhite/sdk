@@ -95,10 +95,10 @@
 - **改任何一侧的格式都必须同时重生成两份 fixture**：
   ```bash
   LOGKIT_GOLDEN_WRITE=1 ./gradlew :logkit:testDebugUnitTest --tests "io.sanato.logkit.GoldenVectorInteropTest"
-  cd ios && LOGKIT_GOLDEN_WRITE=1 swift test   # 全量跑，按 suite 名 grep "Test Suite 'LogFormatGoldenVectorTests'"
+  LOGKIT_GOLDEN_WRITE=1 swift test             # 在仓库根跑；按 suite 名 grep "Test Suite 'LogFormatGoldenVectorTests'"
   ```
   只改一侧 = 另一侧立刻红。这是唯一能防住"两边各自漂移"的机制（步骤全文见 `../../logkit/fixtures/README.md`）。
-- **`Fixtures/` 不许挪进任何 target 目录**：SPM 会报 unhandled files，声明成 resources 又要改 `Package.swift`（本仓库不允许为夹具动它）。测试用 `#filePath` 往上两级找。
+- **`fixtures/` 不许挪进任何 target 目录**：SPM 会报 unhandled files，声明成 resources 又要改 `Package.swift`（本仓库不允许为夹具动它）。测试从 `#filePath` 往上找到含 `logkit/fixtures/` 的目录为止。
 
 ### 写入侧
 
@@ -196,7 +196,6 @@ CLI 读的就是 `LogArchiveReader.scan(url:privateKey:)`；私钥只从**文件
 
 - ⚠️ **`LogKitStats.nextSequence` 是下一个文件序号**（来自 `LogStore.nextSequence`），不是下一条记录的 `seq`；记录序号（`LogKit.nextSequence`）**没有**对外暴露，只能靠导出后 `logkit-decrypt --verify-seq` 间接验证。
 - ⚠️ **`LogArchiveReader` 的类注释说"Still missing versus Android: a standalone decrypt CLI"**——已经过时：CLI 就在 `Sources/LogKitDecrypt`（ADR 0017 §8 记了这件事）。
-- ⚠️ **`LogCrypto` 的注释把 fixture 路径写成 `logkit/ios/Tests/AppKitLogKitlogkit/fixtures/`**，实际是 `logkit/fixtures/`。
 - ⚠️ **`LogKitDecrypt/main.swift` 的注释说队列溢出会写一条合成 WARN 记录**，iOS 并不写（只有计数）。
 - `LogArchiveReader.Diagnostics` 是 `public` 但没有 public 入口返回它（`readDetailed` 是 `internal`）；工具侧走的是 `LogArchiveScan`。
 - CLI 的 `--strict` 失败用的是**退出码 3**，而 usage 文本把 3 描述成"unsupported format version"——"头不可用"和"版本不支持"共用 3，只靠 stderr 文案区分。
