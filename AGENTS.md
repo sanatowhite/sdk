@@ -78,16 +78,6 @@ find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the 
 
 # :logkit — not published, but run in isolation the same way (`logkit-guard` CI job)
 ./gradlew :logkit:test :logkit:apiCheck :logkit-decrypt:test   # decrypt-tool test is the encrypt→decrypt round trip
-./gradlew :logkit-decrypt:installDist                          # build the offline decrypt CLI (logkit/android/tools/logkit-decrypt/build/install/logkit-decrypt/bin/logkit-decrypt)
-./tools/logkit-keygen.sh --out-dir ~/.logkit-keys             # generate a real keypair (never inside the repo)
-
-
-# SDK-only build (mirrors what JitPack actually runs)
-JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=probe
-find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the actual published artifact set
-
-# :logkit — not published, but run in isolation the same way (`logkit-guard` CI job)
-./gradlew :logkit:test :logkit:apiCheck :logkit-decrypt:test   # decrypt-tool test is the encrypt→decrypt round trip
 ./gradlew :logkit-decrypt:installDist                          # build the offline decrypt CLI (build/install/logkit-decrypt/bin/logkit-decrypt)
 ./tools/logkit-keygen.sh --out-dir ~/.logkit-keys            # generate a real keypair (never inside the repo)
 
