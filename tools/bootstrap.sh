@@ -57,8 +57,14 @@ cd "$REPO_ROOT"
 
 # 幂等守卫:找不到模板 token 就判定已经跑过一次了,不重复执行(也不报错,
 # 方便 CI/脚本重复调用时不用自己判断)。
+#
+# ⚠️ 这里刻意只按 `--exclude-dir=build/.git/.build` 找 token，不套后面那两个
+# prune 数组：那两张表（ALL_PROTECTED_MODULES）要到 Step 1 才构造，而这一步是
+# 它的前置守卫。历史上这里引用的是一个早已被删掉的 ${STANDALONE_DIR_EXCLUDES[@]}，
+# 在 `set -u` 下就是 "unbound variable" —— 也就是说这个脚本从那次改名起就跑不起来，
+# 直到功能模块优先改造把它在隔离 clone 里真跑了一次才暴露出来。别再往这里塞数组。
 if ! grep -rq "$TEMPLATE_APP_ID" --include="*.kt" --include="*.kts" --include="*.xml" \
-      --exclude-dir=build --exclude-dir=.git "${STANDALONE_DIR_EXCLUDES[@]}" . 2>/dev/null; then
+      --exclude-dir=build --exclude-dir=.build --exclude-dir=.git . 2>/dev/null; then
   echo "No '$TEMPLATE_APP_ID' token found — this repo looks like it has already been bootstrapped. Nothing to do."
   exit 0
 fi
@@ -282,9 +288,12 @@ fi
 # ── Step 7: self-destruct + smoke test ────────────────────────────
 echo "==> Removing bootstrap.sh (single-use) and staging all changes"
 git add -A
-# 单点自毁：脚本现在只在 tools/bootstrap.sh 一处（旧的 tools/ 与根
-# scripts/ 转发壳两条路径已经随着布局改造合并掉了）。
-git rm -f --cached --ignore-unmatch :(top)tools/bootstrap.sh >/dev/null 2>&1 || true
+# 单点自毁：脚本现在只在 tools/bootstrap.sh 一处（旧的 android/scripts/ 与根
+# scripts/ 转发壳两条路径已经随着布局改造合并掉了）。删完再 `git add -A` 就够——
+# 之前这里还有一行手写的 `git rm --cached ... :(top)tools/bootstrap.sh`，未加引号的
+# `:(top)` 在 bash 里是语法错误（`(` 起子 shell），于是脚本每次都在这一行
+# "syntax error near unexpected token `('" 退出，而它已经把自己删掉了——在隔离
+# clone 里真跑一次才暴露出来。别再手写 pathspec magic，`git add -A` 会处理删除。
 rm -f tools/bootstrap.sh
 git add -A
 
