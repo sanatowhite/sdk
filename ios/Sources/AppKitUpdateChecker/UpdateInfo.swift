@@ -118,10 +118,16 @@ public enum UpdateCheckerError: Error, LocalizedError {
     case malformedConfig(String)
     case fetchFailed(String)
 
+    /// The config document is not reachable over TLS. Mirrors Android's `UpdateUrlPolicy`: an
+    /// update source that can be rewritten in transit can also rewrite the version it announces.
+    case insecureConfigURL(String)
+
     public var errorDescription: String? {
         switch self {
         case let .malformedConfig(detail): return "Update config is malformed: \(detail)"
         case let .fetchFailed(detail): return "Update config could not be fetched: \(detail)"
+        case let .insecureConfigURL(url):
+            return "configURL must be an https url, refusing \(url)"
         }
     }
 }

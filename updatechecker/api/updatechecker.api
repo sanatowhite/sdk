@@ -7,6 +7,66 @@ public final class io.sanato.updatechecker.ApkDownloader {
 }
 
 
+Compiled from "ApkInstaller.kt"
+public final class io.sanato.updatechecker.ApkInstaller {
+  public static final io.sanato.updatechecker.ApkInstaller INSTANCE;
+  public final java.io.File stage(android.content.Context, java.io.File);
+  public final boolean launch(android.content.Context, java.io.File);
+}
+
+
+Compiled from "ApkVerifier.kt"
+public abstract class io.sanato.updatechecker.ApkVerification {
+  public io.sanato.updatechecker.ApkVerification(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ApkVerifier.kt"
+public final class io.sanato.updatechecker.ApkVerification$Ok extends io.sanato.updatechecker.ApkVerification {
+  public static final io.sanato.updatechecker.ApkVerification$Ok INSTANCE;
+}
+
+
+Compiled from "ApkVerifier.kt"
+public final class io.sanato.updatechecker.ApkVerification$Rejected extends io.sanato.updatechecker.ApkVerification {
+  public io.sanato.updatechecker.ApkVerification$Rejected(java.lang.String);
+  public final java.lang.String getReason();
+  public final java.lang.String component1();
+  public final io.sanato.updatechecker.ApkVerification$Rejected copy(java.lang.String);
+  public static io.sanato.updatechecker.ApkVerification$Rejected copy$default(io.sanato.updatechecker.ApkVerification$Rejected, java.lang.String, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ApkVerifier.kt"
+public final class io.sanato.updatechecker.ApkVerifier {
+  public static final io.sanato.updatechecker.ApkVerifier INSTANCE;
+  public final io.sanato.updatechecker.ApkVerification verify(android.content.Context, java.io.File, io.sanato.updatechecker.UpdateInfo);
+  public final io.sanato.updatechecker.ApkVerification verifyIdentity(android.content.Context, java.io.File);
+}
+
+
+Compiled from "ApkVerifier.kt"
+final class io.sanato.updatechecker.ApkVerifier$ApkIdentity {
+  public io.sanato.updatechecker.ApkVerifier$ApkIdentity(java.lang.String, java.util.Set<java.lang.String>, java.util.Set<java.lang.String>, long);
+  public final java.lang.String getPackageName();
+  public final java.util.Set<java.lang.String> getSignerDigests();
+  public final java.util.Set<java.lang.String> getSignerHistoryDigests();
+  public final long getVersionCode();
+  public final java.lang.String component1();
+  public final java.util.Set<java.lang.String> component2();
+  public final java.util.Set<java.lang.String> component3();
+  public final long component4();
+  public final io.sanato.updatechecker.ApkVerifier$ApkIdentity copy(java.lang.String, java.util.Set<java.lang.String>, java.util.Set<java.lang.String>, long);
+  public static io.sanato.updatechecker.ApkVerifier$ApkIdentity copy$default(io.sanato.updatechecker.ApkVerifier$ApkIdentity, java.lang.String, java.util.Set, java.util.Set, long, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
 Compiled from "AutoCheckPolicy.kt"
 public final class io.sanato.updatechecker.AutoCheckPolicy {
   public io.sanato.updatechecker.AutoCheckPolicy(io.sanato.updatechecker.AutoCheckStore, kotlin.jvm.functions.Function0<java.lang.Long>);
@@ -145,10 +205,33 @@ public final class io.sanato.updatechecker.UpdateDialogPresenter {
 }
 
 
+Compiled from "UpdateDialogPresenter.kt"
+final class io.sanato.updatechecker.UpdateDialogPresenter$ResumeOnce implements android.app.Application$ActivityLifecycleCallbacks {
+  public io.sanato.updatechecker.UpdateDialogPresenter$ResumeOnce(android.app.Activity, kotlin.jvm.functions.Function1<? super android.app.Activity, kotlin.Unit>);
+  public void onActivityResumed(android.app.Activity);
+  public void onActivityDestroyed(android.app.Activity);
+  public final void cancel();
+  public void onActivityCreated(android.app.Activity, android.os.Bundle);
+  public void onActivityStarted(android.app.Activity);
+  public void onActivityPaused(android.app.Activity);
+  public void onActivityStopped(android.app.Activity);
+  public void onActivitySaveInstanceState(android.app.Activity, android.os.Bundle);
+}
+
+
 Compiled from "UpdateDownloadReceiver.kt"
 public final class io.sanato.updatechecker.UpdateDownloadReceiver extends android.content.BroadcastReceiver {
+  public static final java.lang.String TAG;
   public io.sanato.updatechecker.UpdateDownloadReceiver(io.sanato.updatechecker.UpdateInfo, long);
   public void onReceive(android.content.Context, android.content.Intent);
+}
+
+
+Compiled from "UpdateDownloadReceiver.kt"
+final class io.sanato.updatechecker.UpdateDownloadReceiver$Companion {
+  public final kotlinx.coroutines.CoroutineScope getVerificationScope();
+  public final void mainThread(kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public io.sanato.updatechecker.UpdateDownloadReceiver$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 
@@ -221,6 +304,7 @@ public final class io.sanato.updatechecker.UpdateDownloadState$Verifying extends
 Compiled from "UpdateDownloader.kt"
 public final class io.sanato.updatechecker.UpdateDownloader {
   public static final long POLL_INTERVAL_MILLIS;
+  public static final java.lang.String TAG;
   public io.sanato.updatechecker.UpdateDownloader(android.content.Context);
   public final kotlinx.coroutines.flow.Flow<io.sanato.updatechecker.UpdateDownloadState> download(io.sanato.updatechecker.UpdateInfo);
   public final void install(java.io.File);
@@ -229,6 +313,8 @@ public final class io.sanato.updatechecker.UpdateDownloader {
 
 Compiled from "UpdateDownloader.kt"
 final class io.sanato.updatechecker.UpdateDownloader$Companion {
+  public final kotlinx.coroutines.CoroutineScope getInstallScope();
+  public final android.os.Handler getMainHandler();
   public io.sanato.updatechecker.UpdateDownloader$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
@@ -308,6 +394,23 @@ public final class io.sanato.updatechecker.UpdateResult$Error extends io.sanato.
 Compiled from "UpdateResult.kt"
 public final class io.sanato.updatechecker.UpdateResult$UpToDate extends io.sanato.updatechecker.UpdateResult {
   public static final io.sanato.updatechecker.UpdateResult$UpToDate INSTANCE;
+}
+
+
+Compiled from "UpdateUrlPolicy.kt"
+public final class io.sanato.updatechecker.UpdateUrlPolicy {
+  public static final io.sanato.updatechecker.UpdateUrlPolicy INSTANCE;
+  public final boolean isHttps(java.lang.String);
+  public final java.lang.String rejection(java.lang.String, java.lang.String);
+}
+
+
+Compiled from "ApkInstaller.kt"
+public final class io.sanato.updatechecker.VerifiedApkStore {
+  public static final io.sanato.updatechecker.VerifiedApkStore INSTANCE;
+  public final synchronized void remember(java.io.File, io.sanato.updatechecker.UpdateInfo);
+  public final synchronized io.sanato.updatechecker.UpdateInfo expectationFor(java.io.File);
+  public final synchronized void forget(java.io.File);
 }
 
 

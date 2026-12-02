@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- Where DownloadManager puts the transfer. Only ever read for verification: the installer is
+         handed the private copy below instead, because this directory is external storage and an
+         app holding WRITE_EXTERNAL_STORAGE (API <= 29) can replace the file after it was checked. -->
     <external-files-path name="apk_updates" path="apk_updates/" />
+    <!-- The verified copy that is actually installed, from app-private storage. -->
+    <files-path name="verified_apk_updates" path="apk_updates/" />
 </paths>

@@ -61,7 +61,7 @@ class UpdateCheckerTest {
             val fetcher =
                 object : ConfigFetcher {
                     override fun fetch(configUrl: String) =
-                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "x", "sha256": "abc", "force": false}"""
+                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "https://example.com/app.apk", "sha256": "abc", "force": false}"""
                 }
             val checker = UpdateChecker(context, "https://example.com/version.json", fetcher)
 
@@ -93,7 +93,7 @@ class UpdateCheckerTest {
             val fetcher =
                 object : ConfigFetcher {
                     override fun fetch(configUrl: String) =
-                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "x", "sha256": "abc", "force": false}"""
+                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "https://example.com/app.apk", "sha256": "abc", "force": false}"""
                 }
             val checker = UpdateChecker(context, "https://example.com/version.json", fetcher)
 
@@ -110,7 +110,7 @@ class UpdateCheckerTest {
             val fetcher =
                 object : ConfigFetcher {
                     override fun fetch(configUrl: String) =
-                        """{"versionCode": 8, "versionName": "1.0.2", "apkUrl": "x", "sha256": "abc", "force": false}"""
+                        """{"versionCode": 8, "versionName": "1.0.2", "apkUrl": "https://example.com/app.apk", "sha256": "abc", "force": false}"""
                 }
             val checker = UpdateChecker(context, "https://example.com/version.json", fetcher)
 
@@ -118,6 +118,55 @@ class UpdateCheckerTest {
 
             assertTrue(result is UpdateResult.Available)
             assertEquals(8L, (result as UpdateResult.Available).info.versionCode)
+        }
+
+    /**
+     * Regression: neither `configUrl` nor `apkUrl` had a scheme constraint. Hiding the payload
+     * behind TLS is not something a `DownloadManager`/`HttpURLConnection` redirect default should
+     * be trusted to do, so plain `http` is refused with a reason instead of silently fetched.
+     */
+    @Test
+    fun `refuses a non-https config url without fetching it`() =
+        runTest {
+            installCurrentVersion(6L)
+            var fetched = false
+            val fetcher =
+                object : ConfigFetcher {
+                    override fun fetch(configUrl: String): String {
+                        fetched = true
+                        return """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "https://example.com/app.apk", "sha256": "abc", "force": false}"""
+                    }
+                }
+            val checker = UpdateChecker(context, "http://example.com/version.json", fetcher)
+
+            val result = checker.check()
+
+            assertTrue("expected Error, got $result", result is UpdateResult.Error)
+            assertTrue(
+                "the reason should name the requirement: ${(result as UpdateResult.Error).message}",
+                result.message.contains("https"),
+            )
+            assertFalse("a rejected url must not be fetched", fetched)
+        }
+
+    @Test
+    fun `refuses an update whose apk url is not https`() =
+        runTest {
+            installCurrentVersion(6L)
+            val fetcher =
+                object : ConfigFetcher {
+                    override fun fetch(configUrl: String) =
+                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "http://example.com/app.apk", "sha256": "abc", "force": false}"""
+                }
+            val checker = UpdateChecker(context, "https://example.com/version.json", fetcher)
+
+            val result = checker.check()
+
+            assertTrue("expected Error, got $result", result is UpdateResult.Error)
+            assertTrue(
+                "the reason should name the requirement: ${(result as UpdateResult.Error).message}",
+                result.message.contains("https"),
+            )
         }
 
     @Test
@@ -160,7 +209,7 @@ class UpdateCheckerTest {
             val fetcher =
                 object : ConfigFetcher {
                     override fun fetch(configUrl: String) =
-                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "x", "sha256": "abc", "force": false}"""
+                        """{"versionCode": 7, "versionName": "1.0.1", "apkUrl": "https://example.com/app.apk", "sha256": "abc", "force": false}"""
                 }
             val checker = UpdateChecker(context, "https://example.com/version.json", fetcher)
 

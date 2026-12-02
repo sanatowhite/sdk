@@ -14,6 +14,7 @@
 **不做**：
 
 - **不下载、不校验、不安装。** iOS 上没有 APK 这条链，`UpdateInfo` 用 `appStoreID` 取代了 Android 的 `apkUrl` + `sha256`，交付方式是"跳 App Store"（`UpdateInfo.storeURL`）。这是平台强制的差异，不是没做完——见 `../../README.md` 差异清单与 ADR 0017 第 5 条。
+  也正因为交付走 App Store（签名、包名、版本都由系统和商店把关），Android 侧那套"下载到的包是不是我们签的"校验在这里**没有对应物**，不要往这个模块里加。唯一对齐过来的是传输层规则：`configURL` 必须是 `https`（见下）。
 - **不弹 UI、不弹 App Store。** 弹窗在 `FeatureUpdate`（`UpdateDialog` / `UpdateLauncher`），本模块连 `UIApplication` 都不碰。
 - **不强制升级。** `UpdateInfo.force` 只是随数据带出来；"不可取消"要靠 UI 自己实现。
 - **不做渠道/灰度/AB。** 谁来更新 `update.json` 是发布流程的事（Android 侧 `updatechecker/README.md` 的发布步骤）。
@@ -122,6 +123,7 @@ precondition(!policy.shouldAutoCheck())     // 同一天 → false
 
 ## 常见坑 / 不要做
 
+- **不要把 `configURL` 的 https 检查去掉。** `check()` 在发请求之前就拒绝非 `https`（含 `file://`、`http://`），返回 `.error`，不抛异常、不发起请求——和 Android 的 `UpdateUrlPolicy` 是同一条规则：明文配置在传输路径上就能被改，改完连 `versionCode` 都是自洽的。本地/内网调试要起 TLS。
 - **不要改判断顺序成"先比字符串版本"。** 见不变量 2：`"1.10" > "1.9"` 只有数字逐段比才对。
 - **不要给 `URLSessionConfigFetcher` 换成"允许缓存"的实现。** 配置文档每次发版都变，缓存住的那一份会让更新提示**永远不出现**——代码里为此写了 `.reloadIgnoringLocalAndRemoteCacheData`，自实现 `ConfigFetcher` 时也要照做。
 - **不要在 `check()` 之外再包一层 `throws`。** `check()` 非抛是本模块最容易依赖的属性（宿主会在启动路径上调它）。

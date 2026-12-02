@@ -44,6 +44,15 @@ public final class UpdateChecker {
     /// Fetches, parses, compares. Never throws — every failure becomes `.error`, because an
     /// update check must never be able to break an app launch.
     public func check() async -> UpdateResult {
+        // Same rule as Android's `UpdateUrlPolicy`: a plain-http config document can be rewritten
+        // in transit together with the version/build it announces, so the transport is not left to
+        // `URLSession`'s redirect defaults. Rejected as a normal `.error`, never thrown.
+        let scheme = configURL.scheme?.lowercased()
+        guard scheme == "https", let host = configURL.host, !host.isEmpty else {
+            return .error(
+                UpdateCheckerError.insecureConfigURL(configURL.absoluteString).localizedDescription
+            )
+        }
         do {
             let data = try await fetcher.fetch(configURL)
             let info = try UpdateConfigParser.parse(data)

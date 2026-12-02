@@ -19,15 +19,29 @@ class UpdateChecker internal constructor(
         withContext(Dispatchers.IO) {
             val result: UpdateResult =
                 try {
-                    val json = fetcher.fetch(configUrl)
-                    val info = UpdateConfigParser.parse(json)
-                    val currentVersionCode = CurrentVersionReader.read(context)
-                    val skippedVersionCode = UpdateCheckPrefs.skippedVersionCode(context)
-                    val isSkipped = skippedVersionCode != null && !VersionCompare.isNewerVersion(info.versionCode, skippedVersionCode)
-                    if (VersionCompare.isNewerVersion(info.versionCode, currentVersionCode) && !isSkipped) {
-                        UpdateResult.Available(info)
+                    // Both URLs must be https — see UpdateUrlPolicy. A plain-http update source can
+                    // be rewritten in transit together with the sha256/versionCode it ships, so it
+                    // is refused rather than fetched. This is a behaviour change: a host debugging
+                    // against a local http:// server has to serve over TLS now.
+                    if (!UpdateUrlPolicy.isHttps(configUrl)) {
+                        UpdateResult.Error(UpdateUrlPolicy.rejection("configUrl", configUrl))
                     } else {
-                        UpdateResult.UpToDate
+                        val json = fetcher.fetch(configUrl)
+                        val info = UpdateConfigParser.parse(json)
+                        if (!UpdateUrlPolicy.isHttps(info.apkUrl)) {
+                            UpdateResult.Error(UpdateUrlPolicy.rejection("apkUrl", info.apkUrl))
+                        } else {
+                            val currentVersionCode = CurrentVersionReader.read(context)
+                            val skippedVersionCode = UpdateCheckPrefs.skippedVersionCode(context)
+                            val isSkipped =
+                                skippedVersionCode != null &&
+                                    !VersionCompare.isNewerVersion(info.versionCode, skippedVersionCode)
+                            if (VersionCompare.isNewerVersion(info.versionCode, currentVersionCode) && !isSkipped) {
+                                UpdateResult.Available(info)
+                            } else {
+                                UpdateResult.UpToDate
+                            }
+                        }
                     }
                 } catch (e: Exception) {
                     UpdateResult.Error(e.message ?: "Unknown error")
