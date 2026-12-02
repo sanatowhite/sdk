@@ -6,7 +6,8 @@
 > **布局：功能模块优先。** 每个能力一个顶层目录，模块自己的约束在模块根，平台在下面：
 > `<module>/android/` 与 `<module>/ios/`（例如 `core-net/android/` + `core-net/ios/`）。
 > Gradle 根和 Swift 包的根都是仓库根——`gradlew` 与 `Package.swift` 就在这一层。
-> 37 个模块目录中 27 个同时有 `android/` 和 `ios/`（`app`/`benchmark`/`baselineprofile` 只有 Android）。
+> 37 个模块目录中 24 个同时有 `android/` 和 `ios/`；剩下 13 个（`app`、`benchmark`、`baselineprofile`、
+> `*-hilt` 系列、`sdk-bom`、`debug-tools`、`telemetry-firebase`、`auth-firebase`、`backupkit-drive`）只有 Android。
 
 **Android 半边**：A fork-able Android app template: Compose + Hilt + Navigation, in-app update checking, performance monitoring (startup/jank/crash/ANR/memory/network), and a standard set of pages (settings, about, consent, feedback) — with a CI release pipeline already wired up. Fork it, run one script, get a runnable app.
 
