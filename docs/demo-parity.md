@@ -1,4 +1,4 @@
-# Demo parity spec — Android `:app` ↔ iOS `ios/Demo`
+# Demo parity spec — Android `:app` ↔ iOS `demo/ios`
 
 Both demos exist to answer one question: **does every module in this SDK actually work, on both
 platforms?** They are therefore specified together, in this file, and both are checked against it.
@@ -64,7 +64,7 @@ sides (`Color.green` / `.red` / `.secondary` on iOS; the equivalent M3 roles on 
 
 ### Section order inside `Capabilities`
 
-Tier 1, Tier 0, Tier 2, Tier 3, tools — the same order as `ios/Docs/README.md`.
+Tier 1, Tier 0, Tier 2, Tier 3, tools — the same order as `docs/ios-index.md`.
 
 ### One primary action
 
@@ -93,7 +93,7 @@ Both demos write `<app Documents>/capability-matrix.json`:
 `platform` is `"ios"` or `"android"`. `module` is the target/module name for that platform;
 `androidModule` is always the Android coordinate so a row can be matched across platforms.
 
-`scripts/compare-demo-matrix.sh ios.json android.json` prints:
+`tools/compare-demo-matrix.sh ios.json android.json` prints:
 
 - rows present on only one side,
 - rows whose `status` differs between the two,
@@ -203,8 +203,8 @@ from outside, and why a row could not simply be "trust the unit tests".
    *Residual gap, stated rather than hidden:* decoding needs the recipient **private** key, so the
    full-decode half runs only when one is available. It is never packaged into an APK — even the
    throwaway one — because "a private key inside the app" is exactly the mistake
-   `android/logkit/keys/README.md` tells forks to avoid. Instead `run-android-demo.sh` pushes
-   `android/logkit/keys/debug-private-key.pem` (the key this template deliberately commits) into the app's
+   `logkit/android/keys/README.md` tells forks to avoid. Instead `run-android-demo.sh` pushes
+   `logkit/android/keys/debug-private-key.pem` (the key this template deliberately commits) into the app's
    external files directory, and the row reads it from there. A run without that push (`./gradlew
    installDebug` by hand) asserts the `KEY_MISMATCH` contract plus writer health/export instead, and
    says so in its detail. Verified in both build types.

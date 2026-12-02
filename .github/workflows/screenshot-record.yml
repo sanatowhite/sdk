@@ -14,11 +14,8 @@ on:
 permissions:
   contents: read
 
-# Android 构建整棵树在 android/ 里。git add 的 pathspec 相对默认目录 android/，
-# 而 `**/src/test/screenshots/**` 在 android/ 下能匹配到每个模块。
-defaults:
-  run:
-    working-directory: android
+# Gradle 根就是仓库根。`**/src/test/screenshots/**` 从仓库根扫描时能匹配到每个模块的
+# <module>/android/src/test/screenshots/**，所以 pathspec 不用带前缀。
 
 jobs:
   record:

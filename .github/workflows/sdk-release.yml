@@ -18,11 +18,8 @@ env:
   JAVA_VERSION: "17"
   SDK_GROUP_PATH: com/github/sanatowhite/sdk
 
-# Android 构建整棵树在 android/ 里，run 步骤默认在那里执行。version.properties
-# 在仓库根（跨平台共用），所以 grep 用 ../version.properties。
-defaults:
-  run:
-    working-directory: android
+# Gradle 根就是仓库根（version.properties 也在这一层），run 步骤直接在仓库根执行，
+# 不需要 defaults.working-directory。唯一例外是 consumer-smoke：它是独立 build。
 
 jobs:
   sdk-release:
@@ -41,15 +38,15 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Assert tag matches ../version.properties sdkVersion
+      - name: Assert tag matches version.properties sdkVersion
         # tag 是 install 命令里 -Pversion=$VERSION 的来源(JitPack 逐字把 tag 名
         # 当 Maven version),这里断言仓库里记录的版本号和真正要发布的 tag 一致——
         # 防止"忘记在打 tag 前更新 version.properties"这种人为疏漏被发布出去。
         run: |
           TAG="${GITHUB_REF_NAME}"
-          PROPS_VERSION=$(grep '^sdkVersion=' ../version.properties | cut -d= -f2)
+          PROPS_VERSION=$(grep '^sdkVersion=' version.properties | cut -d= -f2)
           if [ "$TAG" != "$PROPS_VERSION" ]; then
-            echo "::error::Tag $TAG does not match ../version.properties sdkVersion=$PROPS_VERSION"
+            echo "::error::Tag $TAG does not match version.properties sdkVersion=$PROPS_VERSION"
             exit 1
           fi
 
@@ -63,7 +60,7 @@ jobs:
         run: JITPACK=true ./gradlew publishSdkToMavenLocal -Pversion=${{ github.ref_name }} --stacktrace
 
       - name: consumer-smoke (local mode, against this dry-run's mavenLocal artifacts)
-        working-directory: android/checks/consumer-smoke
+        working-directory: checks/consumer-smoke
         run: ./gradlew :app:assembleDebug -PsmokeVersion=${{ github.ref_name }} --stacktrace
 
       - name: Ping JitPack to trigger the real build
@@ -103,5 +100,5 @@ jobs:
       - name: consumer-smoke (remote mode, against the real JitPack coordinates)
         # 唯一能验证"tag 发布之后坐标真的能被外部消费方解析"的手段——上面的
         # dry-run 只证明构建产物长这样,不证明 JitPack 真的把它们发出去了。
-        working-directory: android/checks/consumer-smoke
+        working-directory: checks/consumer-smoke
         run: ./gradlew :app:assembleDebug -PsmokeRemote=true -PsmokeVersion=${{ github.ref_name }} --stacktrace

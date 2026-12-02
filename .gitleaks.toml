@@ -9,7 +9,7 @@ useDefault = true
 # 一批源文件加进路径白名单——后者正是上一版配置犯的错（见下面 allowlist 注释）。
 #
 # 关掉它**不降低**对这个仓库真实风险的覆盖：真正签入过的私钥是 PEM，由
-# `private-key` 规则命中（`ios/Tests/Fixtures/` 那份就是它抓到的）；云厂商 token、
+# `private-key` 规则命中（`logkit/fixtures/` 那份就是它抓到的）；云厂商 token、
 # AIza 风格 API key、GitHub/Slack token 各有专门的 provider 规则。要恢复这条规则，
 # 请先把上句里那 12 处源码改名，而不是加白名单。
 disabledRules = ["generic-api-key"]
@@ -17,26 +17,37 @@ disabledRules = ["generic-api-key"]
 [allowlist]
 description = "Known false-positives for this repo"
 # 每条都用 ^...$ 锚定成**单个确切路径**。之前是不锚定的裸正则，于是
-# `app/google-services.json` 与 `logkit/keys/debug-private-key\.pem` 变成了
+# `app/android/google-services.json` 与 `logkit/android/keys/debug-private-key\.pem` 变成了
 # "这个路径下任何东西都免检"——把一份真的 service-account JSON 存成这两个
 # 名字之一（开发者最容易混淆的两个名字），或者把生产私钥覆盖进那个 throwaway
 # 文件，扫描器都看不见。豁免的必须是一份**已知内容**的固件，不是一个位置。
 #
-# ⚠️ 2026-12 起 Android 构建搬进了 android/，但 `detect --log-opts=--all` 扫的是
-# **全历史**——历史 commit 里的路径仍然是旧的 `logkit/...`、`app/...`。所以每条
-# 豁免都要**新旧两行**，只留新路径会让 secret-scan 在历史提交上立刻变红。
+# ⚠️ 仓库布局改过两次（2026-12 起：先把 Android 构建搬进 android/，再改成现在的
+# 功能模块优先——模块在 <module>/android/、<module>/ios/），而 `detect --log-opts=--all`
+# 扫的是**全历史**：历史 commit 里的路径仍然是旧的 `android/logkit/...`、`logkit/...`、
+# `app/...`。所以每条豁免都要**每一代路径各一行**，只留新路径会让 secret-scan 在
+# 历史提交上立刻变红。
 paths = [
   '''^\./?(.*/)?build/.*$''',
   '''^\./?(.*/)?.*\.lock$''',
   # :logkit 的 THROWAWAY 测试密钥对——只用于本仓库的测试和本地验证，不是真正
-  # 发布用的密钥（真正的私钥永不签入，见 android/scripts/logkit-keygen.sh 与
-  # android/logkit/keys/README.md）。故意提交是为了让 fork 出去的人能立刻读到自己
-  # dev build 产出的加密日志。它的两把配对私钥分别在下面这几条里各出现一次。
+  # 发布用的密钥（真正的私钥永不签入，见 tools/logkit-keygen.sh 与
+  # logkit/android/keys/README.md）。故意提交是为了让 fork 出去的人能立刻读到自己
+  # dev build 产出的加密日志。
+  #
+  # 三条并列是**必须的**：`detect --log-opts=--all` 扫全历史，历史 commit 里的路径
+  # 是旧的。当前布局是 logkit/android/keys/；功能模块优先改造之前在 android/logkit/；
+  # 再往前在仓库根的 logkit/。
+  '''^logkit/android/keys/debug-private-key\.pem$''',
   '''^android/logkit/keys/debug-private-key\.pem$''',
   '''^logkit/keys/debug-private-key\.pem$''',
+  # 跨平台 golden vector 的私钥（两侧测试都读它）。当前在 logkit/fixtures/，改造前在
+  # ios/Tests/Fixtures/——同样两行都要留，历史扫描会读到旧路径。
+  '''^logkit/fixtures/golden-p256-private-key\.pem$''',
   '''^ios/Tests/Fixtures/golden-p256-private-key\.pem$''',
   # 嵌入的公钥（SPKI DER 字节数组）——公钥不是秘密，但是一长串高熵数字，
-  # 通用规则会把它误报成 private key。
+  # 通用规则会把它误报成 private key。三行同样是当前 + 两个历史位置。
+  '''^logkit/android/src/main/java/io/sanato/logkit/BuiltInRecipientKey\.kt$''',
   '''^android/logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey\.kt$''',
   '''^logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey\.kt$''',
   # Firebase 客户端配置里的 api_key 不是需要保密的凭证——按 Google 官方安全
@@ -44,6 +55,7 @@ paths = [
   # 不是靠这个字符串保密，官方文档明确说明它可以安全地出现在客户端代码与公开
   # 仓库里。这个文件指向一个真实的共享 demo 项目（见 TEMPLATE.md）。
   # gitleaks 的 gcp-api-key 规则对这个模式（AIza...）是通用误报。
+  '''^app/android/google-services\.json$''',
   '''^android/app/google-services\.json$''',
   '''^app/google-services\.json$''',
 ]

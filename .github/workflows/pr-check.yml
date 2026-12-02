@@ -19,21 +19,15 @@ permissions:
   contents: read
 
 env:
-  # JDK 17 统一——不是 21/26,原因见 android/gradle/gradle-daemon-jvm.properties 的注释
+  # JDK 17 统一——不是 21/26,原因见 gradle/gradle-daemon-jvm.properties 的注释
   # (JitPack 容器 + 本地 Homebrew + CI 三处都只保证有 17)。
   JAVA_VERSION: "17"
 
-# 仓库布局是 android/ + ios/ + 根级共享文档/版本号，Android 构建整棵树在 android/
-# 里（gradlew、settings.gradle.kts、所有模块）。所以这里把 run 步骤的默认工作目录
-# 定在 android/，只有两个例外显式覆盖：
-#   * api-snapshot-guard —— 它 git 操作的是仓库根路径（pathspec / git show 都用
-#     仓库根相对路径），必须在根目录跑；
-#   * ios-guard —— Swift 包在 ios/。
-# ⚠️ `uses:` 步骤的输入（upload-artifact 的 path、action-gh-release 的 files）不受
-#    defaults.run 影响，仍然相对仓库根——那些路径要带 android/ 前缀。
-defaults:
-  run:
-    working-directory: android
+# 仓库是功能模块优先布局：每个能力一个顶层目录，Android 身体在 <module>/android/，
+# iOS 在 <module>/ios/；Gradle 根与 Swift 包的根都是**仓库根**（gradlew、
+# settings.gradle.kts、Package.swift 都在这一层）。所以 run 步骤全部在仓库根跑，
+# 不需要 defaults.working-directory，`ios-guard` 也不需要 cd。
+# 唯一需要切目录的是 consumer-smoke —— 那是一个完全独立的 Gradle build。
 
 jobs:
   secret-scan:
@@ -132,7 +126,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Test + apiCheck + module graph + publish-set consistency
@@ -145,10 +139,10 @@ jobs:
       - name: List published artifacts for manual diffing in the log
         run: find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort
       - name: consumer-smoke (local mode, against the mavenLocal artifacts just published)
-        # 完全独立的 Gradle build(见 android/checks/consumer-smoke/README.md)——唯一能
+        # 完全独立的 Gradle build(见 checks/consumer-smoke/README.md)——唯一能
         # 捕获 api()/implementation 判定错误和 Hilt 跨模块聚合在真实 AAR 消费下
         # 是否依然成立的机制,project() 依赖的 :app 测不出这类问题。
-        working-directory: android/checks/consumer-smoke
+        working-directory: checks/consumer-smoke
         run: ./gradlew :app:assembleDebug :kits:assembleDebug -PsmokeVersion=0.0.0-smoke --stacktrace
 
   logkit-guard:
@@ -166,7 +160,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       # :logkit-decrypt:test 是这里承重的一项——encrypt-in-:logkit →
@@ -191,7 +185,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Assemble, test, lint, format, module graph
@@ -212,7 +206,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Verify screenshot baselines
@@ -251,7 +245,7 @@ jobs:
         # unzip + grep 是 runner 上一定有的工具，而且查的就是真实产物。
         run: |
           set -euo pipefail
-          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          APK=$(find app/android/build/outputs/apk/release -name "*.apk" | head -1)
           test -n "$APK" || { echo "::error::no release APK found"; exit 1; }
           DEX_DIR="$RUNNER_TEMP/release-dex"
           rm -rf "$DEX_DIR"
@@ -289,7 +283,7 @@ jobs:
           # consumer rules 保下来的，跟 :auth-firebase 有没有被接进 App 无关。我们的实现类
           # 会被混淆改名（不是被裁掉），所以查 R8 的 mapping：被裁掉会写成
           # `-> R8$$REMOVED$$CLASS$$N:`。
-          MAPPING=app/build/outputs/mapping/release/mapping.txt
+          MAPPING=app/android/build/outputs/mapping/release/mapping.txt
           test -f "$MAPPING" || { echo "::error::$MAPPING not found"; exit 1; }
           REPO_LINE=$(grep -m1 "^io\.sanato\.appkit\.auth\.firebase\.FirebaseAuthRepository -> " "$MAPPING" || true)
           test -n "$REPO_LINE" || {
@@ -325,11 +319,11 @@ jobs:
           name: quality-reports
           path: |
             **/build/reports/detekt/**
-            android/build/reports/kover/**
+            build/reports/kover/**
           retention-days: 14
 
   ios-guard:
-    name: ios-guard (ios/ Swift package)
+    name: ios-guard (Swift package at the repo root)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -338,8 +332,8 @@ jobs:
       - name: Swift toolchain
         run: swift --version
       - name: Build + test + module graph
-        # 三个 gate 一条命令（见 ios/Tools/build-test.sh）。CI 上的 runner 自带完整 Xcode，
+        # 三个 gate 一条命令（见 tools/build-test.sh）。CI 上的 runner 自带完整 Xcode，
         # 所以脚本里那段"CLT 没有 XCTest 就临时借 Xcode"的逻辑在这里不会触发——它存在的
         # 意义是让本地只装了 Command Line Tools 的开发机也能跑同一条命令。
-        working-directory: ios
-        run: ./Tools/build-test.sh
+        # 包根就是仓库根，所以不需要 working-directory。
+        run: ./tools/build-test.sh

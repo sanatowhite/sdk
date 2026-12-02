@@ -13,13 +13,9 @@ on:
 permissions:
   contents: read
 
-# Android 构建整棵树在 android/ 里，run 步骤默认在那里执行。版本号文件提到了
-# 仓库根（跨平台共用），所以 grep 用 ../version.properties。
-# ⚠️ `uses:` 的输入（action-gh-release 的 files / body_path）不受这里影响，
-#    仍相对仓库根——那些路径带 android/ 前缀。
-defaults:
-  run:
-    working-directory: android
+# Gradle 根就是仓库根（版本号文件、keystore.properties 也在这一层），所以 run 步骤
+# 直接在仓库根执行，不需要 defaults.working-directory。产物路径是
+# app/android/build/outputs/...（:app 的 Android 身体在新的模块目录里）。
 
 jobs:
   release:
@@ -43,9 +39,9 @@ jobs:
       - name: Assert version.properties matches the tag
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#app-v}"
-          PROPS_VERSION=$(grep '^versionName=' ../version.properties | cut -d= -f2)
+          PROPS_VERSION=$(grep '^versionName=' version.properties | cut -d= -f2)
           if [ "$TAG_VERSION" != "$PROPS_VERSION" ]; then
-            echo "::error::Tag app-v$TAG_VERSION does not match ../version.properties versionName=$PROPS_VERSION"
+            echo "::error::Tag app-v$TAG_VERSION does not match version.properties versionName=$PROPS_VERSION"
             exit 1
           fi
 
@@ -95,7 +91,7 @@ jobs:
 
       - name: Verify the APK is genuinely release-signed
         run: |
-          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          APK=$(find app/android/build/outputs/apk/release -name "*.apk" | head -1)
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           # `apksigner verify` only proves *a* signature is valid — a debug-signed
           # APK passes it too. Print the certificate and assert it is not the
@@ -127,7 +123,7 @@ jobs:
           python3 - "$TAG_VERSION" <<'PYEOF'
           import json, sys
           version_name = sys.argv[1]
-          with open("app/src/main/res/raw/changelog.json") as f:
+          with open("app/android/src/main/res/raw/changelog.json") as f:
               data = json.load(f)
           entry = next((e for e in data["entries"] if e["versionName"] == version_name), None)
           notes = "\n".join(f"- {h}" for h in entry["highlights"]) if entry else "(no changelog entry found)"
@@ -138,8 +134,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/release/*.apk
-          body_path: android/release_notes.md
+          files: app/android/build/outputs/apk/release/*.apk
+          body_path: release_notes.md
           fail_on_unmatched_files: true
 
       # 跨仓库推送用 GitHub App(装在 sanatowhite/version_check 上,只给这一个仓库
@@ -162,14 +158,14 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#app-v}"
-          VERSION_CODE=$(grep '^versionCode=' ../version.properties | cut -d= -f2)
+          VERSION_CODE=$(grep '^versionCode=' version.properties | cut -d= -f2)
           APK_URL="https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}/app-release.apk"
-          SHA256=$(sha256sum app/build/outputs/apk/release/*.apk | awk '{print $1}')
+          SHA256=$(sha256sum app/android/build/outputs/apk/release/*.apk | awk '{print $1}')
 
           python3 - "$TAG_VERSION" "$VERSION_CODE" "$APK_URL" "$SHA256" <<'PYEOF'
           import json, sys
           version_name, version_code, apk_url, sha256 = sys.argv[1:5]
-          with open("app/src/main/res/raw/changelog.json") as f:
+          with open("app/android/src/main/res/raw/changelog.json") as f:
               changelog = json.load(f)
           entry = next((e for e in changelog["entries"] if e["versionName"] == version_name), None)
           release_notes = "\n".join(entry["highlights"]) if entry else ""
