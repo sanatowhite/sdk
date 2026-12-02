@@ -6,7 +6,7 @@ import SwiftUI
 /// system palette do the work and only override the semantic accents". So most tokens here
 /// are semantic (`danger`, `success`) rather than a full palette, and the surface token
 /// defaults to a system colour so Dark Mode works with zero configuration.
-public struct AppTheme {
+public struct AppTheme: Sendable {
     public var accent: Color
     public var danger: Color
     public var success: Color

@@ -13,7 +13,7 @@ import PackageDescription
 //
 // `swift-tools-version:6.4` buys the modern manifest API — the typed `.iOS(.v27)` platform
 // below, and targets that no longer need `path:` boilerplate — **without** forcing the Swift 6
-// language mode, because `swiftLanguageModes: [.v5]` is declared explicitly at the bottom of
+// language mode, because `swiftLanguageModes: [.v6]` is declared explicitly at the bottom of
 // this file. Those two are independent in tools 6.x; the earlier 5.9 pin was only there
 // because `.v27` did not exist yet, and it tied the two together.
 //
@@ -71,45 +71,45 @@ let package = Package(
         .target(name: "AppKitCommon"),
         .target(name: "AppKitInit"),
         .target(name: "AppKitUI", dependencies: ["AppKitCommon"]),
-        .target(name: "AppKitNet", dependencies: ["AppKitCommon"]),
-        .target(name: "AppKitData", dependencies: ["AppKitCommon"]),
-        .target(name: "AppKitTelemetry", dependencies: ["AppKitCommon", "AppKitInit"]),
-        .target(name: "AppKitAuth", dependencies: ["AppKitCommon"]),
-        .target(name: "AppKitFiles", dependencies: ["AppKitCommon"]),
-        .target(name: "AppKitFlags", dependencies: ["AppKitCommon"]),
+        .target(name: "AppKitNet", dependencies: ["AppKitCommon"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitData", dependencies: ["AppKitCommon"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitTelemetry", dependencies: ["AppKitCommon", "AppKitInit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitAuth", dependencies: ["AppKitCommon"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitFiles", dependencies: ["AppKitCommon"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitFlags", dependencies: ["AppKitCommon"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "AppKitI18n", dependencies: ["AppKitCommon"]),
 
         // ── Tier 0: standalone kits ──────────────────────────────────────────
-        .target(name: "AppKitUpdateChecker"),
-        .target(name: "AppKitLogKit"),
-        .target(name: "AppKitBackupKit"),
+        .target(name: "AppKitUpdateChecker", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitLogKit", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitBackupKit", swiftSettings: [.swiftLanguageMode(.v5)]),
         // The single reviewed exception to "a *Kit has zero internal dependencies"
         // (ADR 0013). Mirrored here on purpose so the module mapping stays 1:1 —
         // see ios/README.md's differences section for why iOS does not strictly
         // need the edge.
-        .target(name: "AppKitDownloadKit", dependencies: ["AppKitCommon", "AppKitNet"]),
-        .target(name: "AppKitSafeModeKit"),
-        .target(name: "AppKitPermissionKit"),
-        .target(name: "AppKitIntegrity"),
+        .target(name: "AppKitDownloadKit", dependencies: ["AppKitCommon", "AppKitNet"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitSafeModeKit", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitPermissionKit", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitIntegrity", swiftSettings: [.swiftLanguageMode(.v5)]),
 
         // ── Tier 2: standard pages ───────────────────────────────────────────
         .target(
             name: "FeatureSettings",
             dependencies: ["AppKitCommon", "AppKitData", "AppKitUI"]
-        ),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(
             name: "FeatureFeedback",
             dependencies: ["AppKitCommon", "AppKitTelemetry", "AppKitUI"]
-        ),
-        .target(name: "FeatureLicenses", dependencies: ["AppKitUI"]),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "FeatureLicenses", dependencies: ["AppKitUI"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(
             name: "FeatureUpdate",
             dependencies: ["AppKitUI", "AppKitUpdateChecker"]
-        ),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(
             name: "FeatureAuth",
             dependencies: ["AppKitAuth", "AppKitCommon", "AppKitUI"]
-        ),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
 
         // ── Tier 3: bridges ──────────────────────────────────────────────────
         // Each bridge knows exactly its own two Tier-1 sides and nothing else. No Tier-1 or
@@ -118,52 +118,54 @@ let package = Package(
         .target(
             name: "AppKitAuthNetBridge",
             dependencies: ["AppKitAuth", "AppKitNet"]
-        ),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(
             name: "AppKitNetTelemetryBridge",
             dependencies: ["AppKitNet", "AppKitTelemetry"]
-        ),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
 
         // ── Tooling (not part of the SDK surface) ────────────────────────────
         // The offline decrypt CLI — the iOS counterpart of `tools/logkit-decrypt`. An executable
         // target has no test target (it is asserted by actually running it, per README's steps)
         // and no library may depend on it; both rules live in check-module-graph.swift.
-        .executableTarget(name: "LogKitDecrypt", dependencies: ["AppKitLogKit"]),
+        .executableTarget(name: "LogKitDecrypt", dependencies: ["AppKitLogKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
 
         // ── Tests: one XCTest target per library target ──────────────────────
-        .testTarget(name: "AppKitCommonTests", dependencies: ["AppKitCommon"]),
-        .testTarget(name: "AppKitInitTests", dependencies: ["AppKitInit"]),
-        .testTarget(name: "AppKitUITests", dependencies: ["AppKitUI", "AppKitCommon"]),
-        .testTarget(name: "AppKitNetTests", dependencies: ["AppKitNet"]),
-        .testTarget(name: "AppKitDataTests", dependencies: ["AppKitData"]),
-        .testTarget(name: "AppKitTelemetryTests", dependencies: ["AppKitTelemetry"]),
-        .testTarget(name: "AppKitAuthTests", dependencies: ["AppKitAuth"]),
-        .testTarget(name: "AppKitFilesTests", dependencies: ["AppKitFiles"]),
-        .testTarget(name: "AppKitFlagsTests", dependencies: ["AppKitFlags"]),
-        .testTarget(name: "AppKitI18nTests", dependencies: ["AppKitI18n"]),
-        .testTarget(name: "AppKitUpdateCheckerTests", dependencies: ["AppKitUpdateChecker"]),
-        .testTarget(name: "AppKitLogKitTests", dependencies: ["AppKitLogKit"]),
-        .testTarget(name: "AppKitBackupKitTests", dependencies: ["AppKitBackupKit"]),
-        .testTarget(name: "AppKitDownloadKitTests", dependencies: ["AppKitDownloadKit"]),
-        .testTarget(name: "AppKitSafeModeKitTests", dependencies: ["AppKitSafeModeKit"]),
-        .testTarget(name: "AppKitPermissionKitTests", dependencies: ["AppKitPermissionKit"]),
-        .testTarget(name: "AppKitIntegrityTests", dependencies: ["AppKitIntegrity"]),
-        .testTarget(name: "FeatureSettingsTests", dependencies: ["FeatureSettings", "AppKitCommon", "AppKitData"]),
-        .testTarget(name: "FeatureFeedbackTests", dependencies: ["FeatureFeedback", "AppKitTelemetry"]),
-        .testTarget(name: "FeatureLicensesTests", dependencies: ["FeatureLicenses"]),
-        .testTarget(name: "FeatureUpdateTests", dependencies: ["FeatureUpdate", "AppKitUpdateChecker"]),
-        .testTarget(name: "FeatureAuthTests", dependencies: ["FeatureAuth", "AppKitAuth"]),
+        .testTarget(name: "AppKitCommonTests", dependencies: ["AppKitCommon"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitInitTests", dependencies: ["AppKitInit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitUITests", dependencies: ["AppKitUI", "AppKitCommon"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitNetTests", dependencies: ["AppKitNet"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitDataTests", dependencies: ["AppKitData"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitTelemetryTests", dependencies: ["AppKitTelemetry"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitAuthTests", dependencies: ["AppKitAuth"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitFilesTests", dependencies: ["AppKitFiles"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitFlagsTests", dependencies: ["AppKitFlags"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitI18nTests", dependencies: ["AppKitI18n"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitUpdateCheckerTests", dependencies: ["AppKitUpdateChecker"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitLogKitTests", dependencies: ["AppKitLogKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitBackupKitTests", dependencies: ["AppKitBackupKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitDownloadKitTests", dependencies: ["AppKitDownloadKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitSafeModeKitTests", dependencies: ["AppKitSafeModeKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitPermissionKitTests", dependencies: ["AppKitPermissionKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "AppKitIntegrityTests", dependencies: ["AppKitIntegrity"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "FeatureSettingsTests", dependencies: ["FeatureSettings", "AppKitCommon", "AppKitData"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "FeatureFeedbackTests", dependencies: ["FeatureFeedback", "AppKitTelemetry"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "FeatureLicensesTests", dependencies: ["FeatureLicenses"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "FeatureUpdateTests", dependencies: ["FeatureUpdate", "AppKitUpdateChecker"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "FeatureAuthTests", dependencies: ["FeatureAuth", "AppKitAuth"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(
             name: "AppKitAuthNetBridgeTests",
             dependencies: ["AppKitAuthNetBridge", "AppKitAuth", "AppKitNet"]
-        ),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(
             name: "AppKitNetTelemetryBridgeTests",
             dependencies: ["AppKitNetTelemetryBridge", "AppKitNet", "AppKitTelemetry"]
-        ),
+        , swiftSettings: [.swiftLanguageMode(.v5)]),
     ],
-    // Pinned to the Swift 5 language mode on purpose — see the comment at the top of this file.
-    // Tools 6.x lets the manifest be modern while the sources stay in the semantics they were
-    // written for; the strict-concurrency migration is a separate change.
-    swiftLanguageModes: [.v5]
+    // Swift 6 language mode is the default for the whole package. Targets still carrying an
+    // explicit `.swiftLanguageMode(.v5)` override in their `swiftSettings` are the migration
+    // checklist: each one is removed as that target is made strict-concurrency clean. The file
+    // is a to-do list that shrinks; it must never grow, and when it is empty the overrides go
+    // away entirely.
+    swiftLanguageModes: [.v6]
 )

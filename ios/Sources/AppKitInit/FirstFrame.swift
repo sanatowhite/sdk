@@ -21,7 +21,13 @@ import UIKit
 ///
 /// Actions registered *after* the signal has fired run immediately, so callers never need
 /// to know the current phase.
-public final class FirstFrame {
+/// `@unchecked Sendable` is the honest annotation here, not a shortcut around the checker:
+/// every stored property is either immutable (`lock`) or only touched while `lock` is held
+/// (`hasFired`, `pendingActions`). There is no second source of state, so two threads calling
+/// `markRendered()` and `didFire` cannot observe a torn value. Converting this to an `actor`
+/// would be worse — `markRendered()` is called from the first-frame callback, where awaiting is
+/// not available.
+public final class FirstFrame: @unchecked Sendable {
     public static let shared = FirstFrame()
 
     private let lock = NSLock()
