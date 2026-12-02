@@ -88,8 +88,12 @@ enum LogFormat {
 /// Production uses the system generator. Tests (and the golden-vector writer) pass a fixed
 /// sequence so the resulting file is byte-reproducible — otherwise "the committed fixture still
 /// matches what this writer produces" would be unassertable.
-struct LogRandom {
-    var bytes: (Int) -> Data
+struct LogRandom: Sendable {
+    /// `@Sendable` (not just `Sendable`) because the value is stored in `LogStore` (a
+    /// `@unchecked Sendable` class) and read on the writer queue: the closure itself is what
+    /// crosses, so *it* has to be safe to call from any thread. `let`, not `var` — nothing in the
+    /// pipeline ever re-assigns it, so immutability makes the `Sendable` claim structural.
+    let bytes: @Sendable (Int) -> Data
 
     static let system = LogRandom { count in
         var generator = SystemRandomNumberGenerator()

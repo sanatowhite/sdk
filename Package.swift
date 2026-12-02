@@ -80,8 +80,8 @@ let package = Package(
         .target(name: "AppKitI18n", dependencies: ["AppKitCommon"], path: "core-i18n/ios/Sources/AppKitI18n"),
 
         // ── Tier 0: standalone kits ──────────────────────────────────────────
-        .target(name: "AppKitUpdateChecker", path: "updatechecker/ios/Sources/AppKitUpdateChecker", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "AppKitLogKit", path: "logkit/ios/Sources/AppKitLogKit", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitUpdateChecker", path: "updatechecker/ios/Sources/AppKitUpdateChecker"),
+        .target(name: "AppKitLogKit", path: "logkit/ios/Sources/AppKitLogKit"),
         .target(name: "AppKitBackupKit", path: "backupkit/ios/Sources/AppKitBackupKit", swiftSettings: [.swiftLanguageMode(.v5)]),
         // The single reviewed exception to "a *Kit has zero internal dependencies"
         // (ADR 0013). Mirrored here on purpose so the module mapping stays 1:1 —

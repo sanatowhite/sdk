@@ -28,6 +28,28 @@ import os
 /// which is the format's real total order; a single serial writer drains that queue — so a record
 /// can never appear before one that was enqueued before it, and a record is never interleaved
 /// with another.
+///
+/// ## Why `@unchecked Sendable` and not plain `Sendable`
+///
+/// The class holds mutable state, so `Sendable` is a *claim*; this is the list you can check it
+/// against. Every stored property falls into exactly one of these buckets:
+///
+/// - **Guarded by `stateLock`** (`NSLock`): `store`, `config`, `pending`, `droppedRecords`,
+///   `isDraining`, `installed`, `nextSequence`, `osLogger`. Every read and every write of these
+///   happens between `stateLock.lock()`/`unlock()` — including the `osLogger` read in `log(_:tag:message:)`,
+///   which is captured inside the same critical section that decides whether the record is accepted,
+///   so a concurrent `install()` can never be observed half-published.
+/// - **Only ever touched on `writerQueue`**: `isDrainInProgress`. No other thread reads it; the only
+///   entry points that mutate it (`drainSynchronously`) are either invoked as a block *on* that queue
+///   or reached through `writerQueue.sync` — see `isOnWriterQueue`, which exists precisely so the
+///   queue's own thread cannot `sync` onto itself.
+/// - **Immutable after `init`** (`let`): `writerQueue`, `seams`, and the statics. `seams`' closures are
+///   called from the `stateLock` section *and* from the writer queue (`LogStore` keeps its own copy),
+///   which is the seam's contract: they must be pure functions of the environment. The production
+///   seams are; the test-only determinism seam is the single exception and is not used in production.
+///
+/// Nothing else is shared: `LogStore` is confined to `writerQueue` by the same rule (see its own doc
+/// comment), and `LogRecord`/`LogKitStats`/`LogFileInfo` are value types.
 public final class LogKit: @unchecked Sendable {
     public static let shared = LogKit()
 
@@ -197,11 +219,17 @@ public final class LogKit: @unchecked Sendable {
         pending.append(record)
         let shouldSchedule = !isDraining
         isDraining = true
+        // Read under the lock: `install()` writes it under the same lock, so taking a snapshot here is
+        // what keeps the `@unchecked Sendable` claim on this class true. (`Logger` is `Sendable`, so the
+        // snapshot may outlive the critical section.)
+        #if canImport(os)
+        let mirrorLogger = osLogger
+        #endif
         stateLock.unlock()
 
         #if canImport(os)
-        if let osLogger {
-            osLogger.log(level: .default, "\(tag, privacy: .public) \(truncated, privacy: .public)")
+        if let mirrorLogger {
+            mirrorLogger.log(level: .default, "\(tag, privacy: .public) \(truncated, privacy: .public)")
         }
         #endif
 
