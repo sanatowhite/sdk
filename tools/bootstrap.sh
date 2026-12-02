@@ -216,6 +216,15 @@ if [ -e keystore.properties ] || [ -e app/android/signing/demo-release.keystore 
   echo "    then write keystore.properties (store.file store.password key.alias key.password),"
   echo "    or set the four RELEASE_* / STORE_* / KEY_* secrets for CI."
 fi
+# 模板自己发 demo 包时会传 -PallowTemplateRecipientKey 豁免"必须换掉 logkit 收件方密钥"
+# 这道闸。fork 不能继承这个豁免，否则闸形同虚设 —— 所以在这里把它从 workflow 里摘掉。
+if grep -q "allowTemplateRecipientKey" .github/workflows/release.yml 2>/dev/null; then
+  echo "==> Removing the template-only -PallowTemplateRecipientKey exemption from release.yml"
+  perl -ni -e 'print unless /-PallowTemplateRecipientKey|allowTemplateRecipientKey.*豁免|demo app is \*the\* template/' .github/workflows/release.yml
+  echo "    现在 release 会因 :app:verifyRecipientKeyRotation 失败，直到你跑 tools/logkit-keygen.sh"
+  echo "    并把新公钥贴进 logkit/android/src/main/java/io/sanato/logkit/BuiltInRecipientKey.kt。"
+fi
+
 for f in release.keystore; do
   if ! git check-ignore -q "$f"; then
     echo "⚠️  $f 未被 .gitignore 忽略——本仓库本该忽略它。请检查 .gitignore 是否被改动。"

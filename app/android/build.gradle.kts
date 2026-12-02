@@ -211,6 +211,20 @@ val verifyRecipientKeyRotation =
                     ((digest[2].toInt() and 0xFF) shl 8) or
                     (digest[3].toInt() and 0xFF)
             if (keyId == templateKeyId) {
+                // The template's own demo release is the one legitimate exception, and it has to
+                // say so out loud. `tools/bootstrap.sh` removes this flag from
+                // .github/workflows/release.yml when forking, so a fork cannot inherit the
+                // exemption by accident — it has to either rotate the key or re-add the flag
+                // deliberately.
+                if (providers.gradleProperty("allowTemplateRecipientKey").isPresent) {
+                    logger.warn(
+                        "[logkit] ⚠️ building with the TEMPLATE's throwaway recipient key " +
+                            "(keyId=0x%08x) because -PallowTemplateRecipientKey is set. ".format(templateKeyId) +
+                            "This is only correct for this repository's own demo app; every log it writes is " +
+                            "decryptable by anyone holding this repository.",
+                    )
+                    return@doLast
+                }
                 throw GradleException(
                     ":logkit still uses the template's throwaway recipient key " +
                         "(keyId=0x%08x). ".format(templateKeyId) +

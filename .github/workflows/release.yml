@@ -96,7 +96,16 @@ jobs:
         # `requireRecipientKeyRotation` does the same for the :logkit recipient
         # key: shipping with the template's throwaway key means every user's
         # logs are decryptable by anyone holding this repository.
-        run: ./gradlew :app:assembleRelease -PrequireReleaseSigning -PrequireRecipientKeyRotation --stacktrace
+        run: |
+          # `allowTemplateRecipientKey` is the one documented exception: this repository's own
+          # demo app is *the* template, so it necessarily signs its logs to the template's
+          # throwaway recipient key. tools/bootstrap.sh deletes this flag when forking, so a
+          # fork does not inherit the exemption — it fails the gate until it rotates the key.
+          ./gradlew :app:assembleRelease \
+            -PrequireReleaseSigning \
+            -PrequireRecipientKeyRotation \
+            -PallowTemplateRecipientKey \
+            --stacktrace
 
       - name: Verify the APK is genuinely release-signed
         run: |
