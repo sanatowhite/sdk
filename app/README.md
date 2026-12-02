@@ -16,6 +16,12 @@ only says how to run the Android half.
 The script exits non-zero when any matrix row is `FAIL`, so it is a gate, not a screenshot tool. It
 prints `id | module | status | detail` and lists every `SKIPPED` row with its reason.
 
+It also pushes two artefacts into the app's external files directory before running the matrix: the
+`logkit-decrypt` transcript (the `tool-logkit-decrypt` row) and `logkit/keys/debug-private-key.pem`
+(the `log` row, which has to decode what the writer produced). Neither is packaged into an APK — a
+plain `./gradlew installDebug` run still produces a valid matrix, with those two rows reporting their
+`SKIPPED` / wrong-key branches instead.
+
 ## The four tabs
 
 | Tab | Holds |
@@ -61,6 +67,7 @@ demo/                     the host's own code (nothing here is published)
   DemoModule.kt           one Hilt node: resolves every *-hilt binding the rows report on
   DemoDeps.kt             those injections + per-run scratch state + the loopback server
   LoopbackServer.kt       in-process ServerSocket: 200/500-retry/429-Retry-After/401/1 MiB trickle/WS
+  LogKitKeys.kt           recipient-key loading + the one-frame corruptor the `log` row uses
   DemoFakes.kt            the fakes the spec asks for (auth repo, permission gateway, FileStore remote)
   ProbesTier1/0/2/3.kt    the probes, one per row
   ui/                     shell + the four stateless screens + their ViewModels

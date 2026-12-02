@@ -158,6 +158,18 @@ else
   echo "==> warning: :logkit-decrypt:installDist failed; the tool row will report SKIPPED" >&2
 fi
 
+# The `log` row decodes what the writer produced, which needs the recipient **private** key. It is
+# the repo's throwaway `logkit/keys/debug-private-key.pem` (see that directory's README) and it is
+# pushed here rather than packaged, so no APK — debug or release — ever contains a private key.
+LOG_KEY="logkit/keys/debug-private-key.pem"
+if [[ -f "$LOG_KEY" ]]; then
+  "${ADB[@]}" shell mkdir -p "/sdcard/Android/data/$PKG/files" >/dev/null 2>&1 || true
+  "${ADB[@]}" push "$LOG_KEY" "/sdcard/Android/data/$PKG/files/logkit-demo-key.pem" >/dev/null
+  echo "==> pushed the logkit demo recipient key ($LOG_KEY)"
+else
+  echo "==> warning: $LOG_KEY is gone (forked?); the log row will report the wrong-key contract" >&2
+fi
+
 # ── Tab tour: screenshot every tab, then run the matrix ───────────────────────────────────────────
 mkdir -p "$OUT"
 rm -f "$OUT"/*.png 2>/dev/null || true

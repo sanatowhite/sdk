@@ -38,6 +38,9 @@ import io.sanato.appkit.core.telemetry.FrameReport
 import io.sanato.appkit.core.telemetry.LaunchType
 import io.sanato.appkit.core.telemetry.NetworkRequestReport
 import io.sanato.appkit.core.telemetry.StartupReport
+import io.sanato.appkit.core.ui.theme.AppTypography
+import io.sanato.appkit.core.ui.theme.DarkColorScheme
+import io.sanato.appkit.core.ui.theme.LightColorScheme
 import io.sanato.appkit.core.ui.theme.Spacing
 import io.sanato.appkit.feature.auth.AuthSessionViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -134,8 +137,39 @@ private fun DemoDeps.probeUi(): ProbeResult {
     expect(spacing.lg.value.toInt() == 24) { "spacing.lg must be 24dp, got ${spacing.lg}" }
     expect(spacing.xl.value.toInt() == 32) { "spacing.xl must be 32dp, got ${spacing.xl}" }
 
+    // Both schemes and the typography ramp are public now, so "follow the system dark theme" is an
+    // assertion about the shipped values instead of a claim backed by a screenshot.
+    val roles =
+        listOf(
+            "primary" to (LightColorScheme.primary to DarkColorScheme.primary),
+            "secondary" to (LightColorScheme.secondary to DarkColorScheme.secondary),
+            "tertiary" to (LightColorScheme.tertiary to DarkColorScheme.tertiary),
+            "surface" to (LightColorScheme.surface to DarkColorScheme.surface),
+        )
+    val identical = roles.filter { (_, pair) -> pair.first == pair.second }.map { it.first }
+    expect(identical.isEmpty()) {
+        "light and dark must differ on every asserted role, but these are the same colour: $identical"
+    }
+
+    val slots =
+        listOf(
+            "displaySmall" to AppTypography.displaySmall.fontSize.value,
+            "headlineSmall" to AppTypography.headlineSmall.fontSize.value,
+            "titleMedium" to AppTypography.titleMedium.fontSize.value,
+            "bodyMedium" to AppTypography.bodyMedium.fontSize.value,
+            "labelSmall" to AppTypography.labelSmall.fontSize.value,
+        )
+    slots.forEach { (slot, size) -> expect(size > 0f) { "$slot has no font size (the ramp is empty)" } }
+    expect(slots.zipWithNext().all { (larger, smaller) -> larger.second > smaller.second }) {
+        "the typography ramp must descend across these slots: $slots"
+    }
+    expect(AppTypography.bodyMedium.lineHeight.value > 0f) {
+        "bodyMedium has no line height (${AppTypography.bodyMedium.lineHeight})"
+    }
+
     return pass(
-        "spacing 4/8/16/24/32 dp + theme/toggle/4 state views; " +
+        "spacing 4/8/16/24/32 dp; light≠dark on ${roles.joinToString("/") { it.first }}; " +
+            "typography ${slots.joinToString("/") { "${it.first}=${it.second.toInt()}" }} sp; " +
             "rendered in Components=${DemoEnvironment.wasRendered(ROW_UI)}",
     )
 }

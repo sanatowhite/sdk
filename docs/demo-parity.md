@@ -153,45 +153,87 @@ install` (the iOS demo script already does this).
 
 ## Android implementation notes — deviations, recorded here first
 
-Everything below is a place where the Android demo does something other than the row contract above,
-because the published module makes the literal version impossible. Each one names the module and the
-seam that is missing; none of them changed a published API.
+Everything below is a place where the Android demo does something other than the row contract above.
+Each item names the module and the seam involved; none of them changed a published API.
 
-1. **`ui`** — `:core-ui`'s `LightColorScheme`, `DarkColorScheme` and `AppTypography` are Kotlin
-   `internal`, so a host cannot assert on their values. The row asserts the public `Spacing` scale
-   (4/8/16/24/32 dp) and reports `rendered in Components=true|false`; the theme toggle and the four
-   state views are the `Components` tab, whose screenshot is the rendering evidence.
+Items 1, 3, 4 and the caveat in 5 are **resolved** — the module made the missing seam public and the
+row now asserts the real thing. They are kept (rather than deleted) because the reason the gap
+existed is the useful part: it tells the next host which parts of these modules were once unobservable
+from outside, and why a row could not simply be "trust the unit tests".
+
+1. **`ui`** — ~~`:core-ui`'s `LightColorScheme`, `DarkColorScheme` and `AppTypography` are Kotlin
+   `internal`, so a host can only assert the `Spacing` scale and report a screenshot as evidence.~~
+   **Resolved:** all three are public. The row now asserts the public `Spacing` scale *and* that light
+   and dark really differ on `primary`/`secondary`/`tertiary`/`surface` (the "follows the system dark
+   theme" claim), and that `AppTypography` carries a descending, non-zero ramp on
+   `displaySmall`/`headlineSmall`/`titleMedium`/`bodyMedium`/`labelSmall` with a line height on
+   `bodyMedium`. `rendered in Components=` stays in the detail as rendering evidence, not as the
+   assertion.
 2. **`feature-*`** — the five pages are rendered (not copies) in the `Screens` tab with demo data and
    a visible callback log, but the row does **not** gate `PASS` on "a human visited that tab":
    it drives the module's real ViewModel / callbacks and asserts the resulting state, then reports
    `rendered in Screens=…`. A row that only passes after a tab is opened cannot gate CI.
-3. **`safemode`** — `SafeModeLockState` and `HoldToUnlockDetector` are Kotlin `internal` in
-   `:safemodekit`; the public `SafeMode` facade exposes preferences, labels and the authenticator
-   only. The locked → grace → unlocked machine and the hold detector therefore stay covered by
-   `:safemodekit`'s unit tests (which drive them with an injected clock), and the row asserts what a
-   host *can* reach: hold/grace round-trip through prefs, the formatted labels for 0 s vs 60 s,
-   `formatSeconds`, the option lists, the enable-explanation string and `canAuthenticate`.
-4. **`log`** — `:logkit` has no reader (`:logkit-decrypt` decodes files, off-device), so "recover
-   from a corrupt frame" cannot be done by decoding. Instead the row drops a hand-crafted corrupt
-   `.logkit` file into the directory the SDK scans and asserts that the writer stays healthy, that
-   export still succeeds, that the sequence keeps advancing, and that the file is what `stats()`
-   reports before it is removed.
-5. **`download`** — "`overallPercent`" is the iOS name; Android's `DownloadState.Running.progress` is
-   the same number. The row asserts progress peaks above 50 %, that the final file is exactly
-   1 MiB, and that resume issues exactly one more (ranged) request — a re-download from zero would
-   show up as a second full-length request.
+3. **`safemode`** — ~~`SafeModeLockState` and `HoldToUnlockDetector` are Kotlin `internal`, so the
+   locked → grace → unlocked machine and the hold detector can only be covered by the module's own
+   unit tests; the app asserts the preference/label surface only.~~ **Resolved:** both classes are
+   public and take an injected clock, so the row drives them directly:
+   - locked → unlocked → background at grace `N` → foreground at `N-1` stays unlocked, at exactly `N`
+     locks (the boundary is asserted on both sides);
+   - grace `0` locks on backgrounding;
+   - keep-alive (`postponeBackground` / `onKeepAliveEnded`) postpones rather than cancels, inside the
+     grace period it does *not* lock, at exactly `graceMs` it applies the postponed lock, and
+     `cancelPostponedBackground` voids it;
+   - verification in progress is not a background event;
+   - the 1500 ms hold fires **exactly once** (`consumeIfSatisfied` at 1499 ms does not, at 1500 ms it
+     does, and later `consumeIfSatisfied`/`onUp` from the same gesture do not), plus a short pull that
+     never reaches the trigger never unlocks.
+
+   The preference/label assertions from the first version are unchanged and still there.
+4. **`log`** — ~~`:logkit` has no reader, so "recover from a corrupt frame" could only be checked by
+   watching the writer stay healthy.~~ **Resolved:** `LogReader` / `LogArchive` / `LogRecord` /
+   `LogFileReport` / `LogFileStatus` are public. The row now decodes what it wrote: writes 20 tagged
+   records, flushes, and reads them back — `seq` strictly increasing across files, and
+   `level`/`tag`/`threadName`/`wallMillis`/`sourceFile` round-tripped on the last record. It then
+   copies the newest archive, flips exactly one byte of the **second** frame's ciphertext (walking the
+   frame headers, so the byte lands in the payload and not in a header field), and asserts
+   `authenticationFailures == 1`, exactly that frame's records lost, the neighbours and the newest
+   record still present, and the file still `OK` rather than `UNREADABLE`. Finally an unrelated P-256
+   key must report `KEY_MISMATCH` on every file — not an empty archive.
+   *Residual gap, stated rather than hidden:* decoding needs the recipient **private** key, so the
+   full-decode half runs only when one is available. It is never packaged into an APK — even the
+   throwaway one — because "a private key inside the app" is exactly the mistake
+   `logkit/keys/README.md` tells forks to avoid. Instead `run-android-demo.sh` pushes
+   `logkit/keys/debug-private-key.pem` (the key this template deliberately commits) into the app's
+   external files directory, and the row reads it from there. A run without that push (`./gradlew
+   installDebug` by hand) asserts the `KEY_MISMATCH` contract plus writer health/export instead, and
+   says so in its detail. Verified in both build types.
+5. **`download`** — "`overallPercent`" is the iOS name; Android's `progress` is the same number.
+   ~~`DownloadState.Paused` had no `progress` at all, so the pause could only be proven by the resumed
+   byte offset.~~ **Resolved:** `Paused` and `Completed` now expose `progress` with `Running`'s
+   semantics. The row asserts `Paused.progress` equals `bytesDownloaded/totalBytes` at the pause point
+   (strictly between 0 and 1), that `Completed.progress == 1f`, that the final file is exactly 1 MiB,
+   that progress peaks above 50 %, and that resume issues exactly one more ranged request — a
+   re-download from zero would show up as a second full-length request.
 6. **`telemetry`** — `ScreenJankReporter.setTrackingEnabled` returns `Unit` and has no getter, so
    "toggling is visible" is shown by the tracking state on the `Diagnostics` tab plus a `flush()`
    that emits a frame report. The seven typed signals are asserted against a recording backend.
-7. **`sdk-bom`** (Android-only) — a constraint-only artifact has no runtime behaviour. The row asserts
+7. **`update`** — resolved with the same shape as 1/3/4: ~~the row had to clear the SDK's private
+   `SharedPreferences` file by name and then assert "same day ⇒ suppressed", which made its result
+   depend on the calendar date.~~ `AutoCheckPolicy` / `AutoCheckStore` /
+   `InMemoryAutoCheckStore` / `SharedPreferencesAutoCheckStore` are public and take an injected clock.
+   The day rule is now asserted at 23:59 → marked → suppressed, then 00:01 the next day → allowed
+   (the calendar-day key, not a 24-hour window), plus "skipping a version spends no day budget". The
+   network half uses the loopback config and resets state through the public store instead of guessing
+   the preference file name; skip → `UpToDate` and a strictly newer version → `Available`.
+8. **`sdk-bom`** (Android-only) — a constraint-only artifact has no runtime behaviour. The row asserts
    that the demo's row list ≡ the published module set, where the published set is generated from the
    build (`subprojects` that apply `maven-publish`, plus `:logkit`) and shipped as a raw resource. The
    BOM's own constraint list is gated by `./gradlew verifySdkBomConstraints`, which the row's detail
    says out loud.
-8. **`tool-logkit-decrypt`** — `run-android-demo.sh` builds the CLI, runs it against the committed
+9. **`tool-logkit-decrypt`** — `run-android-demo.sh` builds the CLI, runs it against the committed
    golden fixture and pushes the transcript into the app's external files, so the row reports a real
    `exit=0`. Without that push (e.g. a plain `./gradlew installDebug`) the row is `SKIPPED` rather
    than failing, which is what keeps a hand-built matrix meaningful.
-9. **Debug drawer placement** — `:debug-tools`' floating handle is drawn on top of whatever is under
-   it, so it is mounted on the `Diagnostics` tab only. Over the matrix table it would cover the
-   summary line in the one artifact the spec reads from a screenshot.
+10. **Debug drawer placement** — `:debug-tools`' floating handle is drawn on top of whatever is under
+    it, so it is mounted on the `Diagnostics` tab only. Over the matrix table it would cover the
+    summary line in the one artifact the spec reads from a screenshot.
