@@ -109,4 +109,48 @@ class AuthTokenAuthenticatorTest {
         assertEquals(401, response.code)
         assertEquals(1, server.requestCount)
     }
+
+    // ── Host allow-list ──────────────────────────────────────────────
+
+    @Test
+    fun `a 401 from a host outside the allow-list neither refreshes nor replays`() {
+        val tokenProvider = FakeTokenProvider(initial = "stale", refreshedValue = "fresh")
+        val client =
+            OkHttpClient
+                .Builder()
+                .addInterceptor(AuthInterceptor(tokenProvider))
+                .authenticator(AuthTokenAuthenticator(tokenProvider, allowedHosts = setOf("api.example.com")))
+                .build()
+        server.enqueue(MockResponse(code = 401))
+        // A second response is queued so the *mutant* (no host check) completes its replay instead
+        // of hanging on an empty queue — a timeout would hide which assertion actually broke.
+        server.enqueue(MockResponse(code = 200, body = "ok"))
+
+        val response = client.newCall(Request.Builder().url(server.url("/")).build()).execute()
+
+        // Replaying here would answer *any* host's 401 with a freshly minted login token — the
+        // interceptor's allow-list does not cover this path, because the authenticator runs after a
+        // redirect and can see a host the request was never decorated for.
+        assertEquals(401, response.code)
+        assertEquals(0, tokenProvider.forceRefreshCalls)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a 401 from a host on the allow-list is still healed`() {
+        val tokenProvider = FakeTokenProvider(initial = "stale", refreshedValue = "fresh")
+        val client =
+            OkHttpClient
+                .Builder()
+                .addInterceptor(AuthInterceptor(tokenProvider))
+                .authenticator(AuthTokenAuthenticator(tokenProvider, allowedHosts = setOf(server.hostName)))
+                .build()
+        server.enqueue(MockResponse(code = 401))
+        server.enqueue(MockResponse(code = 200, body = "ok"))
+
+        val response = client.newCall(Request.Builder().url(server.url("/")).build()).execute()
+
+        assertEquals(200, response.code)
+        assertEquals(1, tokenProvider.forceRefreshCalls)
+    }
 }

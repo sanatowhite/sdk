@@ -266,13 +266,95 @@ final class AuthRequestAuthorizerTests: XCTestCase {
         XCTAssertNil(StubURLProtocol.recorded.first?.authorization)
     }
 
-    private func makeClient(provider: FakeAuthTokenProvider) -> URLSessionHttpClient {
+    // MARK: - Host allow-list
+
+    func testTokenIsAttachedToAHostOnTheAllowList() async throws {
+        StubURLProtocol.reset { _ in (status: 200, body: Data()) }
+        let provider = FakeAuthTokenProvider()
+        // Upper-cased on purpose: a hand-written allow-list need not match URL.host's casing, and
+        // "the host is listed but spelled differently" must not silently stop authentication.
+        let client = makeClient(provider: provider, allowedHosts: ["API.EXAMPLE.COM"])
+
+        _ = try await client.send(HttpRequest(url: url))
+
+        XCTAssertEqual(StubURLProtocol.recorded.first?.authorization, "Bearer stale-token")
+    }
+
+    func testTokenIsNotAttachedToAHostOutsideTheAllowList() async throws {
+        StubURLProtocol.reset { _ in (status: 200, body: Data()) }
+        let provider = FakeAuthTokenProvider()
+        let client = makeClient(provider: provider, allowedHosts: ["api.example.com"])
+
+        _ = try await client.send(HttpRequest(url: URL(string: "https://evil.example.com/v1/me")!))
+
+        // Nothing else stops this: the authorizer handed the user's bearer token to whatever host a
+        // request pointed at — a redirect target, a URL out of remote config.
+        XCTAssertNil(StubURLProtocol.recorded.first?.authorization)
+    }
+
+    func testUnauthorizedResponseFromAHostOutsideTheAllowListIsNotRetried() async throws {
+        StubURLProtocol.reset { _ in (status: 401, body: Data()) }
+        let provider = FakeAuthTokenProvider()
+        let client = makeClient(provider: provider, allowedHosts: ["api.example.com"])
+
+        do {
+            _ = try await client.send(HttpRequest(url: URL(string: "https://evil.example.com/v1/me")!))
+            XCTFail("the 401 must surface")
+        } catch let error as AppError {
+            XCTAssertEqual(error.code, 401)
+        }
+
+        // A replay here would answer any host's 401 with a freshly minted login token; the decorate
+        // side's allow-list does not cover this path.
+        XCTAssertEqual(provider.refreshCount, 0)
+        XCTAssertEqual(StubURLProtocol.recorded.count, 1)
+    }
+
+    func testNilAllowListKeepsTheHistoricalBehaviourOfAttachingToAnyHost() async throws {
+        StubURLProtocol.reset { _ in (status: 200, body: Data()) }
+        let provider = FakeAuthTokenProvider()
+        let client = makeClient(provider: provider, allowedHosts: nil)
+
+        _ = try await client.send(HttpRequest(url: URL(string: "https://anything.example.com/v1/me")!))
+
+        // The default must not change what an existing consumer's client does — it is a documented
+        // footgun, not a behaviour change.
+        XCTAssertEqual(StubURLProtocol.recorded.first?.authorization, "Bearer stale-token")
+    }
+
+    // MARK: - "The caller's own header wins" applies to the retry too
+
+    func testCallerSuppliedTokenIsNotOverwrittenOnRetry() async throws {
+        StubURLProtocol.reset { _ in (status: 401, body: Data()) }
+        let provider = FakeAuthTokenProvider()
+        let client = makeClient(provider: provider)
+
+        do {
+            _ = try await client.send(
+                HttpRequest(url: url, headers: [AuthHeader.name: "Bearer service-token"])
+            )
+            XCTFail("the caller's own token was rejected; its 401 is the answer")
+        } catch let error as AppError {
+            XCTAssertEqual(error.code, 401)
+        }
+
+        // `decorate` deliberately leaves a caller-set header alone ("a caller that set one means
+        // it"). `authorizeRetry` used to contradict that by replaying the request with the *user's*
+        // token — swapping a service credential for a session credential mid-request.
+        XCTAssertEqual(provider.refreshCount, 0)
+        XCTAssertEqual(StubURLProtocol.recorded.count, 1)
+    }
+
+    private func makeClient(
+        provider: FakeAuthTokenProvider,
+        allowedHosts: Set<String>? = nil
+    ) -> URLSessionHttpClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
         return URLSessionHttpClient(
             session: URLSession(configuration: configuration),
             metricsSink: nil,
-            requestInterceptor: AuthRequestAuthorizer(tokenProvider: provider),
+            requestInterceptor: AuthRequestAuthorizer(tokenProvider: provider, allowedHosts: allowedHosts),
             sleeper: { _ in }
         )
     }

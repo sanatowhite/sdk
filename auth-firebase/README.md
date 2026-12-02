@@ -47,10 +47,32 @@ dependencies {
 
 ## 公开 API
 
-- `FirebaseAuthRepository(context, googleWebClientId, appleScopes, externalScope)` — `AuthRepository` + `AuthTokenProvider` 的唯一实现。
+- `FirebaseAuthRepository(context, googleWebClientId, appleScopes, externalScope, sessionStores)` — `AuthRepository` + `AuthTokenProvider` 的唯一实现。
+  `sessionStores` 由 `FirebaseAuthModule` 从 Hilt 的 `@IntoSet SessionScopedStore` 多绑定注入,`signOut()`/`deleteAccount()` 会在
+  token 缓存失效之后、状态翻成 `SignedOut` 之前把它们全部清掉(见下面"登出清理"一节)。
 - `FirebaseAuthModule` — `@Module`,提供 `AuthRepository`/`AuthTokenProvider`/`FirebaseAuthRepository` 三条绑定 + 一个内部 `@AuthExternalScope CoroutineScope`。
-- `FirebaseAuthBindsModule` — `@Module`,`@BindsOptionalOf GoogleWebClientIdOverride` + `@Multibinds Set<SessionScopedStore>`(少了后者,没有任何 `@IntoSet` 绑定的消费方会在 Hilt 聚合阶段编译失败——同 `Set<Telemetry>`/`Set<AppInitializer>` 的既有坑)。
+- `FirebaseAuthBindsModule` — `@Module`,`@BindsOptionalOf GoogleWebClientIdOverride` + `@Multibinds Set<SessionScopedStore>`(少了后者,没有任何 `@IntoSet` 绑定的消费方会在 Hilt 聚合阶段编译失败——同 `Set<Telemetry>`/`Set<AppInitializer>` 的既有坑;**而且它现在真的被消费**:`provideFirebaseAuthRepository` 收这个 `Set` 并交给仓库)。
 - `GoogleWebClientIdOverride` — `fun interface { fun get(): String }`,想绕开"按名字查 `:app` 资源"这套默认逻辑就绑定这个。
+
+## 登出清理(`SessionScopedStore`)
+
+`:core-auth` 的 `SessionScopedStore` 是硬契约:登出必须清掉宿主注册的每一份用户态数据。这个模块曾经**违反**它:
+`FirebaseAuthModule` 声明了 `@Multibinds Set<SessionScopedStore>`,但没有任何东西消费那个集合——声明本身只是
+为了让 Dagger 别对空多绑定报错。结果是"注册了但永远没人清"静默通过,用户 A 登出后宿主缓存/单例
+repository/WebSocket 全部存活,用户 B 读到 A 的数据。
+
+现在的实现(顺序与 `InMemoryAuthRepository` 完全一致,两边共用 `:core-auth` 的 `drainSession(stores)`):
+
+```kotlin
+// FirebaseAuthRepository.signOut() / deleteAccount()
+auth.signOut()                 // (或 user.delete())
+tokenCache.invalidate()        // 先丢掉旧 token,别再被 AuthInterceptor 附加出去
+drainSession(sessionStores)    // 再清每一份用户态数据
+// AuthState 由 FirebaseAuth.AuthStateListener 翻成 SignedOut —— 一定在 drain 之后
+```
+
+`FirebaseAuthRepositorySignOutTest` 守着四件事:`signOut` 清全部 store、`deleteAccount` 清全部 store、
+清 store 时 token 缓存**已经**失效(顺序),以及一个抛异常的 store 不会阻断登出或后面的 store。
 
 ## 已知限制 / 不要做的事
 

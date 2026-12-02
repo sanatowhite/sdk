@@ -62,7 +62,7 @@
 2. **`.invalidCredentials` 的文案必须中立。** 开启邮箱枚举保护后，"密码错"和"没这个号"在后端不可区分；文案写"没有这个账号"既是错的也是隐私泄露。`AuthErrorTests.testInvalidCredentialsCopyStaysNeutral` 精确断言了字符串，并额外断言它不含 `"no account"`。
 3. **`.userNotFound` 只在没有枚举保护的 backend 上出现**，不要围绕它做 UI 分支（默认后端下它永远不出现）。
 4. **`SessionScopedStore.clearForSignOut()` 必须幂等、必须不抛。** 一个行为异常的 store 不能阻断登出。违反的后果：一次失败的清理会让用户**卡在已登出但数据还在**的状态。
-5. **登出顺序：先 `clearAll()`，再翻成 `.signedOut`。** 这个顺序写在协议注释里，由实现方负责；颠倒了就会漏掉上一会话的缓存/socket。`SessionScopedRegistry` 只负责"都调到"，不负责顺序之外的事。
+5. **登出顺序：先 `clearAll()`，再翻成 `.signedOut`。** 这个顺序写在协议注释里，由实现方负责；颠倒了就会漏掉上一会话的缓存/socket。`SessionScopedRegistry` 只负责"都调到"，不负责顺序之外的事。iOS 的两个实现（`InMemoryAuthRepository` 与宿主的 vendor 实现）都必须这么写；Android 侧同一条契约由 `:core-auth` 的 `drainSession(stores)` 统一实现，并在 `:auth-firebase` 的 `FirebaseAuthRepository.signOut()/deleteAccount()` 里真的被调用（它曾经只在 `InMemoryAuthRepository` 里成立，生产实现悄悄跳过了——那正是这条"由实现方负责"的规则最贵的一次翻车）。
 6. **`SessionScopedRegistry.clearAll()` 必须先在锁内快照、再在锁外 `await`。** `NSLock` 跨 `await` 持有是死锁（Swift 6 模式下编译器也会报）。实现里 `storeSnapshot()` 是同步私有方法，就是为了这件事。
 7. **`TokenStore` 是全模块唯一 `throws` 的接口。** `AppResult` 是"跨公开边界"的约定，但 token 存储是本地同步 IO（`SecItem*`），包成 `AppResult` 只会让调用方多拆一层；`TokenStoreError` 是它自己的错误类型。**不要**为了统一而把它改成 `AppResult`（`AppKitAuthNetBridge` 依赖它能同步抛）。
 8. **`StoredAuthToken.isExpired`：`expiresAt == nil` 视为「未过期」。** "不知道过期时间"不等于"已过期"；反过来会把没有 `expiresAt` 的后端判成永远需要刷新（请求风暴）。
@@ -212,7 +212,7 @@ swift test   # 全量跑，按 suite 名 grep "Test Suite 'InMemoryAuthRepositor
 
 - 测试文件：`Tests/AppKitAuthTests/AuthTests.swift`（一个文件、四个 suite）+ `Tests/AppKitAuthTests/InMemoryAuthRepositoryTests.swift`（一个 suite，一条规则一个用例）。
 - **没测到的**（改这些地方要自己补）：
-  - `AuthRepository` / `AuthTokenProvider` 的**vendor 实现**：包内只有 `InMemoryAuthRepository`（那是 preview/demo 用的，不是后端）。
+  - `AuthRepository` / `AuthTokenProvider` 的**vendor 实现**：包内只有 `InMemoryAuthRepository`（那是 preview/demo 用的，不是后端）。对应地，Android 侧"生产实现也 drain store"这条只能用 `mockkStatic(FirebaseAuth::class)` 打桩验证（见 `:auth-firebase` 的 `FirebaseAuthRepositorySignOutTest`），真实 Firebase 在本仓跑不起来。
   - `SecurityKeychainBackend`：真 `SecItem*`（测试用 `FakeKeychainBackend`，绝不弹钥匙串授权框）。
   - `KeychainTokenStore.save` 的 `TokenStoreError.encodingFailed` 分支（`JSONEncoder` 对 `StoredAuthToken` 基本不会失败）。
   - `SessionScopedRegistry.register` 的重复注册行为（不去重，但没有用例固化这一点）。

@@ -1,10 +1,19 @@
+Compiled from "AuthHostAllowList.kt"
+public final class io.sanato.appkit.auth.net.hilt.AuthHostAllowListKt {
+  public static final boolean allowsHost(java.util.Set<java.lang.String>, java.lang.String);
+}
+
+
 Compiled from "AuthInterceptor.kt"
 public final class io.sanato.appkit.auth.net.hilt.AuthInterceptor implements okhttp3.Interceptor {
   public static final io.sanato.appkit.auth.net.hilt.AuthInterceptor$Companion Companion;
   public static final java.lang.String HEADER;
   public static final java.lang.String PREFIX;
-  public io.sanato.appkit.auth.net.hilt.AuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public io.sanato.appkit.auth.net.hilt.AuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider, java.util.Set<java.lang.String>, io.sanato.appkit.auth.net.hilt.TokenRefresher);
+  public io.sanato.appkit.auth.net.hilt.AuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider, java.util.Set, io.sanato.appkit.auth.net.hilt.TokenRefresher, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public okhttp3.Response intercept(okhttp3.Interceptor$Chain);
+  public io.sanato.appkit.auth.net.hilt.AuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider, java.util.Set<java.lang.String>);
+  public io.sanato.appkit.auth.net.hilt.AuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider);
 }
 
 
@@ -24,17 +33,25 @@ public abstract class io.sanato.appkit.auth.net.hilt.AuthNetBindsModule {
 Compiled from "AuthNetModule.kt"
 public final class io.sanato.appkit.auth.net.hilt.AuthNetModule {
   public static final io.sanato.appkit.auth.net.hilt.AuthNetModule INSTANCE;
-  public final io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider);
-  public final io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public final io.sanato.appkit.auth.net.hilt.TokenRefresher provideTokenRefresher(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public final io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher);
+  public static io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor$default(io.sanato.appkit.auth.net.hilt.AuthNetModule, io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher, int, java.lang.Object);
+  public final io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher);
+  public static io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator$default(io.sanato.appkit.auth.net.hilt.AuthNetModule, io.sanato.appkit.core.auth.AuthTokenProvider, io.sanato.appkit.auth.net.hilt.TokenRefresher, int, java.lang.Object);
   public final io.sanato.appkit.core.net.ws.WebSocketTokenProvider provideAuthWebSocketTokenProvider(io.sanato.appkit.core.auth.AuthTokenProvider);
   public final okhttp3.OkHttpClient provideAuthenticatedOkHttpClient(io.sanato.appkit.auth.net.hilt.AuthInterceptor, io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator, java.util.Optional<io.sanato.appkit.core.net.NetworkMetricsSink>, android.content.Context);
+  public final io.sanato.appkit.auth.net.hilt.AuthInterceptor provideAuthInterceptor(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public final io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator provideAuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider);
 }
 
 
 Compiled from "AuthTokenAuthenticator.kt"
 public final class io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator implements okhttp3.Authenticator {
-  public io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider, java.util.Set<java.lang.String>, io.sanato.appkit.auth.net.hilt.TokenRefresher);
+  public io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider, java.util.Set, io.sanato.appkit.auth.net.hilt.TokenRefresher, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public okhttp3.Request authenticate(okhttp3.Route, okhttp3.Response);
+  public io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider, java.util.Set<java.lang.String>);
+  public io.sanato.appkit.auth.net.hilt.AuthTokenAuthenticator(io.sanato.appkit.core.auth.AuthTokenProvider);
 }
 
 
@@ -47,6 +64,24 @@ public final class io.sanato.appkit.auth.net.hilt.AuthWebSocketTokenProvider imp
 
 Compiled from "AuthNetModule.kt"
 public interface io.sanato.appkit.auth.net.hilt.Authenticated extends java.lang.annotation.Annotation {
+}
+
+
+Compiled from "TokenRefresher.kt"
+public final class io.sanato.appkit.auth.net.hilt.TokenRefresher {
+  public static final io.sanato.appkit.auth.net.hilt.TokenRefresher$Companion Companion;
+  public static final long DEFAULT_IN_FLIGHT_WAIT_MILLIS;
+  public io.sanato.appkit.auth.net.hilt.TokenRefresher(io.sanato.appkit.core.auth.AuthTokenProvider);
+  public final java.lang.Object refresh(kotlin.coroutines.Continuation<? super java.lang.String>);
+  public final java.lang.Object awaitInFlight(kotlin.coroutines.Continuation<? super java.lang.String>);
+  public final java.lang.String awaitInFlightBlocking(long);
+  public static java.lang.String awaitInFlightBlocking$default(io.sanato.appkit.auth.net.hilt.TokenRefresher, long, int, java.lang.Object);
+}
+
+
+Compiled from "TokenRefresher.kt"
+public final class io.sanato.appkit.auth.net.hilt.TokenRefresher$Companion {
+  public io.sanato.appkit.auth.net.hilt.TokenRefresher$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 
