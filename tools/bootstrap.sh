@@ -96,7 +96,11 @@ for segment in "${SEGMENTS[@]}"; do
   done
 done
 
-NEW_APP_ID_SLASH="${NEW_APP_ID//./\/}"
+# ⚠️ 替换串必须是 `/`，不能写成 `\/`：bash 的 ${var//pat/rep} 里反斜杠**不是转义符**，
+# `\/` 会逐字产生 `反斜杠 + /`，于是 `com.acme.app` 变成 `com\/acme\/app` —— 目录名里
+# 真的带反斜杠（git status 会把它显示成 "com\\/acme\\/demoapp"）。这个 bug 从改名那天
+# 起就在，只有在隔离 clone 里跑完整个 bootstrap 才看得出来。
+NEW_APP_ID_SLASH="${NEW_APP_ID//.//}"
 BRANCH_NAME="bootstrap/${NEW_APP_ID##*.}"
 git switch -c "$BRANCH_NAME"
 echo "==> Working on branch $BRANCH_NAME (abort any time with: git switch main && git branch -D $BRANCH_NAME)"
