@@ -45,7 +45,12 @@ import Foundation
 /// let repo = InMemoryAuthRepository(accounts: [.init(email: "demo@plaud.ai", password: "demo")])
 /// Task { _ = await repo.signIn(email: "demo@plaud.ai", password: "demo") }
 /// ```
-public final class InMemoryAuthRepository: AuthRepository, AuthTokenProvider {
+/// `@unchecked Sendable`: every mutable property (`accounts`, `sessionAccount`, `state`,
+/// `continuations`) is documented above as guarded by `lock` and is in fact only touched through
+/// `withLock`/an explicit `lock` pair; the rest (`lock`, `signInDelay`, `token`,
+/// `federatedAccount`, `sessionStores`) is `let`. This fake is handed to SwiftUI previews and view
+/// models, which is exactly the "one instance, several isolation domains" case.
+public final class InMemoryAuthRepository: AuthRepository, AuthTokenProvider, @unchecked Sendable {
     /// One account this fake knows about.
     ///
     /// `password` is compared verbatim; pass `""` for federated (`provider != .password`) accounts,

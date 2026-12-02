@@ -45,7 +45,11 @@ public protocol AuthRepository: AnyObject {
 /// Lives in `AppKitAuth` so `AppKitNet` can define its own duck-typed
 /// `WebSocketTokenProvider`/header injection without depending on this module. The bridge
 /// adapts one to the other in the composition root (Android: `auth-net-hilt`).
-public protocol AuthTokenProvider: AnyObject {
+/// `Sendable` because a provider is handed to the network layer's bridge, which reads it from
+/// whichever thread a request happens to run on — and, in `AppKitAuthNetBridge`, from inside an
+/// `actor` that coalesces refreshes. Declaring it here is what lets those callers hold the same
+/// instance without an escape hatch.
+public protocol AuthTokenProvider: AnyObject, Sendable {
     func currentToken() async throws -> String
     /// Forces a refresh. Throws `AuthError` — `.notSignedIn` when there is no session to refresh
     /// (there is no `sessionExpired` *kind*; `SignOutReason.sessionExpired` is a different type),

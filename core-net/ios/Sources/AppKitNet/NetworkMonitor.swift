@@ -33,7 +33,12 @@ public protocol NetworkMonitor: AnyObject {
 #if canImport(Network)
 /// `NWPathMonitor`-backed implementation. `satisfied` is the closest analogue of Android's
 /// `NET_CAPABILITY_VALIDATED` — it means the path is usable, not merely present.
-public final class NWPathNetworkMonitor: NetworkMonitor {
+///
+/// `@unchecked Sendable`: the only mutable state is `latest`, and every read and write of it happens
+/// with `lock` held (`currentIsOnline` and the `pathUpdateHandler` body). `monitorFactory` is
+/// immutable and each call vends a *fresh*, stream-local `NWPathMonitor`, so no `NWPathMonitor`
+/// instance is ever shared between two callers.
+public final class NWPathNetworkMonitor: NetworkMonitor, @unchecked Sendable {
     private let lock = NSLock()
     private var latest = false
     private let monitorFactory: () -> NWPathMonitor
@@ -70,7 +75,7 @@ public final class NWPathNetworkMonitor: NetworkMonitor {
 #else
 /// Fallback for a host without the `Network` framework (there is no such Apple platform in
 /// practice; this exists so the module still compiles everywhere the package targets).
-public final class NWPathNetworkMonitor: NetworkMonitor {
+public final class NWPathNetworkMonitor: NetworkMonitor, Sendable {
     public init() {}
 
     public var currentIsOnline: Bool { true }
@@ -84,7 +89,7 @@ public final class NWPathNetworkMonitor: NetworkMonitor {
 #endif
 
 /// Always-online stub for tests and for hosts that already know they are connected.
-public final class AlwaysOnlineNetworkMonitor: NetworkMonitor {
+public final class AlwaysOnlineNetworkMonitor: NetworkMonitor, Sendable {
     public init() {}
     public var currentIsOnline: Bool { true }
 

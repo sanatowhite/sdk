@@ -52,6 +52,12 @@ extension AppResult: Equatable where Success: Equatable {
     }
 }
 
+// Conditionally `Sendable` so an `AppResult` can cross an isolation boundary (an in-flight
+// `Task<AppResult<…>, Never>`, a `@Sendable` completion) in Swift 6 language mode. This is a
+// conformance-only addition: `any Error` already refines `Sendable`, so the `.failure` payload
+// needs no annotation and the enum was always value-semantically safe to pass around.
+extension AppResult: Sendable where Success: Sendable {}
+
 extension AppResult {
     /// Transforms the success value; a failure passes through **unchanged** (the same
     /// `Error` instance, not re-wrapped) so downstream code still sees the original

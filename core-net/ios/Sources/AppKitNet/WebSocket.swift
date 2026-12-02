@@ -1,11 +1,11 @@
 import Foundation
 
-public enum WebSocketMessage: Equatable {
+public enum WebSocketMessage: Equatable, Sendable {
     case text(String)
     case binary(Data)
 }
 
-public enum WebSocketState: Equatable {
+public enum WebSocketState: Equatable, Sendable {
     case connecting
     case open
     case closing
@@ -34,7 +34,7 @@ public protocol WebSocketTokenProvider: AnyObject {
     func token() async throws -> String
 }
 
-public struct WebSocketConfig {
+public struct WebSocketConfig: Sendable {
     public var url: URL
     public var headers: [String: String]
     public var subprotocols: [String]
@@ -121,7 +121,12 @@ public final class WebSocketFactory {
     }
 }
 
-final class URLSessionWebSocketConnection: WebSocketConnection {
+/// `@unchecked Sendable`: every stored property is either immutable (`task`, `metricsSink`,
+/// `endpoint`, `stream`) or mutated only with `lock` held (`stateStorage`, `continuation`,
+/// `counters`, `sessionStartedAtMillis`, `terminalReported`). `URLSessionWebSocketTask` is
+/// documented thread-safe and `URLSession.receive`'s completion is delivered serially per task, so
+/// the receive chain is single-threaded on the session's delegate queue.
+final class URLSessionWebSocketConnection: WebSocketConnection, @unchecked Sendable {
     private let task: URLSessionWebSocketTask
     private let metricsSink: WebSocketMetricsSink?
     private let endpoint: String

@@ -196,7 +196,9 @@ public struct MetricKitCrashError: Error, Equatable, CustomStringConvertible {
 /// unconditionally but would sample an `event`, so a crash detail event would silently disappear in
 /// exactly the sessions where the crash matters. Everything a reader needs is on
 /// `MetricKitCrashError`.
-public final class MetricKitReporter {
+/// `Sendable`: the only stored property is the immutable `telemetry` backend — the "no mutable
+/// state" the doc comment below promises is now checked by the compiler.
+public final class MetricKitReporter: Sendable {
     private let telemetry: any Telemetry
 
     public init(telemetry: any Telemetry) {

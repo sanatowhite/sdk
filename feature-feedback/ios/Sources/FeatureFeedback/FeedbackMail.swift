@@ -69,7 +69,7 @@ public enum FeedbackComposeOutcome: Equatable, Sendable {
 /// cannot attach anything). Both live behind this one protocol so `FeatureFeedback` never has to pick,
 /// and so a host can plug in its own backend (a form POST, an Intercom-style SDK) without touching the
 /// screen.
-public protocol FeedbackMailComposer: AnyObject {
+public protocol FeedbackMailComposer: AnyObject, Sendable {
     /// Cheap, synchronous feasibility check (`MFMailComposeViewController.canSendMail()`, or "can this
     /// host open a `mailto:` URL"). The screen uses it to explain itself *before* the user types.
     var canCompose: Bool { get }
@@ -104,12 +104,12 @@ public protocol FeedbackMailComposer: AnyObject {
 /// Android reads a `RingLogBuffer` from `:core-telemetry` instead; a Swift package has no equivalent
 /// in-memory ring buffer, so the seam is a protocol rather than a concrete type. Nothing here blocks on
 /// the file system: an implementation that returns `[]` is a valid "logs unavailable right now".
-public protocol FeedbackLogAttachmentProvider: AnyObject {
+public protocol FeedbackLogAttachmentProvider: AnyObject, Sendable {
     func logAttachments() async -> [FeedbackAttachment]
 }
 
 /// The default: no attachments. A host without logging configured still gets a working feedback button.
-public final class NoLogAttachmentProvider: FeedbackLogAttachmentProvider {
+public final class NoLogAttachmentProvider: FeedbackLogAttachmentProvider, Sendable {
     public static let shared = NoLogAttachmentProvider()
 
     public init() {}

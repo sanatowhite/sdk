@@ -11,7 +11,11 @@ import Foundation
 /// `[String: Any?]`. `Any` makes the type non-`Sendable` and invites boxing at every call
 /// site; analytics values are scalars in practice, so a string dictionary is both honest and
 /// safe. Numbers are formatted by the caller.
-public protocol Telemetry: AnyObject {
+/// `Sendable` because a backend instance is handed to every collector in the process — the
+/// network metrics sink, the jank sampler, the ANR reaper, the crash bridge — and those write from
+/// whatever thread the signal arrives on. Declaring it here is what makes the implementations
+/// prove it instead of each call site scattering `@unchecked`.
+public protocol Telemetry: AnyObject, Sendable {
     /// `false` means the backend is off (consent withdrawn, sampling excluded the session,
     /// no SDK configured). Callers use `eventIfEnabled` to skip param construction entirely.
     var isEnabled: Bool { get }
@@ -116,7 +120,7 @@ public struct AnrReport: Equatable, Sendable {
 /// Discards everything. The correct default when no backend is configured — several
 /// capability modules need *a* `Telemetry` to exist, and forcing an optional everywhere
 /// would push nil-checks into every call site.
-public final class NoOpTelemetry: Telemetry {
+public final class NoOpTelemetry: Telemetry, Sendable {
     public static let shared = NoOpTelemetry()
 
     public init() {}
@@ -136,7 +140,9 @@ public final class NoOpTelemetry: Telemetry {
 /// Android gets this for free from the `Set<Telemetry>` multibinding; Swift has no
 /// multibinding, so the collection itself is the composition root's job — this type is what
 /// it hands to everyone else.
-public final class CompositeTelemetry: Telemetry {
+/// `Sendable`: `backends` is the only stored property and it is immutable, so fan-out is a read of
+/// a constant array of already-`Sendable` backends.
+public final class CompositeTelemetry: Telemetry, Sendable {
     private let backends: [any Telemetry]
 
     public init(_ backends: [any Telemetry]) {

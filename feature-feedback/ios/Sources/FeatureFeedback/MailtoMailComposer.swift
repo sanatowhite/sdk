@@ -18,10 +18,14 @@ import AppKit
 /// The URL construction is deliberately explicit (`URLComponents` with a query item per field) rather
 /// than string concatenation: a subject containing `&` or a newline is exactly the input a bug report
 /// contains.
-public final class MailtoMailComposer: FeedbackMailComposer {
-    private let open: (URL) async -> Bool
+public final class MailtoMailComposer: FeedbackMailComposer, Sendable {
+    /// `@Sendable` because the composer itself is `Sendable` (see `FeedbackMailComposer`) and this is
+    /// its one stored property. The production value is `systemOpen`, whose whole body is a
+    /// `withCheckedContinuation` around a main-actor hop and therefore captures nothing; a test
+    /// double that records calls owns its own lock, which is the same contract `@Sendable` states.
+    private let open: @Sendable (URL) async -> Bool
 
-    public init(open: @escaping (URL) async -> Bool = MailtoMailComposer.systemOpen) {
+    public init(open: @escaping @Sendable (URL) async -> Bool = MailtoMailComposer.systemOpen) {
         self.open = open
     }
 

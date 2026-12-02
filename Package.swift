@@ -71,12 +71,12 @@ let package = Package(
         .target(name: "AppKitCommon", path: "core-common/ios/Sources/AppKitCommon"),
         .target(name: "AppKitInit", path: "core-init/ios/Sources/AppKitInit"),
         .target(name: "AppKitUI", dependencies: ["AppKitCommon"], path: "core-ui/ios/Sources/AppKitUI"),
-        .target(name: "AppKitNet", dependencies: ["AppKitCommon"], path: "core-net/ios/Sources/AppKitNet", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "AppKitData", dependencies: ["AppKitCommon"], path: "core-data/ios/Sources/AppKitData", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "AppKitTelemetry", dependencies: ["AppKitCommon", "AppKitInit"], path: "core-telemetry/ios/Sources/AppKitTelemetry", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "AppKitAuth", dependencies: ["AppKitCommon"], path: "core-auth/ios/Sources/AppKitAuth", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "AppKitFiles", dependencies: ["AppKitCommon"], path: "core-files/ios/Sources/AppKitFiles", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "AppKitFlags", dependencies: ["AppKitCommon"], path: "core-flags/ios/Sources/AppKitFlags", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitNet", dependencies: ["AppKitCommon"], path: "core-net/ios/Sources/AppKitNet"),
+        .target(name: "AppKitData", dependencies: ["AppKitCommon"], path: "core-data/ios/Sources/AppKitData"),
+        .target(name: "AppKitTelemetry", dependencies: ["AppKitCommon", "AppKitInit"], path: "core-telemetry/ios/Sources/AppKitTelemetry"),
+        .target(name: "AppKitAuth", dependencies: ["AppKitCommon"], path: "core-auth/ios/Sources/AppKitAuth"),
+        .target(name: "AppKitFiles", dependencies: ["AppKitCommon"], path: "core-files/ios/Sources/AppKitFiles"),
+        .target(name: "AppKitFlags", dependencies: ["AppKitCommon"], path: "core-flags/ios/Sources/AppKitFlags"),
         .target(name: "AppKitI18n", dependencies: ["AppKitCommon"], path: "core-i18n/ios/Sources/AppKitI18n"),
 
         // ── Tier 0: standalone kits ──────────────────────────────────────────
@@ -96,24 +96,20 @@ let package = Package(
         .target(
             name: "FeatureSettings",
             dependencies: ["AppKitCommon", "AppKitData", "AppKitUI"],
-            path: "feature-settings/ios/Sources/FeatureSettings",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            path: "feature-settings/ios/Sources/FeatureSettings"),
         .target(
             name: "FeatureFeedback",
             dependencies: ["AppKitCommon", "AppKitTelemetry", "AppKitUI"],
-            path: "feature-feedback/ios/Sources/FeatureFeedback",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "FeatureLicenses", dependencies: ["AppKitUI"], path: "feature-licenses/ios/Sources/FeatureLicenses", swiftSettings: [.swiftLanguageMode(.v5)]),
+            path: "feature-feedback/ios/Sources/FeatureFeedback"),
+        .target(name: "FeatureLicenses", dependencies: ["AppKitUI"], path: "feature-licenses/ios/Sources/FeatureLicenses"),
         .target(
             name: "FeatureUpdate",
             dependencies: ["AppKitUI", "AppKitUpdateChecker"],
-            path: "feature-update/ios/Sources/FeatureUpdate",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            path: "feature-update/ios/Sources/FeatureUpdate"),
         .target(
             name: "FeatureAuth",
             dependencies: ["AppKitAuth", "AppKitCommon", "AppKitUI"],
-            path: "feature-auth/ios/Sources/FeatureAuth",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            path: "feature-auth/ios/Sources/FeatureAuth"),
 
         // ── Tier 3: bridges ──────────────────────────────────────────────────
         // Each bridge knows exactly its own two Tier-1 sides and nothing else. No Tier-1 or
@@ -122,19 +118,17 @@ let package = Package(
         .target(
             name: "AppKitAuthNetBridge",
             dependencies: ["AppKitAuth", "AppKitNet"],
-            path: "auth-net-hilt/ios/Sources/AppKitAuthNetBridge",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            path: "auth-net-hilt/ios/Sources/AppKitAuthNetBridge"),
         .target(
             name: "AppKitNetTelemetryBridge",
             dependencies: ["AppKitNet", "AppKitTelemetry"],
-            path: "net-telemetry-hilt/ios/Sources/AppKitNetTelemetryBridge",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            path: "net-telemetry-hilt/ios/Sources/AppKitNetTelemetryBridge"),
 
         // ── Tooling (not part of the SDK surface) ────────────────────────────
         // The offline decrypt CLI — the iOS counterpart of `tools/logkit-decrypt`. An executable
         // target has no test target (it is asserted by actually running it, per README's steps)
         // and no library may depend on it; both rules live in check-module-graph.swift.
-        .executableTarget(name: "LogKitDecrypt", dependencies: ["AppKitLogKit"], path: "logkit/ios/Sources/LogKitDecrypt", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "LogKitDecrypt", dependencies: ["AppKitLogKit"], path: "logkit/ios/Sources/LogKitDecrypt"),
 
         // ── Tests: one XCTest target per library target ──────────────────────
         .testTarget(name: "AppKitCommonTests", dependencies: ["AppKitCommon"], path: "core-common/ios/Tests/AppKitCommonTests", swiftSettings: [.swiftLanguageMode(.v5)]),

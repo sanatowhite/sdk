@@ -25,7 +25,9 @@ import os
 ///
 /// `enabled` defaults to `false`, mirroring Android's rule that the logcat backend is only ever
 /// installed on debuggable builds: a composition root passes `buildInfo.isDebugBuild`.
-public final class OSLogTelemetry: Telemetry {
+/// `Sendable`: `isEnabled` and `logger` are both `let`, and `os.Logger` is documented as safe to use
+/// from any thread (`Logger` itself conforms to `Sendable`).
+public final class OSLogTelemetry: Telemetry, Sendable {
     public let isEnabled: Bool
 
     #if canImport(os)

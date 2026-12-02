@@ -6,7 +6,7 @@ import Foundation
 /// This is also the module's justification for its `AppKitInit` dependency (Android:
 /// `:core-telemetry → :core-init`, because its collectors are `AppInitializer`s). Detection
 /// never self-registers; the composition root hands this to `AppInitializers`.
-public final class StartupReportingInitializer: AppInitializer {
+public final class StartupReportingInitializer: AppInitializer, Sendable {
     public let group: InitializerGroup = .eager
 
     private let telemetry: any Telemetry
@@ -35,7 +35,7 @@ public final class StartupReportingInitializer: AppInitializer {
 /// `AppKitLogKit` — deliberately does **not** live here: that would give `AppKitTelemetry` a
 /// dependency on `AppKitLogKit` and break its "zero glue" rule. It lives in the composition
 /// root (`docs/examples/ios`).
-public final class TelemetryDiagnosticLogSink: DiagnosticLogSink {
+public final class TelemetryDiagnosticLogSink: DiagnosticLogSink, Sendable {
     private let telemetry: any Telemetry
     private let tagPrefix: String
 

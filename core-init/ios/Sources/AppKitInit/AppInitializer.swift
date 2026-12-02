@@ -33,7 +33,9 @@ public struct AppLaunchContext {
 }
 
 /// Which pass an initializer runs in.
-public enum InitializerGroup {
+// `Sendable` so a conforming initializer that is itself `Sendable` (a stateless one holding only
+// its dependencies) can declare this stored property. Payload-free enum: the conformance is free.
+public enum InitializerGroup: Sendable {
     /// Runs synchronously while the app is still launching, before the first frame.
     /// Keep it tiny — anything that touches disk or network belongs in `.deferred`.
     case eager
