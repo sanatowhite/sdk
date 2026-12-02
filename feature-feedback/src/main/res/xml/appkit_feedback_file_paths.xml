@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- FeedbackViewModel 把截图/日志写进 cacheDir 根目录。 -->
-    <cache-path name="feedback" path="." />
+    <!--
+      FeedbackViewModel 把截图/日志写进 cacheDir/feedback/(见 FeedbackAttachments)。
+
+      ⚠️ 这里曾经是 `<cache-path path="."/>`,即把整个 cacheDir 的读权限授给收件 App
+      和 chooser 里列出的任何一个应用;反馈流程只产生下面这个子目录里的两个文件,
+      授权范围必须与它一致。加宽这一行等于把 HTTP 缓存、图片缓存、任何写进 cacheDir
+      的东西一起发出去。改动后请跑 FeedbackFileProviderPathsTest。
+    -->
+    <cache-path name="feedback" path="feedback/" />
 </paths>

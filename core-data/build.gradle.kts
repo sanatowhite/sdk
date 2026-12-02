@@ -24,4 +24,10 @@ dependencies {
     // testFixtures 不自动继承 main 的 implementation 依赖,FakeUserSettingsRepository
     // 用到 MutableStateFlow/update 需要显式声明。
     testFixturesImplementation(libs.kotlinx.coroutines.android)
+
+    // Robolectric 只被 UserSettingsDataStoreCorruptionTest 用:那个缺陷的复现需要真实的
+    // Context(filesDir 里那个 .preferences_pb)、真实的 DataStore 序列化和真实的损坏路径,
+    // 纯 JVM 测试表达不出来——没有可注入的假 DataStore 能模拟"磁盘上的文件是坏的"。
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

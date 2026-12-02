@@ -61,6 +61,24 @@ setContent {
 
 反馈附件走 `${applicationId}.feedback.fileprovider`,和 `:updatechecker` 自己的 `${applicationId}.versioncheck.fileprovider` 是两个独立 authority——不要在消费方自己的 manifest 里再声明一个同名 provider,会在 manifest merge 时冲突。
 
+### 授权范围必须是 `cacheDir/feedback/`
+
+`res/xml/appkit_feedback_file_paths.xml` 里只能有 `<cache-path name="feedback" path="feedback/" />`。
+这里曾经是 `path="."`——那等于把**整个 `cacheDir` 的读权限**授给收件 App 和 chooser 里列出来的
+任何一个应用(HTTP 缓存、图片缓存、其他库写进去的东西)。附件现在由 `FeedbackAttachments` 统一写到
+`cacheDir/feedback/`,授权范围与它一致。`FeedbackFileProviderPathsTest` 会在这个 XML 被改宽时失败
+(该测试把 XML 声明成 Gradle 测试任务的显式输入,避免改动后测试被判成 UP-TO-DATE)。
+
+## 附带截图/日志默认**不勾**
+
+`FeedbackAttachmentChoice` 的两个勾选默认都是 `false`:截图里可能有用户当时正在看的第三方内容,
+日志是诊断信息——附带是用户的选择,不是"默认帮你多传一份"。`FeedbackViewModel.sendFeedback` 只写
+用户实际勾选的那些文件(没勾就完全不产生文件,而不是写个空文件)。
+
+残留清理在**下一次发送开始之前**(`FeedbackAttachments.deleteStale`),不是发送完成之后:
+`ACTION_SEND_MULTIPLE` 的 `content://` URI 由收件 App 异步读取,发完立刻删附件换来的是空附件,
+不是隐私收益。`cacheDir` 本来也会被系统在空间紧张时回收。
+
 ## 已知限制 / 不要做的事
 
 - 这个模块刻意不接入 `apiCheck`——理由同 `:core-ui`/`:feature-settings`。

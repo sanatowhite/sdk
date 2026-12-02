@@ -12,6 +12,7 @@
     <string name="appkit_settings_language_system">Follow system</string>
     <string name="appkit_settings_section_privacy">Privacy</string>
     <string name="appkit_settings_telemetry">Share diagnostics</string>
+    <string name="appkit_settings_telemetry_summary">Off by default. Crash reports and usage analytics help us fix problems.</string>
     <string name="appkit_settings_notifications">Notifications</string>
     <string name="appkit_settings_privacy_policy">Privacy Policy</string>
     <string name="appkit_settings_terms_of_service">Terms of Service</string>

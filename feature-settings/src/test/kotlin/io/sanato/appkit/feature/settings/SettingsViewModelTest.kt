@@ -50,11 +50,12 @@ class SettingsViewModelTest {
             val viewModel = SettingsViewModel(repository)
 
             viewModel.uiState.test {
-                assertEquals(true, awaitItem().telemetryEnabled)
-
-                viewModel.setTelemetryEnabled(false)
-
+                // Diagnostics are opt-in: the switch starts OFF until the host asks the user.
                 assertEquals(false, awaitItem().telemetryEnabled)
+
+                viewModel.setTelemetryEnabled(true)
+
+                assertEquals(true, awaitItem().telemetryEnabled)
             }
         }
 }

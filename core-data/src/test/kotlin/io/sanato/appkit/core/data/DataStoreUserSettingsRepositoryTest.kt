@@ -26,6 +26,19 @@ class DataStoreUserSettingsRepositoryTest {
             assertEquals(UserSettings(), repository().settings.first())
         }
 
+    /**
+     * Product decision (see `:feature-settings/README.md` and the privacy fix report): diagnostics
+     * are **opt-in**. "Never asked" and "asked and declined" both have to mean "nothing leaves the
+     * device" — a fresh install must not report anything before the user says yes. The two states
+     * stay distinguishable through `consentVersion` (`< CURRENT_CONSENT_VERSION` = never asked),
+     * which is what the host uses to decide whether to ask.
+     */
+    @Test
+    fun `diagnostics are opted out by default`() =
+        runTest {
+            assertEquals(false, repository().settings.first().telemetryEnabled)
+        }
+
     @Test
     fun `setThemeMode persists and reads back`() =
         runTest {

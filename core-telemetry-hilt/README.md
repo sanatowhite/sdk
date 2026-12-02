@@ -48,6 +48,29 @@ object MyTelemetryModule {
 
 **不要做的事**:见"已知限制"——不要指望能 opt-out 某个默认后端(不用这个模块、自己手动构造是唯一完全绕过方式);不要再单独提供一条 `Telemetry` binding 试图覆盖 `CompositeTelemetry`(会撞 duplicate binding)。
 
+## 同意门控:宿主必须接的一根线
+
+`:core-telemetry-hilt` 提供的是"能被关掉的 `Telemetry`",**不**替你决定什么时候关:
+
+```kotlin
+// 宿主(模板里是 :app 的 di/TelemetryConsentModule)必须做这一步
+@Provides @IntoSet @Eager
+fun provideTelemetryConsentInitializer(
+    telemetry: Telemetry,                       // = CompositeTelemetry
+    userSettingsRepository: UserSettingsRepository,
+): AppInitializer = TelemetryConsentInitializer(
+    telemetry = telemetry,
+    telemetryEnabled = userSettingsRepository.settings.map { it.telemetryEnabled },
+)
+```
+
+不接这条线的后果:默认后端里 `FirebaseTelemetry`/`LogKitTelemetry` 都是**构造即关闭**的
+(见 `:telemetry-firebase` README),于是什么都采集不到——安全但不完整。接上之后,用户在设置页
+关掉开关的效果在同一进程内立刻生效(不需要重启)。
+
+⚠️ `@Eager` 是必需的:`StartupTrackerInitializer` 也是 `@Eager`、崩溃补报是 `@Deferred`,
+偏好读取必须和前一组同时起步。
+
 ## 公开 API
 
 - `TelemetryBackendsModule` — `@Module`,`Set<Telemetry>` 的 `@Multibinds` + 四个 `AppInitializer` 的 `@Binds @IntoSet` 绑定(遥测相关的启动追踪/ANR 检查/崩溃上报/内存采样)。

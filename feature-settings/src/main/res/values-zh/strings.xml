@@ -12,6 +12,7 @@
     <string name="appkit_settings_language_system">跟随系统</string>
     <string name="appkit_settings_section_privacy">隐私</string>
     <string name="appkit_settings_telemetry">共享诊断数据</string>
+    <string name="appkit_settings_telemetry_summary">默认关闭。崩溃报告和使用统计能帮我们定位问题。</string>
     <string name="appkit_settings_notifications">通知</string>
     <string name="appkit_settings_privacy_policy">隐私政策</string>
     <string name="appkit_settings_terms_of_service">用户协议</string>

@@ -127,6 +127,9 @@ fun SettingsScreen(
             item {
                 SwitchRow(
                     title = stringResource(R.string.appkit_settings_telemetry),
+                    // 关掉之后**真的**不再采集(见 :core-telemetry 的 setCollectionEnabled 契约),
+                    // 所以这里必须诚实说明默认状态:host 没有自己问过用户时它就是关的。
+                    supporting = stringResource(R.string.appkit_settings_telemetry_summary),
                     checked = telemetryEnabled,
                     onCheckedChange = onTelemetryChange,
                 )
@@ -231,9 +234,13 @@ private fun SwitchRow(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    supporting: String? = null,
 ) {
     ListItem(
         headlineContent = { Text(title) },
+        // 只给需要解释"默认值/关掉之后到底关了什么"的开关用(目前是诊断数据那一条),
+        // 其余开关保持单行,避免设置页变成声明文档。
+        supportingContent = supporting?.let { { Text(it) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
     )
 }

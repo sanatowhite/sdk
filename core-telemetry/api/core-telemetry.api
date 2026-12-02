@@ -40,6 +40,7 @@ Compiled from "CompositeTelemetry.kt"
 public final class io.sanato.appkit.core.telemetry.CompositeTelemetry implements io.sanato.appkit.core.telemetry.Telemetry {
   public io.sanato.appkit.core.telemetry.CompositeTelemetry(java.util.Set<? extends io.sanato.appkit.core.telemetry.Telemetry>);
   public boolean isEnabled();
+  public void setCollectionEnabled(boolean);
   public void event(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
   public void screenView(java.lang.String);
   public void startup(io.sanato.appkit.core.telemetry.StartupReport);
@@ -47,6 +48,7 @@ public final class io.sanato.appkit.core.telemetry.CompositeTelemetry implements
   public void networkRequest(io.sanato.appkit.core.telemetry.NetworkRequestReport);
   public void crash(java.lang.Throwable, boolean);
   public void anr(io.sanato.appkit.core.telemetry.AnrReport);
+  public boolean isConsentScoped();
 }
 
 
@@ -117,6 +119,7 @@ public final class io.sanato.appkit.core.telemetry.LogcatTelemetry implements io
   public io.sanato.appkit.core.telemetry.LogcatTelemetry(java.lang.String);
   public io.sanato.appkit.core.telemetry.LogcatTelemetry(java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public boolean isEnabled();
+  public boolean isConsentScoped();
   public void event(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
   public void screenView(java.lang.String);
   public void startup(io.sanato.appkit.core.telemetry.StartupReport);
@@ -124,6 +127,7 @@ public final class io.sanato.appkit.core.telemetry.LogcatTelemetry implements io
   public void networkRequest(io.sanato.appkit.core.telemetry.NetworkRequestReport);
   public void crash(java.lang.Throwable, boolean);
   public void anr(io.sanato.appkit.core.telemetry.AnrReport);
+  public void setCollectionEnabled(boolean);
   public io.sanato.appkit.core.telemetry.LogcatTelemetry();
 }
 
@@ -167,6 +171,8 @@ public final class io.sanato.appkit.core.telemetry.NoOpTelemetry implements io.s
   public void networkRequest(io.sanato.appkit.core.telemetry.NetworkRequestReport);
   public void crash(java.lang.Throwable, boolean);
   public void anr(io.sanato.appkit.core.telemetry.AnrReport);
+  public boolean isConsentScoped();
+  public void setCollectionEnabled(boolean);
 }
 
 
@@ -175,6 +181,7 @@ public final class io.sanato.appkit.core.telemetry.RingLogBuffer implements io.s
   public io.sanato.appkit.core.telemetry.RingLogBuffer(int);
   public io.sanato.appkit.core.telemetry.RingLogBuffer(int, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public boolean isEnabled();
+  public boolean isConsentScoped();
   public final java.util.List<java.lang.String> snapshot();
   public void event(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
   public void screenView(java.lang.String);
@@ -183,6 +190,7 @@ public final class io.sanato.appkit.core.telemetry.RingLogBuffer implements io.s
   public void networkRequest(io.sanato.appkit.core.telemetry.NetworkRequestReport);
   public void crash(java.lang.Throwable, boolean);
   public void anr(io.sanato.appkit.core.telemetry.AnrReport);
+  public void setCollectionEnabled(boolean);
   public io.sanato.appkit.core.telemetry.RingLogBuffer();
 }
 
@@ -191,6 +199,7 @@ Compiled from "SamplingTelemetry.kt"
 public final class io.sanato.appkit.core.telemetry.SamplingTelemetry implements io.sanato.appkit.core.telemetry.Telemetry {
   public io.sanato.appkit.core.telemetry.SamplingTelemetry(io.sanato.appkit.core.telemetry.Telemetry, float, float);
   public boolean isEnabled();
+  public boolean isConsentScoped();
   public void event(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
   public void screenView(java.lang.String);
   public void startup(io.sanato.appkit.core.telemetry.StartupReport);
@@ -198,6 +207,7 @@ public final class io.sanato.appkit.core.telemetry.SamplingTelemetry implements 
   public void networkRequest(io.sanato.appkit.core.telemetry.NetworkRequestReport);
   public void crash(java.lang.Throwable, boolean);
   public void anr(io.sanato.appkit.core.telemetry.AnrReport);
+  public void setCollectionEnabled(boolean);
 }
 
 
@@ -229,6 +239,8 @@ public final class io.sanato.appkit.core.telemetry.StartupTrackerInitializer imp
 Compiled from "Telemetry.kt"
 public interface io.sanato.appkit.core.telemetry.Telemetry {
   public abstract boolean isEnabled();
+  public default boolean isConsentScoped();
+  public default void setCollectionEnabled(boolean);
   public abstract void event(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
   public static void event$default(io.sanato.appkit.core.telemetry.Telemetry, java.lang.String, java.util.Map, int, java.lang.Object);
   public abstract void screenView(java.lang.String);

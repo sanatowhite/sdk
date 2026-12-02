@@ -2,6 +2,7 @@ Compiled from "FirebaseTelemetry.kt"
 public final class io.sanato.appkit.telemetry.firebase.FirebaseTelemetry implements io.sanato.appkit.core.telemetry.Telemetry {
   public io.sanato.appkit.telemetry.firebase.FirebaseTelemetry(com.google.firebase.analytics.FirebaseAnalytics, com.google.firebase.crashlytics.FirebaseCrashlytics);
   public boolean isEnabled();
+  public void setCollectionEnabled(boolean);
   public void event(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
   public void screenView(java.lang.String);
   public void startup(io.sanato.appkit.core.telemetry.StartupReport);
@@ -9,6 +10,7 @@ public final class io.sanato.appkit.telemetry.firebase.FirebaseTelemetry impleme
   public void networkRequest(io.sanato.appkit.core.telemetry.NetworkRequestReport);
   public void crash(java.lang.Throwable, boolean);
   public void anr(io.sanato.appkit.core.telemetry.AnrReport);
+  public boolean isConsentScoped();
 }
 
 

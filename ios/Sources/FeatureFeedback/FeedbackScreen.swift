@@ -8,13 +8,18 @@ import SwiftUI
 /// A value type with an explicit `isSubmittable` rule instead of inline `.disabled(...)` logic, so
 /// "can I send this" is unit-testable and cannot drift between the button and the keyboard's
 /// submit action.
+///
+/// `includeDiagnostics` defaults to **false**: attached logs contain whatever the app has been
+/// doing, including third-party content the user was looking at. Attaching them is the user's
+/// choice, never our default (Android's `:feature-feedback` made the same change — both attachment
+/// toggles are opt-in there).
 public struct FeedbackDraft: Equatable {
     public static let maxMessageLength = 4_000
 
     public var message: String
     public var includeDiagnostics: Bool
 
-    public init(message: String = "", includeDiagnostics: Bool = true) {
+    public init(message: String = "", includeDiagnostics: Bool = false) {
         self.message = message
         self.includeDiagnostics = includeDiagnostics
     }
