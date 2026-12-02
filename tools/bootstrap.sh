@@ -202,15 +202,25 @@ done
 # 但它们漏做的后果都一样：fork 带着模板的私有资产上线。所以至少在这里
 # 把它们变成退出前必须看见的两行，而不是只躺在 TEMPLATE.md 的第 8 步里。
 echo "==> Checking signing material is not going to be committed"
-for f in keystore.properties release.keystore; do
+# 本仓库故意提交了一份 DEMO 签名身份（见 app/android/signing/README.md），
+# `keystore.properties` 也因此被 .gitignore 反向豁免。fork 必须把它删掉：
+# 否则你的 app 和本模板的 demo app 共用签名身份，任何拿到模板仓库的人都能签出一个
+# 能覆盖安装你 APK 的包。
+DEMO_SIGNING_FILES="keystore.properties app/android/signing/demo-release.keystore app/android/signing/README.md"
+if [ -e keystore.properties ] || [ -e app/android/signing/demo-release.keystore ]; then
+  echo "==> Removing the template's DEMO signing identity (a fork must not inherit it)"
+  git rm -q --ignore-unmatch $DEMO_SIGNING_FILES || true
+  rmdir app/android/signing 2>/dev/null || true
+  echo "    removed. Generate your own before publishing:"
+  echo "      keytool -genkeypair -keystore ~/your-release.keystore -alias upload -keyalg RSA -keysize 4096 -validity 10000"
+  echo "    then write keystore.properties (store.file store.password key.alias key.password),"
+  echo "    or set the four RELEASE_* / STORE_* / KEY_* secrets for CI."
+fi
+for f in release.keystore; do
   if ! git check-ignore -q "$f"; then
     echo "⚠️  $f 未被 .gitignore 忽略——本仓库本该忽略它。请检查 .gitignore 是否被改动。"
   fi
 done
-if [ -f keystore.properties ] && ! git check-ignore -q keystore.properties; then
-  echo "✗  keystore.properties 已存在且未被忽略：下一步的 'git add -A' 会把签名口令提交进去。"
-  rollback "refusing to stage an unignored keystore.properties — add it to .gitignore first."
-fi
 
 echo "==> Checking the :logkit recipient key was rotated"
 if [ -f logkit/android/keys/debug-private-key.pem ]; then

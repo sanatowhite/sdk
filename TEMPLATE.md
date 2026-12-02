@@ -15,7 +15,9 @@ This is a checklist and reference for people who forked `android-app-template` (
 2. Replace the launcher icon. `bootstrap.sh` deliberately does not touch binary image assets — open Android Studio, right-click `app/android/` → New → Image Asset, and replace `ic_launcher_*`.
 3. Replace `app/android/src/main/res/raw/privacy_policy.md` and `terms_of_service.md` with your real legal text (they currently contain placeholder copy).
 4. If you use the update-check feature, provide a `UpdateConfigOverride` Hilt binding (see `feature-update/README.md`) pointing at your own update JSON — without it, `:feature-update` stays on a placeholder URL and `checkForUpdate()` just returns `UpdateResult.Error` forever, it won't crash. JSON schema is documented in `updatechecker/README.md`; `sanatowhite/version_check` is a reference "static app store" repo you can fork alongside this one.
-5. For a real release build, create `keystore.properties` at the repo root (never commit it — see `.gitignore`):
+5. **The template ships a DEMO signing identity** (`app/android/signing/demo-release.keystore` + a committed `keystore.properties`), so a clone can cut an installable, upgrade-compatible release APK with no configuration. `tools/bootstrap.sh` deletes both when you fork — **keep it that way**: a fork that inherits the demo key shares a signing identity with every other copy of this template, so anyone holding it can sign an APK that installs over yours. The full reasoning is in `app/android/signing/README.md`.
+
+   For a real release build, create `keystore.properties` at the repo root (never commit it — see `.gitignore`):
    ```properties
    store.file=/path/to/your.keystore
    store.password=...

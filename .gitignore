@@ -43,6 +43,11 @@ keystore.properties
 release.keystore
 *.jks
 *.keystore
+# …except the DEMO signing identity this repo ships on purpose (see
+# app/android/signing/README.md). Negated per exact path, not per pattern: anything else
+# matching the four lines above stays ignored, and the fork script removes these two.
+!keystore.properties
+!app/android/signing/demo-release.keystore
 
 # Firebase 客户端配置。仓库里 `app/android/google-services.json` 指向一个**真实的共享
 # demo 项目**（sanato-app-template，不是占位符 —— 见 TEMPLATE.md 和

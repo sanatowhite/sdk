@@ -45,33 +45,42 @@ jobs:
             exit 1
           fi
 
-      - name: Decode signing keystore
+      - name: Provide signing material
         env:
           KEYSTORE_DIR: ${{ runner.temp }}/signing
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          # Two sources, in this order:
+          #
+          #  1. `keystore.properties` already in the tree — the DEMO signing identity this
+          #     repo ships on purpose (`app/android/signing/`, see its README). A clone can
+          #     therefore cut an installable release with no configuration at all.
+          #  2. The four secrets — what a fork uses after `tools/bootstrap.sh` has removed the
+          #     demo identity. This is also the only path where the material is a real secret.
+          #
+          # Never both, never neither: signing silently falling back to the debug key is the
+          # bug this whole step exists to prevent (a fresh debug key per runner means the next
+          # release can never be installed over the previous one).
+          if [ -f keystore.properties ]; then
+            echo "using the committed demo signing identity"
+            ls -l "$(grep '^store.file=' keystore.properties | cut -d= -f2-)"
+            exit 0
+          fi
           if [ -z "${RELEASE_KEYSTORE_BASE64:-}" ]; then
-            echo "::error::RELEASE_KEYSTORE_BASE64 secret is not set — see docs/adr for what needs configuring before this workflow can run for real."
+            echo "::error::no keystore.properties in the tree and RELEASE_KEYSTORE_BASE64 is not set."
+            echo "::error::Provide the four secrets, or restore the demo identity — see app/android/signing/README.md."
             exit 1
           fi
           mkdir -p "$KEYSTORE_DIR"
           chmod 700 "$KEYSTORE_DIR"
           ( umask 077; echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_DIR/release.keystore" )
           test -s "$KEYSTORE_DIR/release.keystore" || { echo "::error::decoded keystore is empty"; exit 1; }
-
-      - name: Write keystore.properties
-        env:
-          KEYSTORE_DIR: ${{ runner.temp }}/signing
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          # store.file must point at the file decoded above, by ABSOLUTE path.
-          # This used to be `../release.keystore`, which build-logic resolves
-          # against the repository root — i.e. one directory *above* it — so the
-          # file was never found, `Signing.kt` warned and fell back to the debug
-          # key, and every tagged release shipped debug-signed (a fresh ephemeral
-          # debug key per runner, so the next update could never be installed).
+          # store.file must be an ABSOLUTE path: build-logic resolves it against the Gradle
+          # root, and the old relative `../release.keystore` pointed one directory too high,
+          # so the file was never found and every tag shipped debug-signed.
           ( umask 077; cat > keystore.properties <<EOF
           store.file=$KEYSTORE_DIR/release.keystore
           store.password=${STORE_PASSWORD}
