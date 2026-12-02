@@ -64,6 +64,35 @@ val downloader = Downloader.getInstance(context, config = config)
 只在进程首次调用时生效。想要自定义配置，在 `Application.onCreate()` 里尽早
 调一次；晚于其他调用方的 `getInstance()` 调用不会改变已经创建的实例。
 
+### 重定向：默认只允许同源，跨源要显式放行
+
+`3xx` 不再交给 OkHttp 默认的"跟到哪算哪"。引擎派生一个
+`followRedirects(false)` 的 client 自己走每一跳，规则是：
+
+- **同 scheme + 同 host**（端口不比较）→ 跟随。`Range`/`If-Range`/调用方头
+  原样带到下一跳，续传语义不变。
+- **跨源** → 立即以 `DownloadError.UnexpectedResponse` 终止，**不会**把请求
+  发给那个 host。理由不是洁癖：`Range`/`resumeFrom` 是相对**初始** URL 算的，
+  跟到另一个源站就可能把另一份文件的字节拼进以初始 URL 命名的 `.part`；
+  同时请求头（私有文件的 `Authorization`）也就交给了 `Location` 指名的任何
+  一方。
+- **预签名 URL → CDN** 这种合法的跨源跳转，用
+  `DownloadConfig.allowedRedirectHosts` 显式放行（host 大小写不敏感、不比端口）：
+
+  ```kotlin
+  val config = DownloadConfig.default(context).also {
+      it.allowedRedirectHosts = setOf("cdn.example.com")
+  }
+  ```
+
+- `https` → `http` 的跳转即使 host 在白名单里也拒绝——那是静默降级。
+
+⚠️ `allowedRedirectHosts` 是**类体里的 `var`，不是主构造参数**：
+`DownloadConfig` 是已发布的 `data class`，加主构造参数会删掉现有的
+`copy(...)` JVM 签名和旧构造器（二进制不兼容）。代价是 `copy()`/`equals()`
+不带它——复制出来的 config 退回"只允许同源"，即**往更严的方向**失效。
+它是每跳实时读取的，构造完 `Downloader` 之后再改也生效。
+
 ### 多个 `Downloader` 实例(两个互不干扰的下载通道)
 
 `getInstance()` 只是"进程内一个"的便利入口。需要第二个隔离实例时直接用公开
@@ -176,6 +205,10 @@ checkpoint）。这个目录里的内容**每次启动都按不可信输入处�
 - **不要**把 `fileName` 当成相对路径传（`"sub/dir.bin"`、`"../x"`）——构造
   请求时就会抛 `IllegalArgumentException`。
 - **不要**把 `downloadDir` 指到外部存储后又指望带凭据的下载能跨重启续传。
+- **不要**为了让预签名 URL 能用就把 `allowedRedirectHosts` 放成"任意 host"
+  的等价物（比如把常见 CDN 全塞进去）——它的意义是"这个 host 是我知道并且
+  信任的跳转目标"。真要多个，就一条条列。默认值（空集 = 只允许同源）是唯一
+  不需要任何人做决定就安全的那一档。
 
 ## 公开 API
 
@@ -189,6 +222,7 @@ checkpoint）。这个目录里的内容**每次启动都按不可信输入处�
   `Running`/`Paused`/`Completed` 都有 `progress: Float`（`-1f` = 总大小未知）。
 - `DownloadConfig` / `DownloadRetryPolicy`；`DownloadConfig.default(context)`（内部存储）与
   `DownloadConfig.isOnExternalStorage(context, dir)`（要不要剥凭据头的判据）。
+  `DownloadConfig.allowedRedirectHosts`（跨源重定向白名单，默认空 = 只允许同源，见上面的重定向一节）。
 - `DownloadError`（sealed，`Http`/`Network`/`Io`/`UnexpectedResponse`/`ChecksumMismatch`/`Canceled`/`CredentialsUnavailable`/`MaxRetriesExceeded`/`Unknown`）。
 - `notify.DownloadNotifier` — 通知栏渲染接口，`notify.AndroidDownloadNotifier` 是默认实现，均可替换。
 

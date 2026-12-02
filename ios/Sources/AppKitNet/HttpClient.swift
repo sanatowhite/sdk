@@ -15,11 +15,45 @@ public protocol HttpClient: AnyObject {
     func sendAcceptingHTTPErrors(_ request: HttpRequest) async throws -> HttpResponse
 }
 
+/// What a `3xx` is allowed to do.
+///
+/// `URLSession`'s default is "follow anything", including a hop to a completely different
+/// origin — and it does so **after** the caller's headers (an `Authorization`, a cookie) have
+/// been attached, and `HttpResponse` does not report the URL the transfer ended on. A client
+/// configured that way therefore cannot tell the caller "these bytes came from
+/// `evil.example.com`", because urlSession silently replaced the request.
+///
+/// The two cases that exist:
+///
+/// - `.followAny`: the pre-existing behaviour, kept as the default so an existing consumer is
+///   not silently tightened (a host that *depends* on a cross-origin hop — a pre-signed URL
+///   redirecting to a CDN — would otherwise start failing). The risk is named on purpose: a
+///   `3xx` from a compromised or hijacked origin moves the request, credentials included, to
+///   whatever host `Location` names, and the response body is handed back as if it came from
+///   the original URL.
+/// - `.sameOrigin`: a hop that changes scheme or host is **not followed**; the `3xx` itself is
+///   returned as the response, so `send` throws `AppError.http(code:)` with the redirect status
+///   and `sendAcceptingHTTPErrors` hands back the `Location` header for the caller to inspect.
+///   Nothing is ever sent to the new host, so no credential can leak to it.
+///
+/// What it deliberately is **not**: a redirect *manager*. There is no allowlist here (that is
+/// `AppKitDownloadKit`'s `DownloadConfig.allowedRedirectHosts` on the Android side, and
+/// `AppKitDownloadKit`'s own off-origin guard on this one) — a JSON API that legitimately moves
+/// between two origins should be pointed at the right base URL instead.
+public enum HTTPRedirectPolicy: Sendable, Equatable {
+    /// Follow any `3xx`, whatever origin it names (the default; see this type's documentation).
+    case followAny
+
+    /// Refuse a hop that changes scheme or host — see this type's documentation.
+    case sameOrigin
+}
+
 public final class URLSessionHttpClient: HttpClient {
     private let session: URLSession
     private let retryInterceptor: RetryInterceptor
     private let metricsSink: NetworkMetricsSink?
     private let requestInterceptor: (any HTTPRequestInterceptor)?
+    private let redirectPolicy: HTTPRedirectPolicy
     private let sleeper: @Sendable (Double) async -> Void
 
     /// - Parameters:
@@ -28,6 +62,9 @@ public final class URLSessionHttpClient: HttpClient {
     ///     keeps the client exactly as it behaved before this parameter existed — the whole
     ///     reason the seam is a defaulted parameter accepting an `AppKitNet`-owned protocol
     ///     rather than a dependency on `AppKitAuth`.
+    ///   - redirectPolicy: what a `3xx` may do. Defaults to `.followAny` for source/behaviour
+    ///     compatibility; see `HTTPRedirectPolicy` for what that costs and why `.sameOrigin` is
+    ///     the stricter option rather than the default.
     ///   - sleeper: injectable so a test can observe backoff without waiting.
     ///     Production default really sleeps.
     public init(
@@ -35,12 +72,14 @@ public final class URLSessionHttpClient: HttpClient {
         retryPolicy: RetryPolicy = RetryPolicy(),
         metricsSink: NetworkMetricsSink? = nil,
         requestInterceptor: (any HTTPRequestInterceptor)? = nil,
+        redirectPolicy: HTTPRedirectPolicy = .followAny,
         sleeper: @escaping @Sendable (Double) async -> Void = URLSessionHttpClient.realSleep
     ) {
         self.session = session
         self.retryInterceptor = RetryInterceptor(policy: retryPolicy)
         self.metricsSink = metricsSink
         self.requestInterceptor = requestInterceptor
+        self.redirectPolicy = redirectPolicy
         self.sleeper = sleeper
     }
 
@@ -148,7 +187,13 @@ public final class URLSessionHttpClient: HttpClient {
             urlRequest.timeoutInterval = timeout
         }
 
-        let (data, response) = try await session.data(for: urlRequest)
+        // The task delegate is the only seam `URLSession` offers between "the server answered
+        // 3xx" and "the request has already been re-sent". It is held in a local so it outlives
+        // the `await`.
+        let redirectGuard: SameOriginRedirectGuard? =
+            redirectPolicy == .sameOrigin ? SameOriginRedirectGuard(initialURL: request.url) : nil
+        let (data, response) =
+            try await session.data(for: urlRequest, delegate: redirectGuard)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw AppError.unknown(URLError(.badServerResponse))
         }
@@ -178,5 +223,67 @@ public final class URLSessionHttpClient: HttpClient {
                 failed: failed
             )
         )
+    }
+}
+
+// MARK: - Off-origin redirect guard
+
+/// "Same scheme and same host" — the rule behind `.sameOrigin`.
+///
+/// Ports are ignored: a different port on the same host is the same credentials audience and
+/// the same "did these bytes come from where I asked" question. The scheme is **not** ignored:
+/// following an `https` → `http` hop silently downgrades the transfer.
+///
+/// ⚠️ Same rule as `AppKitDownloadKit`'s `DownloadRedirectPolicy.isSameOrigin`
+/// (`ios/Sources/AppKitDownloadKit/DownloadTransport.swift`), and the two are **deliberate
+/// copies**: `AppKitDownloadKit` depends on `AppKitNet`, so a shared helper cannot live on this
+/// side of that edge, and putting it in `AppKitCommon` would widen a Tier-1 capability module
+/// for one predicate. Change both together — `grep -rn "isSameOrigin" ios/Sources`.
+enum RedirectOrigin {
+    static func isSameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard
+            let lhsScheme = lhs.scheme?.lowercased(),
+            let rhsScheme = rhs.scheme?.lowercased(),
+            let lhsHost = lhs.host?.lowercased(),
+            let rhsHost = rhs.host?.lowercased()
+        else {
+            return false
+        }
+        return lhsScheme == rhsScheme && lhsHost == rhsHost
+    }
+}
+
+/// The task delegate behind `HTTPRedirectPolicy.sameOrigin`: refuse the hop, so the request is
+/// never sent to the new host and the `3xx` becomes the task's final response.
+///
+/// Returning `nil` from `willPerformHTTPRedirection` ("do not follow") is the whole mechanism —
+/// it is deliberately *not* an error, because "the server pointed somewhere I will not go" is a
+/// response the caller can inspect (`Location`, status), not a transport failure. `send` turns
+/// it into `AppError.http(code:)` and `sendAcceptingHTTPErrors` hands back the response.
+final class SameOriginRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let initialURL: URL
+
+    init(initialURL: URL) {
+        self.initialURL = initialURL
+    }
+
+    /// The decision, isolated so it can be asserted without a `URLSession` (see
+    /// `HTTPRedirectPolicyTests`).
+    func shouldFollow(_ target: URL) -> Bool {
+        RedirectOrigin.isSameOrigin(initialURL, target)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let target = request.url, shouldFollow(target) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
     }
 }

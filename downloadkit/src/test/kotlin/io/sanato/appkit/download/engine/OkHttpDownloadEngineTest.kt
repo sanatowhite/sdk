@@ -29,18 +29,24 @@ class OkHttpDownloadEngineTest {
     val tempFolder = TemporaryFolder()
 
     private lateinit var server: MockWebServer
+
+    /** A second origin ("the CDN") on the same machine but under a different host string. */
+    private lateinit var cdn: MockWebServer
     private lateinit var engine: DownloadEngine
 
     @Before
     fun setUp() {
         server = MockWebServer()
         server.start()
+        cdn = MockWebServer()
+        cdn.start()
         engine = OkHttpDownloadEngine(OkHttpClient())
     }
 
     @After
     fun tearDown() {
         server.close()
+        cdn.close()
     }
 
     private fun freshResume() = ResumeInfo(bytesDownloaded = 0L, etag = null, lastModified = null, acceptRanges = true)
@@ -50,11 +56,19 @@ class OkHttpDownloadEngineTest {
         destination: File,
         resume: ResumeInfo,
         progress: MutableList<Long> = mutableListOf(),
+    ): List<ResponseInfo> = downloadFrom(server.url("/file").toString(), destination, resume, progress)
+
+    /** Same, but with an explicit initial URL — the redirect tests need one host string the server did not choose for us. */
+    private fun downloadFrom(
+        url: String,
+        destination: File,
+        resume: ResumeInfo,
+        progress: MutableList<Long> = mutableListOf(),
     ): List<ResponseInfo> {
         val collectedHeaders = mutableListOf<ResponseInfo>()
         runBlocking {
             engine.download(
-                url = server.url("/file").toString(),
+                url = url,
                 headers = emptyMap(),
                 destination = destination,
                 resume = resume,
@@ -252,5 +266,128 @@ class OkHttpDownloadEngineTest {
 
         assertNull(server.takeRequest().headers["Range"])
         assertEquals("fresh", destination.readText())
+    }
+
+    // ---------------------------------------------------------------------
+    // Redirect policy
+    //
+    // `resumeFrom` / `Range` are computed against the **initial** URL, so a
+    // silent hop to another origin would splice bytes from a different server
+    // into a `.part` named after the first one — and hand that server the
+    // request's credentials. OkHttp's default is "follow anything", so the
+    // engine derives a no-redirect client and applies the policy itself.
+    // ---------------------------------------------------------------------
+
+    /** A 302 to another host must fail loudly rather than transfer someone else's bytes. */
+    @Test
+    fun `a redirect to a different host is refused by default and no bytes are written`() {
+        val destination = tempFolder.newFile("out.bin")
+        server.enqueue(
+            MockResponse(
+                code = 302,
+                headers = headersOf("Location", "http://localhost:${cdn.port}/forged"),
+            ),
+        )
+
+        val error =
+            assertThrows(DownloadError.UnexpectedResponse::class.java) {
+                downloadFrom("http://127.0.0.1:${server.port}/file", destination, freshResume())
+            }
+
+        assertEquals(302, error.httpCode)
+        assertTrue(
+            "the message has to say what to configure, not just that something went wrong: ${error.message}",
+            error.message!!.contains("allowedRedirectHosts"),
+        )
+        assertEquals("the other origin must never be contacted", 0, cdn.requestCount)
+        assertEquals("nothing may be appended to the .part", "", destination.readText())
+    }
+
+    /** A same-host redirect (a moved file, a path rewrite) is followed. */
+    @Test
+    fun `a same-origin redirect is followed and keeps the Range request intact`() {
+        val destination = tempFolder.newFile("out.bin")
+        destination.writeText("01234")
+        server.enqueue(MockResponse(code = 302, headers = headersOf("Location", server.url("/moved").toString())))
+        server.enqueue(
+            MockResponse(
+                code = 206,
+                headers = headersOf("Content-Range", "bytes 5-9/10"),
+                body = "56789",
+            ),
+        )
+
+        val resume = ResumeInfo(bytesDownloaded = 5L, etag = null, lastModified = null, acceptRanges = true)
+        download(destination, resume)
+
+        assertEquals("0123456789", destination.readText())
+        server.takeRequest() // the 302'd request
+        val hop = server.takeRequest()
+        assertEquals("/moved", hop.url.encodedPath)
+        assertEquals(
+            "the resume offset is a property of the transfer, not of the hop",
+            "bytes=5-",
+            hop.headers["Range"],
+        )
+    }
+
+    /**
+     * The legitimate cross-origin case: a pre-signed URL that 302s to a storage
+     * CDN. The host opts that host in explicitly, per config.
+     */
+    @Test
+    fun `a redirect to an explicitly allowlisted host is followed`() {
+        val destination = tempFolder.newFile("out.bin")
+        server.enqueue(
+            MockResponse(
+                code = 302,
+                headers = headersOf("Location", "http://localhost:${cdn.port}/signed"),
+            ),
+        )
+        cdn.enqueue(MockResponse(code = 200, body = "cdn-bytes"))
+        val permissive = OkHttpDownloadEngine(OkHttpClient(), allowedRedirectHosts = { setOf("localhost") })
+
+        val collected = mutableListOf<ResponseInfo>()
+        runBlocking {
+            permissive.download(
+                url = "http://127.0.0.1:${server.port}/file",
+                headers = emptyMap(),
+                destination = destination,
+                resume = freshResume(),
+                onHeaders = { collected += it },
+                onProgress = {},
+            )
+        }
+
+        assertEquals("cdn-bytes", destination.readText())
+        assertEquals(1, cdn.requestCount)
+        assertEquals(9L, collected.single().totalBytes)
+    }
+
+    /** An allowlist entry for one host must not admit another. */
+    @Test
+    fun `an allowlist entry for one host does not admit a different one`() {
+        val destination = tempFolder.newFile("out.bin")
+        server.enqueue(
+            MockResponse(
+                code = 302,
+                headers = headersOf("Location", "http://localhost:${cdn.port}/forged"),
+            ),
+        )
+        val wrongEntry = OkHttpDownloadEngine(OkHttpClient(), allowedRedirectHosts = { setOf("cdn.example.com") })
+
+        assertThrows(DownloadError.UnexpectedResponse::class.java) {
+            runBlocking {
+                wrongEntry.download(
+                    url = "http://127.0.0.1:${server.port}/file",
+                    headers = emptyMap(),
+                    destination = destination,
+                    resume = freshResume(),
+                    onHeaders = {},
+                    onProgress = {},
+                )
+            }
+        }
+        assertEquals(0, cdn.requestCount)
     }
 }

@@ -75,8 +75,12 @@ archive.records.takeLast(500).forEach { record ->
 // 3. 诊断要一起展示,否则"什么都没读到"和"密钥不对"长得一模一样。
 if (archive.keyMismatches > 0) showError("日志是用另一把密钥加密的,换正确私钥")
 if (archive.authenticationFailures > 0) showWarning("${archive.authenticationFailures} 帧认证失败,已跳过")
-if (archive.truncatedTailBytes > 0) showWarning("有 ${archive.truncatedTailBytes} 字节未写完的尾部")
+if (archive.incompleteFinalFrameBytes > 0) showInfo("最后 ${archive.incompleteFinalFrameBytes} 字节是没写完的一帧(进程被杀),前面的记录完整")
+if (archive.damagedTailBytes > 0) showWarning("${archive.damagedTailBytes} 字节落在最后一帧之后且不构成帧——这份日志可能被裁剪过")
+if (archive.seqGaps.isNotEmpty()) showWarning("seq 有 ${archive.seqGaps.size} 处空洞,共缺 ${archive.missingRecordCount} 条(也可能是队列溢出丢弃)")
 ```
+
+`incompleteFinalFrameBytes` 与 `damagedTailBytes` 是 `truncatedTailBytes` 拆出来的两个原因,**别把它们合回一个数**:前者是"进程被杀在写最后一帧的中途"(正常),后者是"最后一帧之后那段既不是帧、帧头 CRC 也不过"(写方一次 `write()` 出整帧,所以真正的半截帧必然以合法帧头开头——形状对不上就只能是被人裁掉/改写过)。
 
 契约(这段同时是 `LogReader` 的 KDoc):
 
@@ -85,8 +89,10 @@ if (archive.truncatedTailBytes > 0) showWarning("有 ${archive.truncatedTailByte
 - 认证失败是**逐帧**的:坏一帧只丢那一帧,邻居照常返回;帧头 CRC 不过会向后重同步(`resyncs`)。
 - 密钥不对是 `LogFileStatus.KEY_MISMATCH`(`archive.keyMismatches`),**绝不**返回一个"空归档"——那看起来像"什么都没记"。
 - 一个文件的 `status` 不是 `OK` 时它的 `recordCount` 就是 0,但 `sizeBytes` 仍是磁盘上的真实字节数。
-- **不做**轮转、删除、实时 tail:它读的是磁盘上已有的快照。写线程正在追加的那个文件可能报出一段 `truncatedTailBytes`,这是正常的,不是损坏。
-- 逐文件分诊看 `archive.files`(`name`/`fileSeq`/`status`/`recordCount`/`sizeBytes`/`resyncs`/`authFailures`/`truncatedTailBytes`),聚合值看 `archive` 的同名字段。
+- **不做**轮转、删除、实时 tail:它读的是磁盘上已有的快照。写线程正在追加的那个文件可能报出一段 `incompleteFinalFrameBytes`,这是正常的,不是损坏。
+- **`seq` 空洞是线索,不是结论。** `archive.seqGaps` 按 `processTag` 分组计算(`seq` 在每个进程里都从 0 重新开始,跨进程比较会到处报空洞)。一处空洞可能来自:帧被整块删掉(剩下的帧各自认证都过,格式内部察觉不到)、某帧认证失败被跳过(`authenticationFailures`)、队列溢出把记录丢在入队前(`LogKit.droppedRecordCount()` 是权威口径)、或者中间某个文件被淘汰/删除。所以宿主应该说"缺了 N 条,可能被裁剪也可能只是丢日志",不要说"日志被篡改"。
+- **这两种尾部诊断都看不见"整个文件被删掉"。** 独立 `.logkit` 文件没有外部锚点(没有任何东西记录它"本该有多少条记录",也没有跨文件签名链),所以整份删除——尤其删的是最新的那个、或唯一那个——和"它从来没存在过"无法区分。能检测的是"存活文件**内部**被裁剪",以及两个都存活的文件之间留下的 `seq` 空洞。
+- 逐文件分诊看 `archive.files`(`name`/`fileSeq`/`status`/`processTag`/`recordCount`/`sizeBytes`/`resyncs`/`authFailures`/`truncatedTailBytes`/`incompleteFinalFrameBytes`/`damagedTailBytes`),聚合值看 `archive` 的同名字段;`truncatedTailBytes` 保留为两者之和,只为兼容"只要一个总数"的调用方。
 
 
 ## 归档格式(normative——写方与 `logkit-decrypt` 共用同一份 `io.sanato.logkit.format` 源码)

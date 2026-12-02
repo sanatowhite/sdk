@@ -29,6 +29,13 @@ public final class HttpClientFactory {
     /// vended clients sending unauthenticated requests, and there would be no compile-time
     /// trace of it.
     public let requestInterceptor: (any HTTPRequestInterceptor)?
+    /// What a `3xx` may do, for every client this factory vends.
+    ///
+    /// A factory-level decision (not a per-call one) for the same reason the timeouts are:
+    /// "may this app's requests be moved to another origin" is a property of the host, not of
+    /// one call site. Defaults to `.followAny` — see `HTTPRedirectPolicy` for the risk that
+    /// default carries and why tightening it is an explicit choice.
+    public let redirectPolicy: HTTPRedirectPolicy
     public let baseConfiguration: URLSessionConfiguration
 
     private lazy var sharedSession: URLSession = {
@@ -51,11 +58,13 @@ public final class HttpClientFactory {
         retryPolicy: RetryPolicy = RetryPolicy(),
         metricsSink: NetworkMetricsSink? = nil,
         requestInterceptor: (any HTTPRequestInterceptor)? = nil,
+        redirectPolicy: HTTPRedirectPolicy = .followAny,
         baseConfiguration: URLSessionConfiguration = .default
     ) {
         self.retryPolicy = retryPolicy
         self.metricsSink = metricsSink
         self.requestInterceptor = requestInterceptor
+        self.redirectPolicy = redirectPolicy
         self.baseConfiguration = baseConfiguration
     }
 
@@ -65,7 +74,8 @@ public final class HttpClientFactory {
             session: sharedSession,
             retryPolicy: retryPolicy,
             metricsSink: metricsSink,
-            requestInterceptor: requestInterceptor
+            requestInterceptor: requestInterceptor,
+            redirectPolicy: redirectPolicy
         )
     }
 
@@ -80,7 +90,8 @@ public final class HttpClientFactory {
             session: longLivedSession,
             retryPolicy: .disabled,
             metricsSink: metricsSink,
-            requestInterceptor: requestInterceptor
+            requestInterceptor: requestInterceptor,
+            redirectPolicy: redirectPolicy
         )
     }
 

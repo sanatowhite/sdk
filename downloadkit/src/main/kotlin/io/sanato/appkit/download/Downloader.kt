@@ -197,7 +197,7 @@ class Downloader internal constructor(
                     downloadDir = config.downloadDir,
                     redactCredentialHeaders = DownloadConfig.isOnExternalStorage(context, config.downloadDir),
                 )
-            val engine = OkHttpDownloadEngine(client)
+            val engine = OkHttpDownloadEngine(client, allowedRedirectHosts = { config.allowedRedirectHosts })
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             return DownloadQueue(
                 scope = scope,
