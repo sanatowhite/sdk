@@ -1,4 +1,5 @@
 import java.io.File
+import java.security.MessageDigest
 plugins {
     alias(libs.plugins.sanato.android.application)
     alias(libs.plugins.sanato.android.hilt)
@@ -148,4 +149,82 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.mockk)
     testImplementation(testFixtures(project(":core-data")))
+}
+
+/**
+ * Refuses to build a release APK whose `:logkit` recipient public key is still the
+ * template's throwaway key.
+ *
+ * Why this exists: `logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey.kt` ships a
+ * public key whose *private* half is committed right next to it
+ * (`logkit/keys/debug-private-key.pem`). That is deliberate for the template — a fresh
+ * clone can read its own dev-build logs without running keygen first — but a fork that
+ * forgets `scripts/logkit-keygen.sh` (TEMPLATE.md fork checklist step 8) encrypts every
+ * user's logs to a key anyone with this repository can decrypt. Before this task the only
+ * protection was a paragraph of prose, and `.gitleaks.toml` allowlists that exact path, so
+ * overwriting it with a production key would also have gone unnoticed.
+ *
+ * Gated on `-PrequireRecipientKeyRotation` (the release workflow sets it) so a fork can
+ * still build release variants locally while it is trying things out.
+ *
+ * `BuiltInRecipientKey` is `internal`, so this reads the source file rather than the
+ * compiled class — a plain text parse of the `byteArrayOf(...)` literal, which is exactly
+ * what gets compiled.
+ */
+val verifyRecipientKeyRotation =
+    tasks.register("verifyRecipientKeyRotation") {
+        group = "verification"
+        description = "Fails when :logkit still uses the template's throwaway recipient public key."
+
+        val keySource = rootProject.file("logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey.kt")
+        inputs.file(keySource)
+        // SHA-256(SPKI DER)[0..3] of the template's committed throwaway keypair.
+        val templateKeyId = 0xa5eda67a.toInt()
+
+        doLast {
+            check(keySource.isFile) { "missing ${keySource.path}" }
+            val text = keySource.readText()
+            val literal =
+                Regex("""PUBLIC_KEY_SPKI_DER[^=]*=\s*byteArrayOf\(([^)]*)\)""", RegexOption.DOT_MATCHES_ALL)
+                    .find(text)
+                    ?.groupValues
+                    ?.get(1)
+                    ?: error("could not locate PUBLIC_KEY_SPKI_DER's byteArrayOf(...) in ${keySource.path}")
+            val der =
+                literal
+                    .split(',')
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .map { it.toByte() }
+                    .toByteArray()
+            check(der.isNotEmpty()) { "parsed an empty SPKI DER from ${keySource.path}" }
+            val digest = MessageDigest.getInstance("SHA-256").digest(der)
+            val keyId =
+                ((digest[0].toInt() and 0xFF) shl 24) or
+                    ((digest[1].toInt() and 0xFF) shl 16) or
+                    ((digest[2].toInt() and 0xFF) shl 8) or
+                    (digest[3].toInt() and 0xFF)
+            if (keyId == templateKeyId) {
+                throw GradleException(
+                    ":logkit still uses the template's throwaway recipient key " +
+                        "(keyId=0x%08x). ".format(templateKeyId) +
+                        "Every log this app writes would be decryptable with " +
+                        "logkit/keys/debug-private-key.pem, which is committed to this repository. " +
+                        "Run scripts/logkit-keygen.sh, paste the new public key into " +
+                        "BuiltInRecipientKey.kt, and delete logkit/keys/debug-private-key.pem. " +
+                        "See TEMPLATE.md fork checklist step 8.",
+                )
+            }
+            logger.lifecycle("[logkit] recipient key rotated (keyId=0x%08x)".format(keyId))
+        }
+    }
+
+// Only when asked for: `./gradlew :app:assembleRelease -PrequireRecipientKeyRotation`.
+// Wired into assembleRelease (not into `check`) because that is the moment a fork would
+// actually ship the key.
+// `assembleRelease` is created by AGP during afterEvaluate, so `tasks.named` at
+// configuration time would not find it. configureEach matches it whenever it appears.
+tasks.configureEach {
+    if (name == "assembleRelease" && providers.gradleProperty("requireRecipientKeyRotation").isPresent) {
+        dependsOn(verifyRecipientKeyRotation)
+    }
 }

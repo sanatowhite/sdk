@@ -15,6 +15,19 @@ logkit-private-*.pem
 logkit-public-*.der
 /logkit-keys/
 
-# 真实 Firebase 项目配置，只本地自测用——仓库里 app/google-services.json 必须保持占位，
-# 见该文件里的 _comment 说明。
+# 发布签名材料。本地（Signing.kt 读仓库根的 keystore.properties）和 CI
+# （.github/workflows/release.yml 往 $RUNNER_TEMP 写）都会产生这些名字，
+# 而 Android 的签名私钥一旦进了公开仓库就等于泄露——历史上它们一个都不在
+# 忽略列表里，`git add -A`（bootstrap.sh 也做这件事）就会把私钥和口令一起提交。
+keystore.properties
+release.keystore
+*.jks
+*.keystore
+
+# Firebase 客户端配置。仓库里 `app/google-services.json` 指向一个**真实的共享
+# demo 项目**（sanato-app-template，不是占位符 —— 见 TEMPLATE.md 和
+# .gitleaks.toml 里对应的说明）。它留在仓库里是为了让模板开箱能跑通，
+# 但 fork 方必须在发版前替换成自己的项目，否则全部用户的分析/崩溃数据以及
+# Email/Google/Phone 注册的账号都会落进模板作者管理的那个项目。
+# 自己的配置放这里，不要覆盖被跟踪的那份。
 /.local/

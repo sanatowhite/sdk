@@ -13,9 +13,15 @@ name: Generate Baseline Profile
 on:
   workflow_dispatch:
 
+# 显式收窄 + 只给需要提交 profile 的那个 job 写权限。
+permissions:
+  contents: read
+
 jobs:
   generate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # baseline profile 是构建输入，必须提交回库
     steps:
       - uses: actions/checkout@v4
 

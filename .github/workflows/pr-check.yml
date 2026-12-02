@@ -10,12 +10,78 @@ concurrency:
   group: pr-check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# 显式收窄。这个 workflow 的每个 job 都只读仓库：不写 artifact、不发 release、
+# 不 push。没有这个块时 job 继承仓库默认权限，而 `pull_request` 对**同仓库分支**
+# 的 PR 会给带写权限的 token —— 也就是说 PR 里的构建脚本（Gradle、任意 run: 步骤）
+# 能拿到一个可推送的 token。fork PR 本来就是只读，所以这条主要防的是"有 push
+# 权限的人开 PR"这一层，而那恰好是供应链上最该收敛的一层。
+permissions:
+  contents: read
+
 env:
   # JDK 17 统一——不是 21/26,原因见 gradle/gradle-daemon-jvm.properties 的注释
   # (JitPack 容器 + 本地 Homebrew + CI 三处都只保证有 17)。
   JAVA_VERSION: "17"
 
 jobs:
+  secret-scan:
+    name: secret-scan (gitleaks, full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 全历史：一个已经删掉的密钥仍然在历史里，仍然能用来解密/推送。
+          fetch-depth: 0
+      # 本地 lefthook 里的那条 gitleaks 只是第一道防线，而它依赖每个开发者
+      # 都装了 lefthook（本仓库的 .git/hooks 里其实什么都没装）。CI 必须有一条
+      # 不依赖本地环境的版本，否则 `git commit --no-verify`、网页端编辑、
+      # 没装钩子的机器全部绕过扫描。
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_CONFIG: .gitleaks.toml
+          # `detect`（而不是 protect --staged）：扫全历史与整个工作树。
+          GITLEAKS_ENABLE_SUMMARY: "true"
+
+  api-snapshot-guard:
+    name: api-snapshot-guard (only-additions, checked against base)
+    # `:module:apiCheck` compares the current public API against the snapshot **in the
+    # PR's own tree**. So "additive only" was never actually enforced: a PR that renames
+    # or deletes a public method and regenerates the snapshot in the same commit is green.
+    # This job is the missing half — it diffs the snapshots against the base branch and
+    # rejects any removed line unless the PR carries the `api-change` label (an intentional,
+    # reviewed break is allowed, silently shipping one is not).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reject removed API lines unless the PR is labelled api-change
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags origin "$BASE_REF":refs/remotes/origin/"$BASE_REF"
+          CHANGED=$(git diff --name-only "origin/$BASE_REF"...HEAD -- '*/api/*.api')
+          if [ -z "$CHANGED" ]; then
+            echo "no API snapshots changed"
+            exit 0
+          fi
+          echo "API snapshots changed:"; echo "$CHANGED"
+          case "${{ join(github.event.pull_request.labels.*.name, ',') }}" in
+            *api-change*) echo "::notice::api-change label present — removals allowed (reviewed break)."; exit 0 ;;
+          esac
+          REMOVED=$(git diff -U0 "origin/$BASE_REF"...HEAD -- '*/api/*.api' | grep -cE '^-[^-]' || true)
+          if [ "${REMOVED:-0}" -gt 0 ]; then
+            echo "::error::$REMOVED public API line(s) removed or changed across the snapshots."
+            git diff -U0 "origin/$BASE_REF"...HEAD -- '*/api/*.api' | grep -E '^-[^-]' | head -40
+            echo "::error::These modules promise additive-only public API. If breaking consumers is intended, add the 'api-change' label."
+            exit 1
+          fi
+          echo "additions only — OK"
+
   sdk-guard:
     name: sdk-guard (25 SDK modules)
     runs-on: ubuntu-latest

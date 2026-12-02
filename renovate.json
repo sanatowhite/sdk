@@ -3,6 +3,7 @@
   "extends": ["config:recommended"],
   "timezone": "Asia/Shanghai",
   "labels": ["dependencies"],
+  "pinDigests": true,
   "packageRules": [
     {
       "description": "Compose BOM alone, never bundled — it's the single most likely thing to break Roborazzi screenshot baselines (already happened once: M3 1.4.0 changed NavigationBarItem's active label color), needs its own PR + baseline re-record cycle.",

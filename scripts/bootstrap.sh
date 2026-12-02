@@ -182,6 +182,36 @@ for m in $ALL_PROTECTED_MODULES; do
   fi
 done
 
+# ── Step 3b: 签名材料与 logkit 收件方密钥（只告警，不阻断）──────────
+# 这两件事 bootstrap 做不了（一个要你的 keystore，一个要当场生成密钥对），
+# 但它们漏做的后果都一样：fork 带着模板的私有资产上线。所以至少在这里
+# 把它们变成退出前必须看见的两行，而不是只躺在 TEMPLATE.md 的第 8 步里。
+echo "==> Checking signing material is not going to be committed"
+for f in keystore.properties release.keystore; do
+  if ! git check-ignore -q "$f"; then
+    echo "⚠️  $f 未被 .gitignore 忽略——本仓库本该忽略它。请检查 .gitignore 是否被改动。"
+  fi
+done
+if [ -f keystore.properties ] && ! git check-ignore -q keystore.properties; then
+  echo "✗  keystore.properties 已存在且未被忽略：下一步的 'git add -A' 会把签名口令提交进去。"
+  rollback "refusing to stage an unignored keystore.properties — add it to .gitignore first."
+fi
+
+echo "==> Checking the :logkit recipient key was rotated"
+if [ -f logkit/keys/debug-private-key.pem ]; then
+  echo ""
+  echo "⚠️  :logkit 仍在用模板的 THROWAWAY 收件方密钥。"
+  echo "    那把私钥就在 logkit/keys/debug-private-key.pem（本仓库公开可读），"
+  echo "    也就是说你用户的所有日志，任何人拿到本仓库都能解。"
+  echo "    发版前必须做："
+  echo "      1) scripts/logkit-keygen.sh --out-dir ~/.logkit-keys"
+  echo "      2) 把输出的公钥贴进 logkit/src/main/java/io/sanato/logkit/BuiltInRecipientKey.kt"
+  echo "      3) 删除 logkit/keys/debug-private-key.pem"
+  echo "    没做的话，release 流水线会在 :app:verifyRecipientKeyRotation 上直接失败"
+  echo "    （-PrequireRecipientKeyRotation），本地 assembleRelease 不受影响。"
+  echo ""
+fi
+
 echo "==> Verifying :updatechecker and :logkit still reference their own package"
 for entry in "updatechecker:io.sanato.updatechecker" "logkit:io.sanato.logkit"; do
   dir="${entry%%:*}"

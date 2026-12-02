@@ -34,7 +34,7 @@ find ~/.m2/repository/com/github/sanatowhite/sdk -type f | sort   # eyeball the 
 ./gradlew verifyRoborazziDebug                        # screenshot baselines (fails if UI drifted)
 ./gradlew recordRoborazziDebug                        # re-record baselines after an intentional UI change
 ./gradlew detekt koverHtmlReport                      # advisory only, not gating
-./gradlew apiCheckAll                                 # binary-compatibility gate across every SDK module that has one (core-ui + Compose-heavy feature-* + :sdk-bom excluded, see build.gradle.kts)
+./gradlew apiCheckAll                                 # binary-compatibility gate across every SDK module that has one (core-ui + Compose-heavy feature-* + :sdk-bom excluded — see "Compatibility guarantees" below for what that exclusion costs)
 ./gradlew :updatechecker:apiDump                      # regenerate one module's API snapshot after an intentional (additive) change; :<module>:apiCheck/apiDump works for any module with sanato.api.check applied
 
 # Single test class
@@ -205,6 +205,28 @@ A release build must be structurally incapable of honouring a local override: `F
 
 Two of these plugins are pure additive mix-ins for publishing, not full library-module conventions: `sanato.android.library.published` (`maven-publish` + release single-variant + sources jar + POM metadata + group/version from `gradle/version.properties`) and `sanato.api.check` (`apiDump`/`apiCheck` tasks backed by `ApiSnapshotTask.kt`, a real incremental `DefaultTask`). Both are structurally incapable of adding a dependency or touching `defaultConfig`/`consumerProguardFiles` — that's the whole reason `:updatechecker` can apply them without violating its "no convention plugin" rule (see above). `:logkit` deliberately does **not** apply either — it isn't part of the published set (see "The five `:logkit` rules"), `sanato.android.library.published` wiring publishing it doesn't need doesn't make sense to apply, and its own hand-rolled `apiDump`/`apiCheck` tasks (`logkit/build.gradle.kts`) are a duplicate of the pre-`sanato.api.check` javap approach, kept independent on purpose per rule 3 below.
 
+### Compatibility guarantees, and where they stop
+
+`apiCheckAll` covers **26 of the 32** published/relevant modules. The gap is deliberate and
+documented, not an oversight, but it is a real risk that should be named rather than implied:
+
+| Module | Snapshot | Why / what it costs |
+|---|---|---|
+| 26 modules | yes | `:<module>:apiCheck` fails on any removal or signature change. |
+| `:core-ui`, `:feature-settings`, `:feature-feedback`, `:feature-licenses`, `:feature-update`, `:feature-auth` | **no** | javap cannot see Compose stability/recomposition contracts, so a javap snapshot would be a half-truth that also breaks on every Compose bump. Cost: **these six published AARs can lose or change a public symbol without any gate firing.** If that becomes unacceptable, the answer is a Compose-aware checker (metalava), not a javap snapshot bolted onto them. |
+| `:logkit` | yes (hand-rolled) | Duplicated from `:updatechecker`'s javap approach on purpose — applying `sanato.api.check` would violate its "no convention plugin" rule. Caveat: **javap cannot see Kotlin `internal`**, so a public→internal narrowing is invisible to the snapshot. `safemodekit`'s visibility is guarded by a `kotlin-reflect` test for the same reason; `:logkit` has no equivalent guard. |
+| `:sdk-bom` | n/a | Constraint-only, no code. |
+
+Two gates keep the "additive only" promise honest:
+
+- **`api-snapshot-guard`** (CI, `pr-check.yml`) diffs `*/api/*.api` against the **base branch**
+  and rejects removed lines unless the PR carries the `api-change` label. Without it,
+  `:<module>:apiCheck` is vacuous for the one case it exists to prevent: a PR may edit the
+  public signature *and* regenerate the snapshot, and `apiCheck` compares against the tree
+  it just changed.
+- **`./gradlew verifyModuleGraph`** also enforces that a publishable module never depends on
+  a non-publishable one, which is the other way a published POM can become unresolvable.
+
 ### Spotless and Kover treat `:logkit` differently from `:updatechecker`
 
 Root `build.gradle.kts` excludes `updatechecker/**` from spotless (avoiding a one-time reformat diff on already-published source) but does **not** exclude `logkit/**`/`tools/**` — `:logkit` is new code, so there's no churn to avoid, and it should be ktlint-clean from the first line. Both modules are excluded from the Kover aggregation for the same reason: aggregation requires applying the Kover plugin to the module, which would violate "no plugins beyond `com.android.library`."
@@ -216,6 +238,24 @@ Root `build.gradle.kts` excludes `updatechecker/**` from spotless (avoiding a on
 ### Signing
 
 `android.enableR8.fullMode` stays default (full mode). Debug/staging/release use different `applicationId` suffixes (`.debug`, `.staging`, none) so all three can be installed side by side on one device — this is what makes the update-check flow testable locally. Missing `keystore.properties` degrades to debug signing with a build-time warning rather than failing — don't make that a hard error, forks need `assembleRelease` to work out of the box.
+
+That tolerance is **opt-out for releases only**, via two Gradle properties that `.github/workflows/release.yml` sets and local builds don't:
+
+| Property | What it turns from silent-warning into hard-failure | Why it exists |
+|---|---|---|
+| `-PrequireReleaseSigning` | Release signing material missing/unreadable. | `store.file` used to be `../release.keystore` while the keystore was written to the repo root, so `rootProject.file()` resolved one directory too high, `Signing.kt` warned, and **every tagged release shipped signed with a fresh ephemeral debug key** — uninstallable as an update, while `apksigner verify` happily passed. The workflow additionally asserts the signer certificate is not `CN=Android Debug`. |
+| `-PrequireRecipientKeyRotation` | `:logkit` still using the template's throwaway recipient public key. | Its private half is committed at `logkit/keys/debug-private-key.pem`, so a fork that forgets `scripts/logkit-keygen.sh` encrypts every user's logs to a key anyone with this repo can decrypt. Gate: `:app:verifyRecipientKeyRotation`. |
+
+Both are also enforced in `scripts/bootstrap.sh` (as loud warnings plus a hard stop if it is
+about to stage an unignored `keystore.properties`) so a fork meets them before its first tag.
+
+Secret scanning is a required CI job (`secret-scan`, `gitleaks detect` over **full history**).
+`.gitleaks.toml` disables the `generic-api-key` rule on purpose — it matched parameter names,
+`Sec-WebSocket-Key:` headers and markdown table rows, and keeping it green would have forced
+exactly the mistake the previous config made: broad **path** allowlists (`app/proguard-rules.pro`
+and whole-file entries for two paths holding real key material). Every allowlist entry is now
+`^…$`-anchored to one exact firmware file. Real PEM keys are still caught by the `private-key`
+rule — that is what flagged `ios/Tests/Fixtures/golden-p256-private-key.pem`.
 
 ### Testing
 

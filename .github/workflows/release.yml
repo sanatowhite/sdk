@@ -7,10 +7,22 @@ on:
     tags:
       - "app-v*"
 
+# Explicit least privilege. Without this block the job inherits the repository
+# default, which can be read-write — and this job runs Gradle, i.e. arbitrary
+# build logic, with a token that can push to the repo.
+permissions:
+  contents: read
+
 jobs:
   release:
     name: Sign, publish, and push update JSON
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # softprops/action-gh-release uploads the APK
+    env:
+      # Signing material lives outside the working tree so it can never be
+      # picked up by `git add -A` or by any Gradle task that globs the repo.
+      KEYSTORE_DIR: ${{ runner.temp }}/signing
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +53,10 @@ jobs:
             echo "::error::RELEASE_KEYSTORE_BASE64 secret is not set — see docs/adr for what needs configuring before this workflow can run for real."
             exit 1
           fi
-          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > release.keystore
+          mkdir -p "$KEYSTORE_DIR"
+          chmod 700 "$KEYSTORE_DIR"
+          ( umask 077; echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_DIR/release.keystore" )
+          test -s "$KEYSTORE_DIR/release.keystore" || { echo "::error::decoded keystore is empty"; exit 1; }
 
       - name: Write keystore.properties
         env:
@@ -49,25 +64,53 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          cat > keystore.properties <<EOF
-          store.file=../release.keystore
+          # store.file must point at the file decoded above, by ABSOLUTE path.
+          # This used to be `../release.keystore`, which build-logic resolves
+          # against the repository root — i.e. one directory *above* it — so the
+          # file was never found, `Signing.kt` warned and fell back to the debug
+          # key, and every tagged release shipped debug-signed (a fresh ephemeral
+          # debug key per runner, so the next update could never be installed).
+          ( umask 077; cat > keystore.properties <<EOF
+          store.file=$KEYSTORE_DIR/release.keystore
           store.password=${STORE_PASSWORD}
           key.alias=${KEY_ALIAS}
           key.password=${KEY_PASSWORD}
           EOF
+          )
 
       - name: Assemble release APK
-        run: ./gradlew :app:assembleRelease --stacktrace
+        # `requireReleaseSigning` turns a silently-debug-signed release into a
+        # hard failure. Forking a template is fine with debug signing; shipping
+        # one is not.
+        # `requireRecipientKeyRotation` does the same for the :logkit recipient
+        # key: shipping with the template's throwaway key means every user's
+        # logs are decryptable by anyone holding this repository.
+        run: ./gradlew :app:assembleRelease -PrequireReleaseSigning -PrequireRecipientKeyRotation --stacktrace
 
-      - name: Verify the APK is actually signed
+      - name: Verify the APK is genuinely release-signed
         run: |
           APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
-          "$BUILD_TOOLS/apksigner" verify "$APK"
+          # `apksigner verify` only proves *a* signature is valid — a debug-signed
+          # APK passes it too. Print the certificate and assert it is not the
+          # well-known Android debug certificate.
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | tee certs.txt
+          if grep -qi "CN=Android Debug" certs.txt; then
+            echo "::error::release APK is signed with the Android debug key"
+            exit 1
+          fi
+          if ! grep -q "Signer #1 certificate SHA-256 digest" certs.txt; then
+            echo "::error::no signer certificate found in the release APK"
+            exit 1
+          fi
 
       - name: Shred the keystore
+        # `always()` does not run when a job is cancelled, so the explicit
+        # remove-all refs are not redundant.
         if: always()
-        run: shred -u release.keystore keystore.properties 2>/dev/null || true
+        run: |
+          shred -u "$KEYSTORE_DIR/release.keystore" keystore.properties 2>/dev/null || true
+          rm -f "$KEYSTORE_DIR/release.keystore" keystore.properties certs.txt 2>/dev/null || true
 
       - name: Generate release notes from changelog.json
         id: notes

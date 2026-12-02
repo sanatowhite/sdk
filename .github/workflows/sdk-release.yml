@@ -10,6 +10,10 @@ on:
       - "*.*.*"
       - "!app-v*"
 
+# 显式收窄：这个 workflow 只验证发布坐标并给 JitPack 打点，不写仓库。
+permissions:
+  contents: read
+
 env:
   JAVA_VERSION: "17"
   SDK_GROUP_PATH: com/github/sanatowhite/sdk

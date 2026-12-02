@@ -10,9 +10,15 @@ on:
         required: true
         default: "main"
 
+# 显式收窄 + 只给需要 push 回分支的那个 job 写权限。
+permissions:
+  contents: read
+
 jobs:
   record:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # 重录后 push 回 ${{ inputs.branch }}
     steps:
       - uses: actions/checkout@v4
         with:
