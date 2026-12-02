@@ -17,5 +17,8 @@ sealed class FlagsError(
      * [FlagsConfig.debugOverridesEnabled] is `false`. Nothing was changed.
      */
     class LocalOverridesDisabled :
-        FlagsError("Local flag overrides are disabled; construct Flags with FlagsConfig(debugOverridesEnabled = true).")
+        FlagsError(
+            "Local flag overrides are disabled; the override layer needs both " +
+                "FlagsConfig(debugOverridesEnabled = true) and FlagsConfig(isDebugBuild = { true }).",
+        )
 }

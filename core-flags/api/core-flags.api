@@ -146,6 +146,8 @@ public final class io.sanato.appkit.core.flags.Flags {
   public io.sanato.appkit.core.flags.Flags(java.util.List, io.sanato.appkit.core.flags.FlagCache, io.sanato.appkit.core.flags.FlagsConfig, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public io.sanato.appkit.core.flags.Flags(io.sanato.appkit.core.flags.FlagSource, io.sanato.appkit.core.flags.FlagCache, io.sanato.appkit.core.flags.FlagsConfig, kotlin.jvm.functions.Function0<java.lang.Long>);
   public io.sanato.appkit.core.flags.Flags(io.sanato.appkit.core.flags.FlagSource, io.sanato.appkit.core.flags.FlagCache, io.sanato.appkit.core.flags.FlagsConfig, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final kotlin.jvm.functions.Function0<java.lang.Boolean> isDebugBuild();
+  public final void setDebugBuild(kotlin.jvm.functions.Function0<java.lang.Boolean>);
   public final kotlinx.coroutines.flow.StateFlow<java.util.List<io.sanato.appkit.core.flags.FlagDiagnostic>> getDiagnostics();
   public final <T> T get(io.sanato.appkit.core.flags.Flag<T>);
   public final kotlinx.coroutines.flow.StateFlow<java.util.Map<java.lang.String, io.sanato.appkit.core.flags.FlagValue>> observe();

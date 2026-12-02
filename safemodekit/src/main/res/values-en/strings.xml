@@ -5,4 +5,7 @@
     <string name="safemode_grace_immediately">Immediately</string>
     <string name="safemode_grace_seconds">%d s</string>
     <string name="safemode_grace_minutes">%d min</string>
+    <!-- Recents label for the decoy page — see the Chinese default for why this cannot come
+         from the host's activity-alias. Override it with your decoy's display name. -->
+    <string name="appkit_safemode_decoy_label">Browser</string>
 </resources>

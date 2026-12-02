@@ -3,6 +3,7 @@ package io.sanato.appkit.safemode
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.fragment.app.FragmentActivity
 import java.util.Locale
 
@@ -15,6 +16,8 @@ import java.util.Locale
  * （可关 [isLockOnScreenOff]）后重新上锁。接入步骤见模块 README。
  */
 object SafeMode {
+    private const val TAG = "SafeMode"
+
     /** 暗号默认按住时长（毫秒）。 */
     const val DEFAULT_HOLD_DURATION_MS: Long = SafeModeSettings.DEFAULT_HOLD_MS
 
@@ -55,10 +58,35 @@ object SafeMode {
         enabled: Boolean,
     ) {
         val launcher = checkNotNull(SafeModeGate.launcher) { "call SafeMode.install() first" }
+        // Enabling a lock this device cannot authenticate would leave the only way back in
+        // being the hold gesture — "hold 0.8s and you are in" is no lock at all. Disabling is
+        // always allowed: refusing that could trap a user inside the decoy page.
+        //
+        // The return type stays Unit on purpose (changing it would break every compiled
+        // caller); use [canEnable] first if you want to explain the refusal in your own UI.
+        if (!EnablePolicy.allows(enabled, SafeModeAuthenticator.canAuthenticate(context))) {
+            Log.w(
+                TAG,
+                "refusing to enable safe mode: this device has no lock screen / biometrics " +
+                    "enrolled, so the hold gesture alone would open the app",
+            )
+            return
+        }
         SafeModePrefs.setEnabled(context, enabled)
         launcher.apply(context, decoy = enabled)
         if (enabled) SafeModeGate.lockNow()
     }
+
+    /**
+     * Whether [setEnabled] would actually take effect.
+     *
+     * `false` means the device has no secure lock screen (`KeyguardManager.isDeviceSecure`)
+     * and no enrolled biometric, so [setEnabled] refuses rather than creating a lock whose
+     * only key is a gesture anyone holding the phone can perform. Uses only Android APIs,
+     * so it is safe to call before [install].
+     */
+    @JvmStatic
+    fun canEnable(context: Context): Boolean = SafeModeAuthenticator.canAuthenticate(context)
 
     /** 当前暗号按住时长（毫秒）。 */
     @JvmStatic

@@ -25,6 +25,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
  * 宿主 manifest 的伪装入口 alias 用全名 `io.sanato.appkit.safemode.DecoyActivity` 指向这里；
  * 除此之外宿主不应直接启动或继承它。
  */
+private const val LOG_TAG = "SafeModeDecoy"
+
 class DecoyActivity : AppCompatActivity() {
     private lateinit var refresh: SwipeRefreshLayout
     private lateinit var web: WebView
@@ -80,6 +82,15 @@ class DecoyActivity : AppCompatActivity() {
 
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        // The decoy page is third-party content rendered inside a page this module presents
+        // as a browser. It never needs to read the app's private files or content providers,
+        // and both are `true` by default on older targetSdk levels.
+        web.settings.allowFileAccess = false
+        web.settings.allowContentAccess = false
+        web.settings.allowFileAccessFromFileURLs = false
+        web.settings.allowUniversalAccessFromFileURLs = false
+        // Android 13+: do not put the decoy in the recents thumbnail either.
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         web.webViewClient =
             object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -115,7 +126,18 @@ class DecoyActivity : AppCompatActivity() {
             },
         )
 
-        if (savedInstanceState == null) web.loadUrl(config.decoyUrl) else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) {
+            // Guard at the point of use, not only in the config's KDoc: a host can construct
+            // SafeModeConfig by hand, and `file://` here would render local files inside a
+            // page the user is told is a web browser.
+            if (DecoyUrl.isAllowed(config.decoyUrl)) {
+                web.loadUrl(config.decoyUrl)
+            } else {
+                android.util.Log.w(LOG_TAG, "decoyUrl is not an http(s) URL; refusing to load it")
+            }
+        } else {
+            web.restoreState(savedInstanceState)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

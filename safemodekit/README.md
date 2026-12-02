@@ -82,6 +82,54 @@ SafeMode.install(
 - 这个能力不会削弱"密码/指纹验证"这道门：进程被杀、手动上锁、从通知直达真实页面等路径
   仍然一律回到伪装页。
 
+## 安全边界：三条不能靠"记住"的规则
+
+这三条现在都有代码或资源兜着，不再只是文档里的一句话。
+
+### 1. 设备无法验证身份时，`setEnabled(true)` 会被拒绝
+
+`SafeMode.setEnabled(context, true)` 在 `KeyguardManager.isDeviceSecure == false` 且没有
+录入生物识别时**直接返回、不写入偏好**，并打一条 `Log.w`。理由很直接：这种设备上唯一
+的进门方式就是"在伪装页顶部按住 0.8 秒"，而那个动作任何拿到手机的人都会做 —— 那不叫锁。
+
+- 关掉永远允许（否则用户删掉锁屏后会被困在伪装页里）。
+- 想在 UI 里解释原因，先问 `SafeMode.canEnable(context)`。
+- 判定逻辑是纯函数 `EnablePolicy.allows(enabled, canAuthenticate)`，有 4 行真值表测试。
+
+### 2. 伪装页的 URL 只接受 http/https
+
+`SafeModeConfig.decoyUrl` 在**使用点**再校验一次（`DecoyUrl.isAllowed`），`file://`、
+`content://`、`javascript:`、`data:`、`https:example.com`（缺 `//` 的相对引用）全部拒绝，
+拒绝时不加载任何页面。WebView 另外显式关掉 `allowFileAccess` / `allowContentAccess` /
+`allowFileAccessFromFileURLs` / `allowUniversalAccessFromFileURLs` —— 这几个在旧 targetSdk
+上默认是开的。
+
+### 3. 最近任务里的名字必须是"伪装入口的名字"
+
+`SafeModeGate.redirectToDecoy()` 用**显式组件**启动 `DecoyActivity`，**不经过**宿主配的
+`activity-alias`，所以 alias 上的 `android:label` / `android:icon` 在那条路径上不生效。
+结果是：多任务卡片显示**真实 App 名 + 真实图标**，旁边却是浏览器页面 —— 伪装恰恰在它
+存在的那一刻失效。
+
+SDK 现在给 `DecoyActivity` 配了 `android:label="@string/appkit_safemode_decoy_label"`
+（中/英各一份，默认"浏览器 / Browser"）。**宿主应当在自己的 `values-<lang>` 里覆盖它**，
+写成跟你伪装入口一致的名称。图标在显式组件路径上无法用资源替换，这是当前实现的已知限制。
+
+### 历史任务缩略图
+
+`DecoyActivity` 在 API 33+ 调 `setRecentsScreenshotEnabled(false)`，不让伪装页进入缩略图。
+**但宿主自己的真实页面拦不住** —— 系统在 `finish()` 转场时可能已经抓过图。要彻底避免
+"交还手机后对方在多任务里看到刚才那一屏"，宿主需要给真实 Activity 加
+`WindowManager.LayoutParams.FLAG_SECURE`（可在 `SafeMode.install` 之后用
+`registerActivityLifecycleCallbacks` 统一加，`isDecoy` 为 false 时才加）。
+
+### 覆盖缺口（没有测试的部分）
+
+`SafeMode.canEnable` 需要真实 `KeyguardManager`，而 `:safemodekit` 刻意不引入 Robolectric
+（纯逻辑可离线测是这个模块的设计前提）。因此**只有判定函数**被测试覆盖，"读设备状态"
+那一层没有。清单文件里的 `android:label` 同样没有自动化断言 —— 它需要一个能解析
+合并后 manifest 的测试，属于 Robolectric/仪器测试范畴。
+
 ## 从宿主驱动并断言锁状态（测试 / 能力矩阵用）
 
 `SafeMode` 是 Android 侧的**门面**：它持有进程内唯一实例、把生命周期回调翻译成状态机事件。

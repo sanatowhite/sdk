@@ -7,6 +7,7 @@
             android:name="io.sanato.appkit.safemode.DecoyActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|keyboard|layoutDirection"
             android:exported="false"
+            android:label="@string/appkit_safemode_decoy_label"
             android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
     </application>
 </manifest>

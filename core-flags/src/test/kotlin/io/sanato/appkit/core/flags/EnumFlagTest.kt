@@ -70,6 +70,7 @@ class EnumFlagTest {
     fun aNonStringValueForAnEnumIsAWrongTypeNotAnUnknownName() =
         runTest {
             val flags = Flags(source = FakeFlagSource(), config = FlagsConfig(debugOverridesEnabled = true))
+            flags.isDebugBuild = { true }
             flags.setLocalOverride(id, FlagValue.Int(1))
 
             assertEquals(Theme.Light, flags.get(flag))

@@ -22,11 +22,32 @@ class AppInitializers
         @Eager private val eagerInitializers: Set<@JvmSuppressWildcards AppInitializer>,
         @Deferred private val deferredInitializers: Set<@JvmSuppressWildcards AppInitializer>,
     ) {
+        /**
+         * Each initializer runs isolated: one that throws is logged and skipped, and the rest
+         * still run. Startup order is already "one readable place" (see this class's KDoc);
+         * what it must additionally survive is one of those entries being broken, because a
+         * template ships a crash reporter and an ANR reaper that no host author wrote.
+         */
         fun runEager(application: Application) {
-            eagerInitializers.forEach { it.init(application) }
+            forEachIsolated(eagerInitializers, ::logFailure) { it.init(application) }
         }
 
         fun runDeferred(application: Application) {
-            deferredInitializers.forEach { it.init(application) }
+            forEachIsolated(deferredInitializers, ::logFailure) { it.init(application) }
+        }
+
+        private fun logFailure(
+            initializer: AppInitializer,
+            error: Throwable,
+        ) {
+            // `Log` rather than the module's own logging: :core-init has zero dependencies and
+            // must stay usable from `attachBaseContext`, before anything else exists.
+            runCatching {
+                android.util.Log.e(
+                    "AppInitializers",
+                    "initializer ${initializer::class.java.name} failed; continuing with the rest",
+                    error,
+                )
+            }
         }
     }

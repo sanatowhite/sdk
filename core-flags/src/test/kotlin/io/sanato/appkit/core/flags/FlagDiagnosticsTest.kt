@@ -42,6 +42,7 @@ class FlagDiagnosticsTest {
             val source = FakeFlagSource()
             source.alwaysReturn(mapOf(id to FlagValue.Bool(true)))
             val flags = Flags(source, cache, FlagsConfig(debugOverridesEnabled = true))
+            flags.isDebugBuild = { true }
             flags.refresh()
             flags.setLocalOverride(id, FlagValue.Bool(false))
 
@@ -58,6 +59,7 @@ class FlagDiagnosticsTest {
     fun aLayerThatStartsDecodingAgainDropsItsOwnDiagnostic() =
         runTest {
             val flags = Flags(source = FakeFlagSource(), config = FlagsConfig(debugOverridesEnabled = true))
+            flags.isDebugBuild = { true }
             flags.setLocalOverride(id, FlagValue.String("not an int"))
             assertEquals(4, flags.get(flag))
             assertTrue(flags.diagnostics.value.any { it.layer == Layer.LocalOverride })
@@ -72,6 +74,7 @@ class FlagDiagnosticsTest {
     fun repeatedReadsOfTheSameBadValueKeepOneEntry() =
         runTest {
             val flags = Flags(source = FakeFlagSource(), config = FlagsConfig(debugOverridesEnabled = true))
+            flags.isDebugBuild = { true }
             flags.setLocalOverride(id, FlagValue.Bool(true))
 
             repeat(5) { assertEquals(4, flags.get(flag)) }
@@ -83,6 +86,7 @@ class FlagDiagnosticsTest {
     fun diagnosticsStayBoundedEvenWithManyDistinctFlags() =
         runTest {
             val flags = Flags(source = FakeFlagSource(), config = FlagsConfig(debugOverridesEnabled = true))
+            flags.isDebugBuild = { true }
             repeat(100) { index ->
                 flags.setLocalOverride("flag_$index", FlagValue.Bool(true))
                 assertEquals(0, flags.get(IntFlag("flag_$index", defaultValue = 0)))
@@ -101,6 +105,7 @@ class FlagDiagnosticsTest {
     fun wrongTypeNeverThrowsAndIsNeverCoerced() =
         runTest {
             val flags = Flags(source = FakeFlagSource(), config = FlagsConfig(debugOverridesEnabled = true))
+            flags.isDebugBuild = { true }
             val cases: List<Triple<Flag<*>, FlagValue, Any>> =
                 listOf(
                     Triple(BoolFlag("b", defaultValue = false), FlagValue.String("true"), false),

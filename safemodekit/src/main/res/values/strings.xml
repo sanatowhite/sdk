@@ -6,4 +6,12 @@
     <string name="safemode_grace_immediately">立即</string>
     <string name="safemode_grace_seconds">%d 秒</string>
     <string name="safemode_grace_minutes">%d 分钟</string>
+    <!--
+      「最近任务」里伪装页显示的名字。它必须和伪装页**看起来**是什么一致，而不是和 App 是
+      什么一致：SafeModeGate.redirectToDecoy() 用显式组件启动 DecoyActivity，不经过宿主的
+      activity-alias，所以宿主配的 alias 标签在这里不生效。没有这条时，最近任务卡片会显示
+      真实 App 名 + 真实图标，旁边却是浏览器页面——伪装恰恰在它存在的那个瞬间失效。
+      宿主应当在自己的 values 里覆盖成伪装入口的名字。
+    -->
+    <string name="appkit_safemode_decoy_label">浏览器</string>
 </resources>

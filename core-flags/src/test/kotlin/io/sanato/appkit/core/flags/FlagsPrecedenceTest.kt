@@ -1,7 +1,9 @@
 package io.sanato.appkit.core.flags
 
+import io.sanato.appkit.core.common.AppResult
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,7 +22,7 @@ class FlagsPrecedenceTest {
             val source = FakeFlagSource()
             source.alwaysReturn(mapOf(id to FlagValue.Int(2)))
             val flags = Flags(source, cache, FlagsConfig(debugOverridesEnabled = true))
-
+            flags.isDebugBuild = { true }
             flags.refresh()
             assertEquals("remote beats cache", 2, flags.get(flag))
 
@@ -72,7 +74,11 @@ class FlagsPrecedenceTest {
     @Test
     fun describeOverridesReportsExactlyWhatWasPinned() =
         runTest {
-            val flags = Flags(source = FakeFlagSource(), config = FlagsConfig(debugOverridesEnabled = true))
+            val flags =
+                Flags(
+                    source = FakeFlagSource(),
+                    config = FlagsConfig(debugOverridesEnabled = true),
+                ).also { it.isDebugBuild = { true } }
 
             flags.setLocalOverride("a", FlagValue.Bool(true))
             flags.setLocalOverride("b", FlagValue.String("dark"))
@@ -84,4 +90,39 @@ class FlagsPrecedenceTest {
             flags.clearLocalOverride("a")
             assertEquals(mapOf("b" to FlagValue.String("dark")), flags.describeOverrides())
         }
+
+    // ── release-safety gate ──────────────────────────────────────────────
+
+    @Test
+    fun releaseBuildCannotHonourALocalOverride() {
+        // The point of this gate: `debugOverridesEnabled = true` alone must not be enough.
+        // A host that leaves a debug panel wired into `src/main`, or a variant that forgets
+        // to flip the boolean, would otherwise let anyone who can reach that panel rewrite
+        // remote-controlled behaviour — which is the one thing :core-flags exists to prevent.
+        val releaseBuild = Flags(config = FlagsConfig(debugOverridesEnabled = true))
+        releaseBuild.isDebugBuild = { false }
+
+        val result = releaseBuild.setLocalOverride(id, FlagValue.Int(99))
+        assertTrue("setLocalOverride must fail in a release build", result is AppResult.Failure)
+        assertEquals("the override must not be readable", 4, releaseBuild.get(flag))
+    }
+
+    @Test
+    fun debugBuildStillHonoursALocalOverride() {
+        // Positive control for the test above: without it, deleting the override layer
+        // altogether would make the release test pass too.
+        val debugBuild = Flags(config = FlagsConfig(debugOverridesEnabled = true))
+        debugBuild.isDebugBuild = { true }
+
+        debugBuild.setLocalOverride(id, FlagValue.Int(99))
+        assertEquals(99, debugBuild.get(flag))
+    }
+
+    @Test
+    fun theGateDefaultsToRefusingOverrides() {
+        // A host that upgrades without wiring `isDebugBuild` must land on the safe side.
+        val notWired = Flags(config = FlagsConfig(debugOverridesEnabled = true))
+        // deliberately not wired
+        assertTrue(notWired.setLocalOverride(id, FlagValue.Int(99)) is AppResult.Failure)
+    }
 }

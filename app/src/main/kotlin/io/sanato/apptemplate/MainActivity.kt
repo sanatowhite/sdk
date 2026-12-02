@@ -191,6 +191,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyIntent(intent: Intent?) {
         if (intent == null) return
+        // `MainActivity` is the LAUNCHER entry point, so it is exported by necessity and any
+        // app on the device can start it with extras of its choosing. `demoRunAll` is not a
+        // harmless hint: it starts a loopback HTTP server, writes into filesDir /
+        // externalFilesDir, kicks off a 1 MiB download, raises a foreground-service
+        // notification and rewrites safe-mode preferences. Gate it on the build type — the
+        // driver script only ever runs debug builds, so nothing is lost.
+        if (!BuildConfig.DEBUG) return
         currentTab.value = DemoTab.fromKey(intent.getStringExtra(DemoIntentExtras.TAB))
         if (intent.getBooleanExtra(DemoIntentExtras.RUN_ALL, false)) {
             capabilitiesViewModel.runAll()

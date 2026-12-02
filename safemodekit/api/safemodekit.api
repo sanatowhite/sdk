@@ -5,6 +5,25 @@ public final class io.sanato.appkit.safemode.DecoyActivity extends androidx.appc
 }
 
 
+Compiled from "DecoyActivity.kt"
+public final class io.sanato.appkit.safemode.DecoyActivityKt {
+}
+
+
+Compiled from "SafeModePolicies.kt"
+public final class io.sanato.appkit.safemode.DecoyUrl {
+  public static final io.sanato.appkit.safemode.DecoyUrl INSTANCE;
+  public final boolean isAllowed(java.lang.String);
+}
+
+
+Compiled from "SafeModePolicies.kt"
+public final class io.sanato.appkit.safemode.EnablePolicy {
+  public static final io.sanato.appkit.safemode.EnablePolicy INSTANCE;
+  public final boolean allows(boolean, boolean);
+}
+
+
 Compiled from "HoldToUnlockDetector.kt"
 public final class io.sanato.appkit.safemode.HoldToUnlockDetector {
   public io.sanato.appkit.safemode.HoldToUnlockDetector(float, long);
@@ -30,6 +49,7 @@ public final class io.sanato.appkit.safemode.SafeMode {
   public static final boolean isEnabled(android.content.Context);
   public static final void onKeepAliveRequiredChanged(android.content.Context);
   public static final void setEnabled(android.content.Context, boolean);
+  public static final boolean canEnable(android.content.Context);
   public static final long holdDurationMs(android.content.Context);
   public static final void setHoldDurationMs(android.content.Context, long);
   public static final long gracePeriodMs(android.content.Context);

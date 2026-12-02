@@ -60,3 +60,21 @@ class MyApp : Application() {
 
 - **不要**用 `androidx.startup:startup-runtime` 替代这套编排——它自己注册一个 `ContentProvider`,会污染 `FirstFrame` 正要测量的启动窗口。
 - **不要**在具体 `AppInitializer` 实现里调用 `registerActivityLifecycleCallbacks` 或任何形式的自注册——执行顺序应该是 `AppInitializers` 这一处可读的代码,不是散落在各处的副作用。
+
+## 一个初始化器抛异常不会拖垮启动
+
+`AppInitializers.runEager` / `runDeferred` 逐个隔离：某个初始化器抛异常时记一条
+`Log.e` 然后继续跑后面的，而不是让整条启动链在它那里断掉。
+
+优先级：模板默认带崩溃上报与 ANR 抓取，这两类代码的初始化本来就最容易碰到设备差异
+（比如 ANR trace 超过 64 KiB、某个 provider 在个别 ROM 上不可用）。"崩溃上报的初始化
+器自己崩了"这个场景必须不能把 App 一起带走。
+
+隔离是 `catch (Throwable)` 而不是 `catch (Exception)`：真正常见的失败是
+`StackOverflowError`（深层解析）与 `OutOfMemoryError`（按头部字段分配的缓冲）。
+
+实现是 `forEachIsolated(items, onError, block)`，刻意参数化成 `(T) -> Unit`，所以这条
+规则用纯 JVM 测试就能钉住，不需要 Robolectric。
+
+被吞掉的异常只进 logcat。要求"启动失败必须可见"的宿主应当在自己的初始化器里先上报
+再抛出 —— 抛出会被记下来，不会静默。

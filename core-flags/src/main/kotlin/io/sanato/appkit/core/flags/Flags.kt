@@ -44,6 +44,34 @@ class Flags(
         clock: () -> Long = System::currentTimeMillis,
     ) : this(listOf(source), cache, config, clock)
 
+    /**
+     * Whether the local-override layer is live **right now**.
+     *
+     * Both halves are required: [FlagsConfig.debugOverridesEnabled] says the host wants
+     * overrides, [FlagsConfig.isDebugBuild] says this binary is allowed to have them. The
+     * second is not redundant — the first is one boolean a host sets in whichever source
+     * set it is editing, so without the second "release builds pass false" is a code
+     * review convention rather than a mechanism.
+     */
+    private val overridesActive: Boolean
+        get() = config.debugOverridesEnabled && isDebugBuild()
+
+    /**
+     * Whether *this build* is a debug build. The local-override layer is live only while
+     * this is `true` **and** [FlagsConfig.debugOverridesEnabled] is `true`.
+     *
+     * Why a property and not a constructor parameter: adding one would remove
+     * `FlagsConfig(boolean, long)` and change `copy`'s signature, and this repository
+     * enforces additive-only public API (`apiCheck`). A body property is a pure addition.
+     *
+     * Wire it from the build type, e.g. `flags.isDebugBuild = { BuildConfig.DEBUG }`,
+     * right after construction and before the first [get]. The default is `{ false }`
+     * deliberately: a host that upgrades without wiring it loses its overrides
+     * **immediately in development** (loud, cheap) instead of silently keeping a remotely
+     * controlled flag locally editable in production (quiet, expensive).
+     */
+    var isDebugBuild: () -> Boolean = { false }
+
     /** Serializes refreshes so a concurrent pair cannot interleave their cache writes. */
     private val mutex = Mutex()
 
@@ -88,7 +116,7 @@ class Flags(
      * whatever the last [refresh] left in memory is what it reads.
      */
     fun <T> get(flag: Flag<T>): T {
-        if (config.debugOverridesEnabled) {
+        if (overridesActive) {
             resolve(flag, Layer.LocalOverride, overrides[flag.id])?.let { return it }
         }
         resolve(flag, Layer.Remote, remote[flag.id])?.let { return it }
@@ -186,7 +214,7 @@ class Flags(
     fun describeOverrides(): Map<String, FlagValue> = overrides
 
     private fun overridesDisabledOrNull(): AppResult<Unit>? =
-        if (config.debugOverridesEnabled) {
+        if (overridesActive) {
             null
         } else {
             AppResult.Failure(FlagsError.LocalOverridesDisabled())
@@ -316,7 +344,7 @@ class Flags(
 
     private fun currentLayer(): Layer =
         when {
-            config.debugOverridesEnabled && overrides.isNotEmpty() -> Layer.LocalOverride
+            overridesActive && overrides.isNotEmpty() -> Layer.LocalOverride
             remote.isNotEmpty() -> Layer.Remote
             cacheLayer.isNotEmpty() -> Layer.Cache
             else -> Layer.Defaults
@@ -327,7 +355,7 @@ class Flags(
             buildMap {
                 putAll(cacheLayer)
                 putAll(remote)
-                if (config.debugOverridesEnabled) putAll(overrides)
+                if (overridesActive) putAll(overrides)
             }
         effectiveValues.value = merged
     }

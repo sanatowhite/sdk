@@ -14,3 +14,9 @@ android {
 
 // 零内部模块依赖：AppInitializer/AppInitializers/FirstFrame 只用 javax.inject +
 // Android framework 类型，不需要 core-common 的任何类型。
+
+dependencies {
+    // JVM-only: the isolation helper is deliberately parameterized over `(T) -> Unit` so the
+    // rule can be tested without an Application instance or Robolectric.
+    testImplementation(libs.junit4)
+}

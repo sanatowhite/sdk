@@ -41,6 +41,7 @@ class FlagsObserveTest {
             val source = FakeFlagSource()
             source.alwaysReturn(mapOf(id to FlagValue.Bool(true)))
             val flags = Flags(source = source, config = FlagsConfig(debugOverridesEnabled = true))
+            flags.isDebugBuild = { true }
             val emitted = mutableListOf<Map<String, FlagValue>>()
             val collection = backgroundScope.launch { flags.observe().toList(emitted) }
 

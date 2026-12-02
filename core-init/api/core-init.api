@@ -29,3 +29,9 @@ public final class io.sanato.appkit.core.init.FirstFrame {
 }
 
 
+Compiled from "Isolation.kt"
+public final class io.sanato.appkit.core.init.IsolationKt {
+  public static final <T> void forEachIsolated(java.util.Collection<? extends T>, kotlin.jvm.functions.Function2<? super T, ? super java.lang.Throwable, kotlin.Unit>, kotlin.jvm.functions.Function1<? super T, kotlin.Unit>);
+}
+
+
