@@ -20,12 +20,31 @@ import java.security.PrivateKey
  *    fails (a [SecurityException], reported as an empty archive).
  *  - Records come back in **`seq` order across all files** — `seq` is the only
  *    total order in the format. Timestamps are for display only and may run
- *    backwards (see `logkit/README.md`, "五条不可动摇的格式不变量" #5).
+ *    backwards (see `logkit/README.md`, "五条不可动摇的格式不变量" #5). Note
+ *    `seq` is *per process*: with more than one `processTag` in the directory the
+ *    order is per-process, which is also why [LogArchive.seqGaps] is grouped by
+ *    tag.
  *  - Authentication failures are per frame, not per file: one bad frame drops
  *    that frame and keeps its neighbours alive.
  *  - A wrong key is reported as [LogFileStatus.KEY_MISMATCH] on the affected
  *    files — never as an "empty archive", which would look like "nothing was
  *    ever logged".
+ *  - [LogArchive.incompleteFinalFrameBytes] (a half-written last frame) and
+ *    [LogArchive.damagedTailBytes] (bytes after the last frame that are not a
+ *    frame prefix) are **different diagnostics**, because only the first is
+ *    what a killed process produces. Do not collapse them back into one number.
+ *  - [LogArchive.seqGaps] is the only in-file witness of removed bytes, and it
+ *    is a **lead, not a verdict**: ordinary queue-overflow drops leave the same
+ *    hole. It is computed per [LogFileReport.processTag] (`seq` restarts at 0
+ *    in every process), which is also why the `seq` order this class returns is
+ *    per-process, not global, when a directory holds several `processTag`s.
+ *  - **These diagnostics cannot see a whole file being deleted.** A standalone
+ *    `.logkit` file has no external anchor — nothing outside it records how many
+ *    records it should contain, and no signature chain links it to its
+ *    neighbours — so deleting the newest file (or the only one) is
+ *    indistinguishable from it never having existed. What the reader can do is
+ *    "bytes trimmed *inside* a surviving file", plus the rotation-boundary case
+ *    where two surviving files leave a `seq` hole between them.
  *  - Rotation, deletion and live tailing are deliberately **not** here. This
  *    reads a snapshot of the directory; a writer appending to the newest file
  *    concurrently may make that one file report a truncated tail.
@@ -133,6 +152,9 @@ public class LogReader(
                 resyncs = decoded?.resyncs ?: 0,
                 authFailures = decoded?.authFailures ?: 0,
                 truncatedTailBytes = decoded?.truncatedTailBytes ?: 0,
+                incompleteFinalFrameBytes = decoded?.incompleteFinalFrameBytes ?: 0,
+                damagedTailBytes = decoded?.damagedTailBytes ?: 0,
+                processTag = decoded?.processTag ?: (LogFileNaming.parse(file.name)?.processTag ?: ""),
             )
         return report to fileRecords
     }
@@ -173,16 +195,62 @@ public enum class LogFileStatus {
 }
 
 /** What one file contributed: its size on disk plus the recovery diagnostics of the read. */
-public class LogFileReport(
-    public val name: String,
-    public val fileSeq: Long,
-    public val status: LogFileStatus,
-    public val recordCount: Int,
-    public val sizeBytes: Long,
-    public val resyncs: Int,
-    public val authFailures: Int,
-    public val truncatedTailBytes: Int,
-)
+public class LogFileReport
+    @JvmOverloads
+    public constructor(
+        public val name: String,
+        public val fileSeq: Long,
+        public val status: LogFileStatus,
+        public val recordCount: Int,
+        public val sizeBytes: Long,
+        public val resyncs: Int,
+        public val authFailures: Int,
+        /** Bytes at the tail no frame covered: [incompleteFinalFrameBytes] + [damagedTailBytes]. */
+        public val truncatedTailBytes: Int,
+        /**
+         * Bytes of the final frame that were never written — the app was killed mid-write (or the
+         * writer is appending to this file right now). Expected, not evidence of tampering.
+         */
+        public val incompleteFinalFrameBytes: Int = 0,
+        /**
+         * Bytes after the last readable frame that are **not a prefix of a frame**: the 40 bytes
+         * at that offset failed their header CRC and no later valid frame was found. A partial
+         * `write()` cannot produce that shape, so this is the "bytes were removed or rewritten"
+         * bucket — report it differently from [incompleteFinalFrameBytes].
+         */
+        public val damagedTailBytes: Int = 0,
+        /**
+         * The `processTag` from the file header — which process wrote this file. Falls back to the
+         * name when the header is unusable.
+         *
+         * It matters for [LogArchive.seqGaps]: every process has its **own** `seq` sequence, so a
+         * hole is only meaningful inside one tag.
+         */
+        public val processTag: String = "",
+    )
+
+/**
+ * One hole in a `seq` sequence — see [LogArchive.seqGaps] for what a hole does and does not prove.
+ *
+ * The missing numbers are exactly `previousSeq + 1 … nextSeq - 1`, so
+ * [missingCount] is `nextSeq - previousSeq - 1`.
+ */
+public class SeqGap internal constructor(
+    /** Which process's sequence this hole belongs to (see [LogFileReport.processTag]). */
+    public val processTag: String,
+    /** The highest `seq` that is present before the hole. */
+    public val previousSeq: Long,
+    /** The lowest `seq` that is present after the hole. */
+    public val nextSeq: Long,
+    /** File the record after the hole came from — a hole can span a rotation boundary. */
+    public val resumedInFile: String,
+) {
+    /** How many `seq` values are missing: `nextSeq - previousSeq - 1`. */
+    public val missingCount: Long get() = nextSeq - previousSeq - 1
+
+    override fun toString(): String =
+        "seq $previousSeq→$nextSeq ($missingCount missing) in $processTag, resumed in $resumedInFile"
+}
 
 /**
  * Result of [LogReader.read] — records first, diagnostics alongside them.
@@ -207,8 +275,99 @@ public class LogArchive internal constructor(
     /** Frame-header CRC failures that were recovered by scanning forward for the next frame. */
     public val resyncs: Int get() = files.fold(0) { acc, file -> acc + file.resyncs }
 
-    /** Bytes of an incomplete final frame (the app was killed mid-write, or the file is still being appended). */
-    public val truncatedTailBytes: Long get() = files.fold(0L) { acc, file -> acc + file.truncatedTailBytes }
+    /**
+     * Bytes at the tail of a file that no frame covers — kept as the sum of
+     * [incompleteFinalFrameBytes] and [damagedTailBytes] for callers that only want
+     * "how much could not be read". Prefer the two specific counters: they answer *why*.
+     */
+    public val truncatedTailBytes: Long
+        get() = files.fold(0L) { acc, file -> acc + file.truncatedTailBytes }
+
+    /**
+     * Bytes of the **last, never-finished frame** across the archive — the benign half of
+     * [truncatedTailBytes]: the process was killed (or is still writing) mid-append.
+     *
+     * How a host should present it: "the last N bytes were never finished being written; the
+     * records before them are complete." Nothing to act on.
+     */
+    public val incompleteFinalFrameBytes: Long
+        get() = files.fold(0L) { acc, file -> acc + file.incompleteFinalFrameBytes }
+
+    /**
+     * Bytes past the last readable frame that **cannot be a half-written frame** — the frame
+     * header at that offset failed its CRC and no later valid frame was found.
+     *
+     * How a host should present it, and why it is not the same as
+     * [incompleteFinalFrameBytes]: a truncated append always leaves a well-formed frame header
+     * (the writer hands one contiguous `header ‖ payload` array to a single `write()`), so bytes
+     * that are not a frame prefix at all mean the region was **cut out or rewritten** — this
+     * archive was edited after the fact, or the transfer that produced it lost bytes unevenly.
+     * Worth surfacing as "this log may have been tampered with", never as "the app was killed".
+     *
+     * ⚠️ What neither counter can see: a **whole file** removed from the directory. There is no
+     * external anchor — no signed count, no signature chain, no cross-file manifest — so a
+     * `.logkit` file deleted wholesale (in particular the newest one, or the only one) leaves no
+     * trace here. These diagnostics cover "bytes trimmed *inside* a file", not deletion of a file.
+     * [seqGaps] is the one partial exception: a hole between two files that both survived is
+     * visible because `seq` keeps increasing across rotation.
+     */
+    public val damagedTailBytes: Long
+        get() = files.fold(0L) { acc, file -> acc + file.damagedTailBytes }
+
+    /**
+     * Holes in the `seq` sequence: places where the records present skip over one or more
+     * sequence numbers. Empty for a continuous archive.
+     *
+     * Computed **per [LogFileReport.processTag]**, because `seq` is a per-process counter
+     * (`AtomicLong(0)` at install time) — two processes writing into one directory produce two
+     * interleaved number lines, not one, so a cross-process comparison would report a hole
+     * everywhere. Within one tag, a hole means one of:
+     *
+     *  - **frames were lost from this file** — a frame removed whole (nothing else in the format
+     *    notices: the remaining frames are all individually authentic), a frame dropped by an
+     *    authentication failure (see [authenticationFailures]), or bytes cut out between frames;
+     *  - **records were dropped before they were ever written** — normally because the caller's
+     *    queue was full (`LogKit.droppedRecordCount()` is the authority; the writer consumes the
+     *    `seq` even when the enqueue fails, so a drop leaves a real hole);
+     *  - **the archive was rotated/evicted and the missing file is gone** — an evicted file in the
+     *    middle of a sequence leaves its range missing.
+     *
+     * So a hole is a **lead, not a verdict**: it is the only in-file evidence of removed bytes,
+     * and it is equally what ordinary log loss looks like. Order is by [SeqGap.nextSeq].
+     */
+    public val seqGaps: List<SeqGap> = computeSeqGaps()
+
+    /** Total number of `seq` values missing across [seqGaps] — "N records are not in this archive". */
+    public val missingRecordCount: Long = seqGaps.fold(0L) { acc, gap -> acc + gap.missingCount }
+
+    /**
+     * Walks the archive per `processTag` and records where `seq` skips.
+     *
+     * One pass over `(tag, seq)`-sorted records rather than a nested loop per file: [records] is
+     * already sorted by `seq`, but a stable per-tag sort is what makes the comparison sound when
+     * two processes interleave their own number lines in one directory.
+     */
+    private fun computeSeqGaps(): List<SeqGap> {
+        if (records.isEmpty()) return emptyList()
+        val tagByFile = files.associate { it.name to it.processTag }
+        val ordered =
+            records
+                .map { it to (tagByFile[it.sourceFile] ?: "") }
+                .sortedWith(compareBy({ it.second }, { it.first.seq }))
+
+        val gaps = ArrayList<SeqGap>()
+        var previousSeq = Long.MIN_VALUE
+        var previousTag: String? = null
+        for ((record, tag) in ordered) {
+            if (tag == previousTag && record.seq > previousSeq + 1) {
+                gaps.add(SeqGap(tag, previousSeq, record.seq, record.sourceFile))
+            }
+            previousSeq = record.seq
+            previousTag = tag
+        }
+        gaps.sortWith(compareBy({ it.nextSeq }, { it.processTag }))
+        return gaps
+    }
 
     /** Files encrypted to a different key. Non-zero means "use the other private key", not "empty log". */
     public val keyMismatches: Int get() = files.count { it.status == LogFileStatus.KEY_MISMATCH }
