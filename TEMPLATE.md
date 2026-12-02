@@ -45,7 +45,7 @@ This is a checklist and reference for people who forked `android-app-template` (
 iOS 侧是仓库根上那个独立的 SPM 包（target 分散在各模块的 `ios/` 里），Android 的 `bootstrap.sh` **不碰它**（两半零耦合，这是刻意的）。所以 fork 之后要单独做四件事：
 
 1. **改部署目标**（如果你不跟 iOS 27）：`Package.swift` 的 `platforms: [.iOS(.v27)]`。`.iOS(.v27)` 这个 typed 写法
-   要求 `swift-tools-version:6.4`（本仓库就是），所以降部署目标时记得把 tools-version 一起降，否则 manifest
+   要求 `swift-tools-version >= 6.0`（本仓库用的是 6.0 + 字符串形式的 `.iOS("27.0")`，这样 GitHub 的 `macos-latest`（Swift 6.3.3）也能解析——typed 的 `.iOS(.v27)` 要 6.4，会把整个包锁死在最新 Xcode 上），所以降部署目标时记得把 tools-version 一起降，否则 manifest
    编不过。整包已经是 **Swift 6 语言模式**（`swiftLanguageModes: [.v6]`），别为了绕开并发错误再加 `.v5` 覆盖
    —— 真迁移已经做完了，覆盖加回去只会让下一个人以为还有一半没迁（ADR 0017 的 1b 条）。
 2. **换 logkit 收件方密钥**：`swift tools/logkit-keygen.swift --out-dir ~/.your-keys`，把公钥贴进

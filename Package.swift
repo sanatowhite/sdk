@@ -1,4 +1,4 @@
-// swift-tools-version:6.4
+// swift-tools-version:6.0
 import PackageDescription
 
 // SanatoAppKit — the iOS mirror of this repository's Android SDK module graph.
@@ -11,8 +11,14 @@ import PackageDescription
 // supports the current iOS release, mirroring how the Android half sets `targetSdk` to the
 // newest API level instead of carrying a compat matrix.
 //
-// `swift-tools-version:6.4` buys the modern manifest API — the typed `.iOS(.v27)` platform
-// below, and per-target `path:` pointing into each module's own `ios/` directory.
+// `swift-tools-version:6.0`, not 6.4: the newer tools version is what buys the *typed*
+// `.iOS(.v27)` platform case, but it also makes the package unparseable on any toolchain older
+// than the one that ships it — GitHub's `macos-latest` runner is on Swift 6.3.3, and CI caught
+// exactly that (`package 'sdk' is using Swift tools version 6.4.0 but the installed version is
+// 6.3.3`). The string form `.iOS("27.0")` has the same meaning and works from tools 5.x on, so
+// the package stays buildable on whatever Xcode the runner happens to have. Swift 6 *language*
+// mode below does not depend on the tools version being 6.4 — `swiftLanguageModes` exists since
+// 6.0.
 //
 // The package compiles in **Swift 6 language mode** (`swiftLanguageModes: [.v6]` at the bottom).
 // That was a real migration, not a flag: 24 library + 24 test targets were audited for
@@ -28,7 +34,8 @@ import PackageDescription
 let package = Package(
     name: "SanatoAppKit",
     platforms: [
-        .iOS(.v27),
+        // String form on purpose — see the note at the top about tools 6.0 vs `.iOS(.v27)`.
+        .iOS("27.0"),
         .macOS(.v13),
     ],
     products: [

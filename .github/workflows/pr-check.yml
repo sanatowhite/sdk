@@ -112,7 +112,7 @@ jobs:
           echo "additions only — OK"
 
   sdk-guard:
-    name: sdk-guard (25 SDK modules)
+    name: sdk-guard (SDK modules)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -8,7 +8,7 @@
 
 **不是**：不是可以直接丢进 App Store 的完整 app。这里没有 `@main`、没有 target、没有 Info.plist、没有签名配置——这些属于 fork 出来的宿主 app，跟 Android 侧 `:app` 与 SDK 的关系完全一样（见 [ADR 0008](../docs/adr/0008-sdk-publishing-architecture.md)）。
 
-**平台要求**：部署目标 **iOS 27.0**（`.iOS(.v27)`，`swift-tools-version:6.4`），和 Android 侧把 `targetSdk` 顶到最新 API level 的思路一致——这套脚手架只支持当前 iOS 大版本，不背兼容矩阵，因此可以直接用最新 API。整包编译在 **Swift 6 语言模式**（`swiftLanguageModes: [.v6]`）。这是真迁移：49 个 target 逐个做了 `Sendable`/`@MainActor` 审计之后才摘掉 `.v5` 覆盖，现在没有任何 target 带覆盖，新增 target 从一开始就要写并发干净的代码。
+**平台要求**：部署目标 **iOS 27.0**（`.iOS("27.0")` 字符串形式 + `swift-tools-version:6.0`；typed 的 `.iOS(.v27)` 要 tools 6.4，会让包在 Swift 6.3 的 CI runner 上无法解析，这也是 CI 抓到的那条 `package is using Swift tools version 6.4.0 but the installed version is 6.3.3`），和 Android 侧把 `targetSdk` 顶到最新 API level 的思路一致——这套脚手架只支持当前 iOS 大版本，不背兼容矩阵，因此可以直接用最新 API。整包编译在 **Swift 6 语言模式**（`swiftLanguageModes: [.v6]`）。这是真迁移：49 个 target 逐个做了 `Sendable`/`@MainActor` 审计之后才摘掉 `.v5` 覆盖，现在没有任何 target 带覆盖，新增 target 从一开始就要写并发干净的代码。
 `macOS(.v13)` 只是为了让整包能在 macOS 宿主上 `swift build` / `swift test`（不需要模拟器），不是产品平台；所有 UIKit 相关代码都在 `#if canImport(UIKit)` 里并带非 UIKit 分支。
 
 **当前状态**：24 个 library target + 24 个 XCTest target，全部 `swift build` / `swift test` 通过（macOS 宿主工具链）。**不发布**——iOS 侧没有任何 tag、没有 SwiftPM registry、没有 `.podspec`，作为源码包跟随本仓库走。
