@@ -51,6 +51,11 @@ jobs:
     # This job is the missing half — it diffs the snapshots against the base branch and
     # rejects any removed line unless the PR carries the `api-change` label (an intentional,
     # reviewed break is allowed, silently shipping one is not).
+    #
+    # Known false positive: the snapshots are javap output, so Kotlin `internal` types appear in
+    # them and churning one shows up as a removal. The label clears that too — fail-closed on
+    # purpose, since the reverse mistake (a real public removal slipping through) is unrecoverable
+    # once published.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:

@@ -217,6 +217,18 @@ documented, not an oversight, but it is a real risk that should be named rather 
 | `:logkit` | yes (hand-rolled) | Duplicated from `:updatechecker`'s javap approach on purpose — applying `sanato.api.check` would violate its "no convention plugin" rule. Caveat: **javap cannot see Kotlin `internal`**, so a public→internal narrowing is invisible to the snapshot. `safemodekit`'s visibility is guarded by a `kotlin-reflect` test for the same reason; `:logkit` has no equivalent guard. |
 | `:sdk-bom` | n/a | Constraint-only, no code. |
 
+⚠️ **A snapshot deletion is not automatically a public API break.** The snapshots are javap
+output, and javap cannot see Kotlin `internal` — those types are bytecode-`public` and are
+listed. So `downloadkit`'s `TaskMetadata` / `TaskStore(File)` deleting lines from
+`downloadkit.api` when an internal data class gains a field is expected, not a break. Check
+the Kotlin visibility before panicking. The same blindness has a worse direction: narrowing a
+public declaration to `internal` changes nothing in the snapshot at all, which is why
+`safemodekit` guards its two deliberately-public classes with a `kotlin-reflect` test.
+
+Consequence for CI: `api-snapshot-guard` cannot tell the two apart either, so a PR that
+legitimately churns an `internal` data class will need the `api-change` label even though no
+public symbol moved. That is the fail-closed direction — one human click, not a silent break.
+
 Two gates keep the "additive only" promise honest:
 
 - **`api-snapshot-guard`** (CI, `pr-check.yml`) diffs `*/api/*.api` against the **base branch**
