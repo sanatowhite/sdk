@@ -239,7 +239,17 @@ private fun DemoDeps.probeTelemetryFirebase(): ProbeResult {
             analytics = FirebaseAnalytics.getInstance(application),
             crashlytics = FirebaseCrashlytics.getInstance(),
         )
-    expect(firebaseTelemetry.isEnabled) { "FirebaseTelemetry reported isEnabled=false" }
+    // Diagnostics are opt-in now, so "constructed" is no longer enough: the row must prove both
+    // halves of the contract — a fresh backend collects nothing, and consent turns it on.
+    expect(!firebaseTelemetry.isEnabled) {
+        "FirebaseTelemetry must start with collection disabled; a fresh install must not report " +
+            "on the user's behalf"
+    }
+    firebaseTelemetry.setCollectionEnabled(true)
+    expect(firebaseTelemetry.isEnabled) {
+        "granting consent must actually turn collection back on, otherwise the settings switch " +
+            "is still a dead toggle"
+    }
     throw CapabilitySkipped(
         "needs live firebase project: FirebaseTelemetry constructed over FirebaseAnalytics + " +
             "FirebaseCrashlytics and :telemetry-firebase is on the app's Telemetry set, but app/google-services.json " +

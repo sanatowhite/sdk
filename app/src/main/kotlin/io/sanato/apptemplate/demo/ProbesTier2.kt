@@ -75,8 +75,24 @@ private suspend fun DemoDeps.probeFeatureFeedback(): ProbeResult {
     }
 
     // The FileProvider the feedback module contributes through manifest merge: resolving a URI
-    // proves the provider is declared with the authority the module expects.
-    val attachment = File(application.cacheDir, "feedback-demo.txt").apply { writeText("demo attachment") }
+    // proves the provider is declared with the authority the module expects **and** that its
+    // granted path is the module's own subdirectory. A file outside `cacheDir/feedback/` must be
+    // refused — that is the whole point of narrowing the grant from `cache-path path="."`.
+    // `feature-feedback` 的 `FeedbackAttachments.DIRECTORY_NAME` 是 internal；两者不一致时这条
+    // 断言会直接失败，所以这里写字面量是安全的，而且失败信息指向的是真正的问题。
+    val feedbackDir = File(application.cacheDir, "feedback").apply { mkdirs() }
+    val attachment = File(feedbackDir, "feedback-demo.txt").apply { writeText("demo attachment") }
+    val outside =
+        runCatching {
+            FileProvider.getUriForFile(
+                application,
+                "${application.packageName}.feedback.fileprovider",
+                File(application.cacheDir, "not-ours.txt").apply { writeText("x") },
+            )
+        }
+    expect(outside.isFailure) {
+        "the feedback provider must not hand out URIs for files outside cacheDir/feedback/"
+    }
     val uri =
         runCatching {
             FileProvider.getUriForFile(application, "${application.packageName}.feedback.fileprovider", attachment)

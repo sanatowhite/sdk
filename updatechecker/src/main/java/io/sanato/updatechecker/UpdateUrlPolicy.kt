@@ -19,13 +19,28 @@ import android.net.Uri
  *
  * Behaviour change: a host debugging against a local `http://` server has to serve over TLS (or
  * use a self-signed cert it trusts) now. Documented in README's "我们校验什么/不校验什么".
+ *
+ * One exception, and it is not a hole in the reasoning above: plain loopback
+ * (`127.0.0.1`, `::1`, `localhost`). The attack `https` defends against is someone on the path
+ * rewriting the bytes — there is no path. Loopback also cannot be reached from another device or
+ * hijacked by DNS. Without this, the capability matrix could not exercise the real download →
+ * verify → install path at all (it serves the APK from an in-process server), and neither could
+ * a host trying the flow out locally.
  */
 internal object UpdateUrlPolicy {
     private const val SCHEME = "https"
+    private const val LOOPBACK_SCHEME = "http"
+
+    // `Uri.host` keeps the brackets on a literal IPv6 address, so both spellings are here.
+    private val LOOPBACK_HOSTS = setOf("127.0.0.1", "::1", "[::1]", "localhost")
 
     fun isHttps(url: String): Boolean {
         val uri = Uri.parse(url.trim())
-        return SCHEME.equals(uri.scheme, ignoreCase = true) && !uri.host.isNullOrEmpty()
+        val scheme = uri.scheme.orEmpty()
+        val host = uri.host.orEmpty()
+        if (host.isEmpty()) return false
+        return SCHEME.equals(scheme, ignoreCase = true) ||
+            (LOOPBACK_SCHEME.equals(scheme, ignoreCase = true) && host.lowercase() in LOOPBACK_HOSTS)
     }
 
     fun rejection(

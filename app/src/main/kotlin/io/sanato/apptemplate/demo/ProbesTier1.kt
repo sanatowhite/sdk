@@ -43,6 +43,7 @@ import io.sanato.appkit.core.ui.theme.DarkColorScheme
 import io.sanato.appkit.core.ui.theme.LightColorScheme
 import io.sanato.appkit.core.ui.theme.Spacing
 import io.sanato.appkit.feature.auth.AuthSessionViewModel
+import io.sanato.apptemplate.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -375,6 +376,11 @@ private suspend fun DemoDeps.probeFlags(): ProbeResult {
             config = FlagsConfig(debugOverridesEnabled = true),
             clock = { FIXED_MILLIS },
         )
+
+    // The override layer needs *both* halves of the gate. This APK is a debug build, so the
+    // build-type half is satisfiable here — without it the override assertions below fail, which
+    // is the gate doing its job.
+    flags.isDebugBuild = { BuildConfig.DEBUG }
 
     val outcome = flags.refresh().requireSuccess("refresh")
     expect(outcome.updated) { "a fetch must report updated=true" }
