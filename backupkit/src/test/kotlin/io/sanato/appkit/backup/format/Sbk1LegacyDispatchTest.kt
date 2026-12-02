@@ -60,16 +60,38 @@ class Sbk1LegacyDispatchTest {
             assertArrayEquals(content.toByteArray(), output.readBytes())
         }
 
+    /**
+     * 裸 zip 是**未认证**格式，[Sbk1BackupCodec] 默认拒绝它（见 `PlainZipRestoreOptInTest`）。
+     * 这里显式打开开关，正是"读裸 zip 是宿主有意的决定"这条契约的文档。
+     */
     @Test
-    fun unseal_plainZipPassesThroughUnmodified() =
+    fun unseal_plainZipPassesThroughUnmodified_whenExplicitlyOptedIn() =
         runTest {
             val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4, 5)
             val plainZip = File(tmpDir, "plain.zip").apply { writeBytes(zipBytes) }
             val output = File(tmpDir, "out.zip")
 
-            codec.unseal(plainZip, output, listOf(passphrase))
+            Sbk1BackupCodec(allowUnauthenticatedLegacyRestore = true).unseal(plainZip, output, listOf(passphrase))
 
             assertArrayEquals(zipBytes, output.readBytes())
+        }
+
+    /** 而默认构造必须拒绝它——这条与上面那条是同一个开关的两侧，别只留一边。 */
+    @Test
+    fun unseal_plainZipRejectedByDefault() =
+        runTest {
+            val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4, 5)
+            val plainZip = File(tmpDir, "plain.zip").apply { writeBytes(zipBytes) }
+
+            val error =
+                runCatching {
+                    codec.unseal(plainZip, File(tmpDir, "out.zip"), listOf(passphrase))
+                }.exceptionOrNull()
+
+            assertTrue(
+                "expected AuthenticationFailed but got $error",
+                error is BackupFormatException.AuthenticationFailed,
+            )
         }
 
     @Test

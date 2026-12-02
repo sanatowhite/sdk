@@ -149,7 +149,7 @@ public final class BackupOrchestrator {
 
         let nowMillis = now()
         let header = ManifestHeader(
-            manifestVersion: BackupContainer.formatVersion,
+            manifestVersion: BackupContainer.payloadManifestVersion,
             payloadSchema: dataSource.payloadSchema,
             payloadSchemaVersion: dataSource.payloadSchemaVersion,
             recordCount: records.count,
@@ -198,7 +198,7 @@ public final class BackupOrchestrator {
         try await ensureMediaUploaded(for: [record], listener: listener)
 
         let header = ManifestHeader(
-            manifestVersion: BackupContainer.formatVersion,
+            manifestVersion: BackupContainer.payloadManifestVersion,
             payloadSchema: dataSource.payloadSchema,
             payloadSchemaVersion: dataSource.payloadSchemaVersion,
             recordCount: 1,
@@ -382,7 +382,16 @@ public final class BackupOrchestrator {
     ) async -> [String: URL] {
         var resolved: [String: URL] = [:]
         for name in record.mediaNames {
-            let destination = mediaDirectory.appendingPathComponent(name)
+            // The name comes out of the (decrypted) container: it is data, not a path. An unsafe one
+            // is dropped with a warning — a bad picture name must never fail the record's text.
+            guard let destination = BackupNamePolicy.resolveWithin(mediaDirectory, name) else {
+                logger.warn(
+                    "restore: dropping unsafe media name '\(name)': "
+                        + (BackupNamePolicy.rejectionReason(for: name) ?? "it resolves outside the media directory"),
+                    error: nil
+                )
+                continue
+            }
             let remoteSize = mediaIndex[BackupMediaLibrary.objectName(for: name)]
             if isUpToDate(destination, remoteSize: remoteSize) {
                 resolved[name] = destination

@@ -35,7 +35,10 @@ public interface BackupCodec {
      * 解密。按 [passphrases] 给出的顺序依次尝试，第一个能通过 MAC 校验的即为正确口令——
      * 这是宿主实现"先试新口令、失败再退回旧口令"策略的地方。
      *
-     * 按文件头 magic 自动分派：SBK1 走当前实现；SDB1/SDB2/裸 zip 走只读的 legacy 解码器。
+     * 按文件头 magic 自动分派：SBK1 走当前实现；SDB1/SDB2 走只读的 legacy 解码器。
+     * **裸 zip（未认证的 legacy 格式）默认被拒绝**（抛 [BackupFormatException.AuthenticationFailed]），
+     * 只有 `Sbk1BackupCodec(allowUnauthenticatedLegacyRestore = true)` 才会放行——它没有
+     * 任何认证材料，见 [Sbk1BackupCodec] 的 KDoc。
      */
     public suspend fun unseal(
         sealedFile: File,

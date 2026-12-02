@@ -48,10 +48,11 @@
 
 | 类型 / 方法 | 签名 | 用途 | 关键约束 |
 |---|---|---|---|
-| `BackupContainer` | `static let magic = Array("SBKI".utf8)`、`static let formatVersion = 1` | 格式身份 | 与 Android `SBK1` **不同**，混喂立刻 `.badMagic` |
-| `BackupContainer.seal` | `static func seal(header: ManifestHeader, records: [BackupRecord], passphrase: Data) throws -> Data` | 序列化 + 加密 | 布局：`magic(4) ‖ version(1) ‖ salt(16) ‖ nonce(12) ‖ ciphertext ‖ tag(16)`；key = `HKDF-SHA256(passphrase, salt, info:"AppKitBackupKit/sbki/v1", 32)` |
-| `BackupContainer.unseal` | `static func unseal(_ data: Data, passphrase: Data) throws -> (header: ManifestHeader, records: [BackupRecord])` | 校验 + 解密 | GCM 失败一律报 `.wrongPassphrase`（**错口令与损坏不可区分**） |
-| `BackupFormatError` | `enum { badMagic; unsupportedVersion(Int); wrongPassphrase; corruptPayload }` | 容器错误 | 只有 `.wrongPassphrase` 会让多口令回退继续 |
+| `BackupContainer` | `static let magic = Array("SBKI".utf8)`、`static let formatVersion = 2`、`static let readableFormatVersions = 1...2`、`static let payloadManifestVersion = 1` | 格式身份 | 与 Android `SBK1` **不同**，混喂立刻 `.badMagic`；`formatVersion` 只描述信封，`manifestVersion`（载荷 JSON 形状）与它解耦 |
+| `BackupContainer.seal` | `static func seal(header: ManifestHeader, records: [BackupRecord], passphrase: Data) throws -> Data` | 序列化 + 加密，**总是写 v2** | v2 布局：`magic(4) ‖ version=2(1) ‖ salt(16) ‖ iterations(4, BE) ‖ nonce(12) ‖ ciphertext ‖ tag(16)`；key = `HKDF-SHA256(PBKDF2-HMAC-SHA256(passphrase, salt, 210_000), salt, info:"…/sbki/v2", 32)` |
+| `BackupContainer.unseal` | `static func unseal(_ data: Data, passphrase: Data) throws -> (header: ManifestHeader, records: [BackupRecord])` | 校验 + 解密，**v1 与 v2 都能开** | v1 布局：`magic(4) ‖ version=1(1) ‖ salt(16) ‖ nonce(12) ‖ ciphertext ‖ tag(16)`，key 只有 HKDF（无拉伸）。GCM 失败一律报 `.wrongPassphrase`（**错口令与损坏不可区分**） |
+| `BackupKeyDerivation` | `enum`，`static func pbkdf2HMACSHA256(password:salt:iterations:keyByteCount:) -> Data?` | 真正的 PBKDF2-HMAC-SHA256（RFC 8018） | 用 RFC 7914 测试向量钉住；CryptoKit 不可用时返回 `nil`，调用方必须拒绝而不是退化 |
+| `BackupFormatError` | `enum { badMagic; unsupportedVersion(Int); wrongPassphrase; corruptPayload; invalidKDFIterations(Int) }` | 容器错误 | 只有 `.wrongPassphrase` 会让多口令回退继续；`invalidKDFIterations` **在跑 KDF 之前**抛出 |
 
 ### 远端存储
 
@@ -59,7 +60,8 @@
 |---|---|---|---|
 | `RemoteObject` | `struct { name: String; sizeBytes: Int; createdAtMillis: Int64? }` | `list()` 的一行 | `sizeBytes == 0` 视为"不存在" |
 | `RemoteBackupStore` | `protocol { list() async throws -> [RemoteObject]; uploadIfAbsent(name:data:contentType:) async throws; upload(name:data:contentType:) async throws; download(name:) async throws -> Data; delete(name:) async throws }` | 新后端要满足的全部契约 | `uploadIfAbsent` 是"重试幂等"的前提 |
-| `LocalFileBackupStore` | `init(directory: URL, fileManager: FileManager = .default)` | 内置目录后端（= Android 的 `SafBackupStore`） | 写入是 `.atomic`：半截文件不会"存在"从而被 `uploadIfAbsent` 永远跳过 |
+| `LocalFileBackupStore` | `init(directory: URL, fileManager: FileManager = .default)` | 内置目录后端（= Android 的 `SafBackupStore`） | 写入是 `.atomic`：半截文件不会"存在"从而被 `uploadIfAbsent` 永远跳过；四个方法都先把名字过 `BackupNamePolicy.resolveWithin(directory:name:)`，非法名字抛 `BackupNameError.rejected` |
+| `BackupNamePolicy` | `enum`：`maximumSegmentBytes`、`rejectionReason(for:)`、`isValid(_:)`、`resolveWithin(_:_:)`；`BackupNameError.rejected(name:reason:)` | 名字 → 路径的唯一校验点 | 规则**与 `AppKitFiles/KeyPolicy` 同一套**（`..`/绝对路径/反斜杠/控制字符/空段/超长段），外加盘符前缀；解析父目录后还要求落在目标目录内，所以符号链接子目录也逃不出去。**两份规则必须同步，别让它们漂移**（本模块零内部依赖，不 import `AppKitFiles`） |
 
 ### 增量
 
@@ -123,7 +125,9 @@
 13. **分块续传点向下对齐到块边界。** 半截块无法验证，只能整块重发（`BackupMediaPlanner.plan` 的 `alignedStart`）。改成"从 uploadedBytes 精确继续"会让 AAD 的 `offset` 对不上。
 14. **口令回退只对 `.wrongPassphrase` 继续。** `badMagic`/`unsupportedVersion`/`corruptPayload`/其它错误**立刻中止**——结构坏掉的容器去烧 4 次 KDF 只会把"文件损坏"误报成"口令错"。上限 4 是防 KDF 打爆（SBKI 用 GCM，损坏与错口令在字节上不可区分，所以损坏档确实会消耗候选）。
 15. **候选顺序确定**：`primary` 第一，`history` 按给定序，**按对象身份去重**（`===`），截断到 `maxAttempts`。不排序、不按集合遍历——同一份输入必须每次试同样的顺序，否则用户的"口令历史"变成抽奖。
-16. **对象名必须编码，不能直接拼宿主 id。** `LocalFileBackupStore` 用 `appendingPathComponent` 解析名字，一个含 `/` 或 `..` 的记录 id 就能写到目录外。`BackupNameCodec` 只放行 `[A-Za-z0-9._-]`。
+16. **任何"名字→路径"的转换都必须过 `BackupNamePolicy`。** 媒体名来自**解密后的容器内容**（`BackupRecord.mediaNames`），是数据不是路径；`LocalFileBackupStore` 的名字来自调用方。`resolveWithin` 先按规则校验、再解析父目录（跟随符号链接）要求落在目标目录内——只做字符串检查挡不住 `media/evil -> /elsewhere`。不合规的媒体名**丢弃并 warn**，记录正文照常恢复（媒体缺一个不能让整条记录失败）。
+17. **口令必须先拉伸再加盐扩展。** v2 = `PBKDF2-HMAC-SHA256(≥210_000)` → `HKDF`（只做 expand + 域分隔）。**不要把 HKDF 当成口令拉伸**：它是两个 HMAC 的确定性函数，对离线字典攻击的成本和一次 SHA-256 同数量级（这正是 v1 的问题，也是 v2 存在的原因）。头部的 `iterations` 是**未认证**的（在 MAC 之前被用到），所以读侧只接受 `100_000...1_000_000`，越界直接 `.invalidKDFIterations`，一个字节都不派生。
+18. **对象名必须编码，不能直接拼宿主 id。** `LocalFileBackupStore` 用 `appendingPathComponent` 解析名字，一个含 `/` 或 `..` 的记录 id 就能写到目录外。`BackupNameCodec` 只放行 `[A-Za-z0-9._-]`。
 
 ## 最小用法（可直接复制）
 
@@ -194,6 +198,18 @@ precondition(plan.prunableEntryKeys == ["a"])
 precondition(plan.orphanEntryKeys == ["ghost"])
 ```
 
+### 容器版本兼容矩阵
+
+| 写入方 | 版本字节 | 读方 | 结果 |
+|---|---|---|---|
+| v1（已发布的旧代码） | 1 | v2 `unseal` | ✅ 能开（走 `deriveKeyV1`，HKDF 无拉伸） |
+| v1 | 1 | v1-only 解析器 | ✅ 能开 |
+| v2（现在 `seal` 写的） | 2 | v2 `unseal` | ✅ 能开（PBKDF2 → HKDF） |
+| v2 | 2 | **v1-only 解析器** | ❌ `.unsupportedVersion(2)`——这正是版本号必须 bump 的证据，`BackupContainerV2Tests.testAV1OnlyParserRejectsAV2Container` 用一个测试内复刻的 v1 解析器钉住它 |
+| 未知版本（0/3/…） | 其它 | v2 `unseal` | ❌ `.unsupportedVersion(found)`，`.badMagic` 之外唯一会中止多口令回退的结构性错误 |
+
+**老容器一定还能打开**（v1 只读路径被 `testV1ContainerStillOpens` / `testV1WrongPassphraseIsStillJustAWrongPassphrase` 覆盖），**新写的必须是 v2**（`testSealedContainerIsVersion2AndCarriesItsIterationCount` 断言版本字节与落盘的迭代数）。v1 的派生实现保留在 `BackupContainer.deriveKeyV1`，**不要去"顺手加固"它**——改了就读不出用户云盘里的存量容器。
+
 ## 常见坑 / 不要做
 
 - **不要把 `remoteEntryKeys` 传给对象名。** 见不变量 9：静默退化，最难查的一类 bug。
@@ -209,6 +225,7 @@ precondition(plan.orphanEntryKeys == ["ghost"])
 
 ### 已知缺口（写在这里，别以为是实现）
 
+- ⚠️ **容器已经有真正的 PBKDF2 了（`BackupKeyDerivation`，v2 用），但 `PasswordPassphraseDerivation` 仍然是那条迭代 SHA-256 链**：它是**容器之前**的宿主侧 KDF（password → passphrase bytes），换实现会改变所有存量容器当初加密时用的口令字节，所以本轮只把容器侧拉伸补齐，宿主侧留给一次带迁移的改动。
 - ⚠️ **`PasswordPassphraseDerivation` 的注释说 "Uses PBKDF2 from CommonCrypto-free SHA-256 iterations"，实现是 `derived = sha256(password ‖ salt)` 再重复 `sha256(derived)` N 次**——没有 HMAC、没有 PBKDF2 的结构、也没有每轮重新混入 salt。它是一条迭代哈希链，强度大致可比（慢哈希），但**不是 PBKDF2**，产出的字节与 Android 的 PBKDF2 完全不同。要和 Android 互通必须先改这里，而不是改注释。
 - ⚠️ **媒体恢复路径要求 sealer 是"长度保持"的。** `BackupMediaChannel.download(name:to:)` 用 `uploadedBytes`（= **密文**字节数）和 `chunkSize` 切块，再把切出来的块连同 `offset`/`isLast` 交给 `openChunk`；而 `sealChunk` 当初是按**明文** offset 和块长加密的。一个会加 tag/变长的真实 AEAD sealer 在这里 `offset`/`isLast` 都对不上（AAD 校验失败）。测试用的是长度保持的 `ReversingMediaBytesSealer`，所以绿。**真正的 AEAD 媒体加密需要给容器加 opaque-blob（`sealBlob/openBlob`，按自己的帧自行解析）**，这正是 `../../README.md` 待办 2 的内容。
 - ⚠️ **`payloadSchema` 不符抛的是 `BackupFormatError.corruptPayload`**（Android 有独立的 `SchemaMismatch(expected, found)`）。宿主无法从错误类型区分"别人的备份"和"文件损坏"。
@@ -226,11 +243,13 @@ swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupContainerTests'
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'LocalFileBackupStoreTests'"         # 2 个：CRUD、uploadIfAbsent 不覆盖
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupOrchestratorTests'"           # 3 个：备份→恢复往返、schema 不符、空远端恢复 0 条
 swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupOrchestratorIncrementTests'"  # 11 个：快照∪entry、跳过已消失记录、prune 保孤儿、只重写变化、口令回退、媒体走独立通道、失败中止快照、恢复拉媒体、不删本地多余记录
+swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupContainerV2Tests'"          # 10 个：新写必是 v2 且带迭代数、v2 往返、v1 能读、v1-only 解析器拒绝 v2、PBKDF2 的 RFC 7914 向量、迭代数越界在读侧/写侧都被拒
+swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupNamePolicyTests'"           # 5 个：越界/绝对/盘符/控制字符被拒、正常名字（含 CJK）放行、符号链接子目录逃不出去、store 的 upload/download/delete 拒绝越界名、恢复丢弃不安全媒体名但保留记录且 warn
 ```
 
 成功判据：`Executed N tests, with 0 failures`。
 
-- 测试文件：`Tests/AppKitBackupKitTests/` 下 5 个（`BackupKitTests` 里含三个类）。全部用 `InMemoryRemoteStore` / `FakeMediaTransport` / `StubDataSource` / `CollectingRestoreTarget`，**不碰真网络、不碰系统钥匙串**，临时目录在 `tearDown` 删掉。
+- 测试文件：`Tests/AppKitBackupKitTests/` 下 7 个（`BackupKitTests` 里含三个类；新增 `BackupContainerV2Tests`、`BackupNamePolicyTests`）。全部用 `InMemoryRemoteStore` / `FakeMediaTransport` / `StubDataSource` / `CollectingRestoreTarget`，**不碰真网络、不碰系统钥匙串**，临时目录在 `tearDown` 删掉。
 - **没测到的**（改这些地方要补）：
   - `PasswordPassphraseDerivation`（**零用例**，且注释与实现不符，见上）。
   - `RemoteBackupStoreMediaTransport` 整个类（spool 续传、`finishUpload` 的大小校验、`readChunk` 的下载缓存）。
@@ -238,11 +257,11 @@ swift test   # 全量跑，按 suite 名 grep "Test Suite 'BackupOrchestratorInc
   - "配了 `mediaTransport` 但没配 `mediaSealer` → 通道关闭"这条构造期行为。
   - 真实的变长 AEAD sealer（现在只有长度保持的 `ReversingMediaBytesSealer`，所以上面那条缺口不会被测试抓到）。
   - `BackupContainer` 与 Android `SBK1` 的互操作（**没有 fixture**，与 logkit 不同：logkit 有双向 golden vector）。
-  - 宿主的恶意记录 id 走 `LocalFileBackupStore`（编码有单测，端到端没有）。
+  - `BackupContainer` 没有 golden vector 文件：v2 的字节布局只用"自己 seal → 自己 unseal"和"v1 fixture 能被读"两侧钉住，没有一个写死在测试里的 v2 容器字节串。要做跨版本回归得加 fixture（像 logkit 的 `Tests/Fixtures/`）。
 
 ## 与 Android 的差异
 
-1. **容器格式不互通**（`SBKI` vs `SBK1`）：KDF、载荷编码、流式方案全不同。移植量 > 900 行，落地顺序见 `../../README.md` 待办 1 与 ADR 0017 §8。**媒体上传依赖它**（待办 2）。
+1. **容器格式不互通**（`SBKI` vs `SBK1`）：KDF、载荷编码、流式方案全不同。移植量 > 900 行，落地顺序见 `../../README.md` 待办 1 与 ADR 0017 §8。**媒体上传依赖它**（待办 2）。**但"拉伸"这一维度现在对齐了**：两侧都是 PBKDF2-HMAC-SHA256（Android `DEFAULT_PBKDF2_ITERATIONS = 120_000`，iOS `defaultPBKDF2Iterations = 210_000`），差异只剩迭代数与 `info` 标签。
 2. **没有 legacy 解码器。** Android 有 `LegacySdbCodec`（SDB1/SDB2/裸 zip 只读）；iOS 不认识任何旧格式（`.badMagic`）。
 3. **没有 `writeArchiveBundle`、没有 `snapshotRetention`/`bundleRetention` 清理策略**：iOS 的远端清理目前只有"剪掉快照覆盖的 entry"这一条，快照本身不设保留上限（远端会一直增加）。宿主自己要清就调 `store.delete(name:)`。
 4. **没有 `backupEntryDelta` 的返回"处理条数"语义**：`writeEntry` 返回 `Bool`（记录还在不在），`writeChangedEntries` 返回写入条数。

@@ -72,23 +72,41 @@ public final class LocalFileBackupStore: RemoteBackupStore {
     }
 
     public func uploadIfAbsent(name: String, data: Data, contentType: String) async throws {
-        let url = directory.appendingPathComponent(name)
+        let url = try fileURL(for: name)
         guard !fileManager.fileExists(atPath: url.path) else { return }
         try write(data, to: url)
     }
 
     public func upload(name: String, data: Data, contentType: String) async throws {
-        try write(data, to: directory.appendingPathComponent(name))
+        try write(data, to: try fileURL(for: name))
     }
 
     public func download(name: String) async throws -> Data {
-        try Data(contentsOf: directory.appendingPathComponent(name))
+        try Data(contentsOf: try fileURL(for: name))
     }
 
     public func delete(name: String) async throws {
-        let url = directory.appendingPathComponent(name)
+        let url = try fileURL(for: name)
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.removeItem(at: url)
+    }
+
+    /// The single validation point: every method above resolves its name through here, so an
+    /// object name can never be a path that leaves `directory` (`../../x`, an absolute path, a
+    /// symlinked subdirectory). Names come from the caller — including names decoded out of a
+    /// container — so they are not trusted.
+    private func fileURL(for name: String) throws -> URL {
+        guard let url = LocalFileBackupStore.resolveName(name, in: directory) else {
+            throw BackupNameError.rejected(
+                name: name,
+                reason: BackupNamePolicy.rejectionReason(for: name) ?? "it resolves outside the store directory"
+            )
+        }
+        return url
+    }
+
+    static func resolveName(_ name: String, in directory: URL) -> URL? {
+        BackupNamePolicy.resolveWithin(directory, name)
     }
 
     private func write(_ data: Data, to url: URL) throws {

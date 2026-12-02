@@ -25,6 +25,14 @@ public object BackupAlgorithms {
 
     public const val DEFAULT_PBKDF2_ITERATIONS: Int = 120_000
 
+    /**
+     * `kdfIterations` 的合法区间（含两端）。读侧对超出区间的值直接抛
+     * [BackupFormatException.InvalidHeaderParameter]，**绝不去跑那个轮数**：这个字段是
+     * 未认证的，`0x7FFFFFFF` 能让 PBKDF2 空转到 ANR；下界挡的是"口令强度白送"。
+     */
+    public const val MIN_PBKDF2_ITERATIONS: Int = 10_000
+    public const val MAX_PBKDF2_ITERATIONS: Int = 1_000_000
+
     internal const val MAGIC = "SBK1"
     internal const val SALT_SIZE = 16
     internal const val IV_SIZE = 16
