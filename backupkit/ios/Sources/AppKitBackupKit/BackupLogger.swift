@@ -15,7 +15,9 @@ public protocol BackupLogger: AnyObject {
     func warn(_ message: String, error: (any Error)?)
 }
 
-public final class NoBackupLogger: BackupLogger {
+/// Genuinely `Sendable`: it has no stored properties at all, so "shared mutable state" cannot
+/// exist. That is what lets `NoBackupLogger.shared` be a `static let` global.
+public final class NoBackupLogger: BackupLogger, Sendable {
     public static let shared = NoBackupLogger()
     public init() {}
     public func info(_ message: String) {}
@@ -23,7 +25,11 @@ public final class NoBackupLogger: BackupLogger {
 }
 
 /// Collects messages in memory for tests.
-public final class RecordingBackupLogger: BackupLogger {
+///
+/// `@unchecked Sendable` because the only mutable state is `messages`, and every read/write of it
+/// (both `info`/`warn` and the `recorded` snapshot) is inside `lock`. There is no code path that
+/// touches the array outside that critical section.
+public final class RecordingBackupLogger: BackupLogger, @unchecked Sendable {
     private let lock = NSLock()
     private var messages: [String] = []
 
@@ -58,7 +64,9 @@ public protocol PassphraseProvider: AnyObject {
     func passphrase() async throws -> Data
 }
 
-public final class StaticPassphraseProvider: PassphraseProvider {
+/// `Sendable`: the only stored property is an immutable `Data`. That matters because
+/// `passphrase()` is `async` — the provider is handed to a task and its result crosses back.
+public final class StaticPassphraseProvider: PassphraseProvider, Sendable {
     private let value: Data
 
     public init(_ value: Data) {

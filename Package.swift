@@ -82,12 +82,12 @@ let package = Package(
         // ── Tier 0: standalone kits ──────────────────────────────────────────
         .target(name: "AppKitUpdateChecker", path: "updatechecker/ios/Sources/AppKitUpdateChecker"),
         .target(name: "AppKitLogKit", path: "logkit/ios/Sources/AppKitLogKit"),
-        .target(name: "AppKitBackupKit", path: "backupkit/ios/Sources/AppKitBackupKit", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitBackupKit", path: "backupkit/ios/Sources/AppKitBackupKit"),
         // The single reviewed exception to "a *Kit has zero internal dependencies"
         // (ADR 0013). Mirrored here on purpose so the module mapping stays 1:1 —
         // see docs/ios-architecture.md's differences section for why iOS does not strictly
         // need the edge.
-        .target(name: "AppKitDownloadKit", dependencies: ["AppKitCommon", "AppKitNet"], path: "downloadkit/ios/Sources/AppKitDownloadKit", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitDownloadKit", dependencies: ["AppKitCommon", "AppKitNet"], path: "downloadkit/ios/Sources/AppKitDownloadKit"),
         .target(name: "AppKitSafeModeKit", path: "safemodekit/ios/Sources/AppKitSafeModeKit", swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "AppKitPermissionKit", path: "permissionkit/ios/Sources/AppKitPermissionKit", swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "AppKitIntegrity", path: "integritykit/ios/Sources/AppKitIntegrity", swiftSettings: [.swiftLanguageMode(.v5)]),
