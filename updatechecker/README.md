@@ -47,7 +47,7 @@ dependencies {
 - `UpdateInfo` — `versionCode`/`versionName`/`apkUrl`/`sha256`/`releaseNotes`/`force`。
 - `ConfigFetcher` — 接口,默认实现 `HttpConfigFetcher`;测试时可以自己实现注入。
 - `Sha256Verifier.matches(file, expectedHex)`。
-- `UpdateDownloader(context)`(**Phase 8 新增**)——`fun download(info): Flow<UpdateDownloadState>` 带进度的下载,`fun install(file)` 引导安装。旧的 `ApkDownloader` 是 internal 且无进度,新增这个类是为了给消费方一条能观察进度的公开路径,不是替换。
+- `UpdateDownloader(context)`(**Phase 8 新增**)——`fun download(info): Flow<UpdateDownloadState>` 带进度的下载(下载完成后做包名/签名/版本/摘要校验),`fun install(file)` 引导安装(装之前重新校验一次,并从私有存储的副本装)。旧的 `ApkDownloader` 是 internal 且无进度,新增这个类是为了给消费方一条能观察进度的公开路径,不是替换。
 - `AutoCheckPolicy(store, now)` / `AutoCheckPolicy(context)` — 节流与"跳过版本"这两件事的唯一入口:`shouldAutoCheck()` / `markAutoChecked()` / `skipVersion(code)` / `lastAutoCheckDay` / `skippedVersionCode`。时钟和存储都可注入,见下面「每日一次的自动检查节流」。
 - `AutoCheckStore` — 那两件事的存储接口;默认实现 `SharedPreferencesAutoCheckStore(context)`(与旧版本同一份 prefs 与 key),测试/自建存储用 `InMemoryAutoCheckStore()`。
 - `UpdateDownloadState`(**Phase 8 新增**)——sealed:`Idle`/`InProgress(downloaded, total)`/`Verifying(file)`/`ReadyToInstall(file)`/`Failed(reason)`。
@@ -121,10 +121,11 @@ UpdateChecker.showUpdateDialog(activity, info)
 `showUpdateDialog` 之后的整条链路都是 SDK 内部自动完成的,调用方不需要再处理:
 
 1. 弹出 `AlertDialog`,标题带版本号,正文是 `info.releaseNotes`。`info.force == true` 时弹窗不可取消(拦截返回键、隐藏"稍后提醒"按钮)。
-2. 用户点"立即更新" → 若 Android 8+ 且未授权"安装未知来源应用",先跳转系统设置页申请该权限;否则用 `DownloadManager` 下载 APK 到 `getExternalFilesDir("apk_updates")`。
-3. 下载完成广播到达后,**不直接信任广播**,而是用 `DownloadManager.query()` 二次确认下载状态确实是 `STATUS_SUCCESSFUL`(因为 Android 13+ 要求该广播用 `RECEIVER_EXPORTED` 注册,理论上任何 app 都能发送伪造广播)。
-4. 用 `Sha256Verifier` 校验下载文件的 SHA256 是否匹配 `info.sha256`,不匹配则 Toast 提示校验失败、不安装。
-5. 校验通过后,通过 SDK 自己的 `FileProvider` 生成 `content://` URI,发起 `ACTION_VIEW` 安装 Intent。
+2. 用户点"立即更新" → 若 Android 8+ 且未授权"安装未知来源应用",先跳转系统设置页申请该权限;`startActivity` 抛 `ActivityNotFoundException` 时不会崩,而是把弹窗放回来。**从设置页回来后流程继续**(没授权就再弹一次弹窗、已授权就直接开始下载)——强制更新不会因为这一跳被跳过。
+3. 用 `DownloadManager` 下载 APK 到 `getExternalFilesDir("apk_updates")`。下载任务用 `VISIBILITY_HIDDEN` + `setVisibleInDownloadsUi(false)`:**不发系统"下载完成"通知、不出现在系统下载列表里**,所以不存在"SDK 说校验失败,用户点系统通知直接装那份未校验的包"这条旁路。
+4. 下载完成广播到达后,**不直接信任广播**,而是用 `DownloadManager.query()` 二次确认下载状态确实是 `STATUS_SUCCESSFUL`(因为 Android 13+ 要求该广播用 `RECEIVER_EXPORTED` 注册,理论上任何 app 都能发送伪造广播),然后在 IO 线程上做完整校验(见下面「我们校验什么/不校验什么」)。
+5. 任何一项校验失败 → 删掉下载到的文件 + `downloadManager.remove(id)` + Toast 失败原因,不安装。
+6. 校验通过后,把字节复制到应用私有目录,通过 SDK 自己的 `FileProvider` 生成该副本的 `content://` URI,发起 `ACTION_VIEW` 安装 Intent(装的是副本,外部存储里那份被换掉也不影响)。
 
 如果想要带进度的下载(而不是用 `showUpdateDialog` 的一体化弹窗流程),用 Phase 8 新增的 `UpdateDownloader`:
 
@@ -132,13 +133,65 @@ UpdateChecker.showUpdateDialog(activity, info)
 UpdateDownloader(context).download(info).collect { state ->
     when (state) {
         is UpdateDownloadState.InProgress -> // state.downloaded / state.total
-        is UpdateDownloadState.Verifying -> // SHA256 校验中
+        is UpdateDownloadState.Verifying -> // 校验中(包名/签名/版本/摘要)
         is UpdateDownloadState.ReadyToInstall -> UpdateDownloader(context).install(state.file)
-        is UpdateDownloadState.Failed -> // state.reason
+        is UpdateDownloadState.Failed -> // state.reason 是具体原因,不是"失败了"
         UpdateDownloadState.Idle -> {}
     }
 }
 ```
+
+`download()` 的失败语义:任何校验不通过都**已经把文件删掉、把 DownloadManager 任务 remove 掉**才 emit
+`Failed`;`install(file)` 会重新校验一次(见下),不符就删文件、不安装(它的公开签名返回 `Unit`,
+拒绝只记日志,没有返回值可给)。校验读整个文件,所以 `download()` 里它跑在 `Dispatchers.IO`;
+收集这个 flow 的 scope 是主线程也不会 ANR。
+
+### 我们校验什么 / 不校验什么(安装之前)
+
+**`sha256` 只能证明"文件没在传输中损坏",不能证明"这份 APK 是谁给的"**:`sha256` 和 `apkUrl` 来自
+**同一份**配置文档,能把文档改掉的人也能把摘要一起改好。所以安装前 `ApkVerifier` 拿下载到的包和
+**已安装的这个 App** 比四件事:
+
+| 比对 | 怎么比 | 挡住什么 |
+|---|---|---|
+| 包名 | `getPackageArchiveInfo(...).packageName == context.packageName` | 换包名伪装成同一个 App 名的安装包 |
+| 签名证书 | 包内证书的 SHA-256 集合 == 已安装 App 的证书 SHA-256 集合(集合比较,顺序无关;**多签名包要求全套匹配**,不能"匹配其中一个") | 更新源被接管后塞进来的别人签名的包 → 任意代码执行 |
+| 版本号 | 包内真实 `longVersionCode` == 配置里声明的 `versionCode` | 配置说 8、实际给 7(降级到有漏洞的旧版) |
+| 摘要 | `Sha256Verifier` 比 `info.sha256` | 传输损坏 / 截断 |
+
+- `GET_SIGNING_CERTIFICATES` + `signingInfo.apkContentsSigners` 是 API 28+ 的路径;minSdk 是 24,
+  所以 24–27 退回 `GET_SIGNATURES` + `PackageInfo.signatures`。读 flag 和读字段在同一个
+  `SDK_INT` 分支里,不会出现"用新 flag 取、读旧字段"的错配。
+- **签名轮换**(APK Signature Scheme v3):新包只带轮换后的证书时,只要该证书在已安装 App 的
+  `signingCertificateHistory`(签名谱系)里就放行——否则正常轮换会把自己挡在门外。轮换只支持
+  单签名,所以这条兜底同样限制在"两边各一个签名"的形状;多签名包仍然要求集合完全相等。
+- **TOCTOU**:下载落点在外部存储、文件名可预测(`update-<versionCode>.apk`),API ≤ 29 上拿到
+  `WRITE_EXTERNAL_STORAGE` 的应用能在"校验通过"到"用户点安装"之间换掉同名文件。因此
+  `install(file)` 会**重新校验**(有校验记录时连摘要/版本一起比),并把通过校验的字节复制到
+  应用私有目录(`filesDir/apk_updates`),装的是那份副本。
+- **并发/线程**:校验是对整个文件的读 + `PackageManager` 解析,所以在 `download()` 里跑在
+  `Dispatchers.IO`;`UpdateDownloadReceiver` 用 `goAsync()` + IO 线程,不在主线程算 SHA-256。
+
+**不校验的**(不要以为它替你做了):
+
+- **不校验证书链是否可信、证书是否由某个 CA 签发**——那是"签名校验",不是"信任校验"。这里回答的
+  是更新场景真正需要的那个问题:"这份包和现在装着的这个,是同一个签名吗"。
+- 不防设备已被 root / 进程被注入——那种前提下应用内任何校验都没有意义。
+- 不校验 `versionName`、`minSdk`、APK 申请的权限有没有变化(要管这些得自己拿到 `UpdateInfo`
+  再读 `PackageInfo`)。
+- 不校验 APK 内容是否"良性"——只保证"是我们的下一个版本"。
+
+### 只接受 https(行为变更)
+
+`configUrl` 和 JSON 里的 `apkUrl` 现在**必须**是 `https`,否则 `check()` 直接返回
+`UpdateResult.Error`,message 里带 `must be an https url`,不会发起请求。原因同上:明文 HTTP 的
+配置在传输路径上就能被改,改完连 `sha256`/`versionCode` 都是自洽的——最后只剩签名比对在挡,
+那不该是唯一一道。把 scheme 交给 `HttpURLConnection`/`DownloadManager` 的重定向实现细节去决定,
+不如在 SDK 里明确拒绝。
+
+**影响面**:如果本地/内网调试还在用 `http://` 的更新 JSON 或 APK 地址,现在会稳定失败(不崩、
+不抛异常,就是 `UpdateResult.Error`)。改用 https(自签证书也行,只要设备信任)或者临时改代码。
+`UpdateDownloader.download(info)` 对 `apkUrl` 有同样的检查,不符直接 emit `Failed`。
 
 ## 远程 JSON 契约
 
@@ -148,8 +201,8 @@ UpdateDownloader(context).download(info).collect { state ->
 |---|---|---|---|
 | `versionCode` | number(Long) | ✅ | 用于和本地 `versionCode` 比较 |
 | `versionName` | string | ✅ | 展示在更新弹窗标题里 |
-| `apkUrl` | string | ✅ | APK 直链,`DownloadManager` 直接下载这个 URL |
-| `sha256` | string | ✅ | APK 的 SHA-256(hex,大小写不敏感),下载完成后强制校验 |
+| `apkUrl` | string | ✅ | APK 直链,`DownloadManager` 直接下载这个 URL。**必须是 `https`**,否则 `check()` 返回 `Error` |
+| `sha256` | string | ✅ | APK 的 SHA-256(hex,大小写不敏感),下载完成后强制校验。注意它只防传输损坏,不证明 APK 的来源——见「我们校验什么/不校验什么」 |
 | `force` | boolean | ✅ | `true` = 强制升级,弹窗不可取消 |
 | `releaseNotes` | string | ❌(默认空串) | 更新弹窗正文,建议中文用户可读的更新说明 |
 
@@ -318,7 +371,12 @@ if (UpdateChecker.shouldAutoCheck(this)) {
 
 - **FileProvider 不能直接用 `androidx.core.content.FileProvider` 本类,必须建一个专属子类。** 如果 SDK 的 manifest 里声明的 `<provider>` 直接用 `android:name="androidx.core.content.FileProvider"`,而宿主 app 自己往往也声明了一个同类名的 FileProvider(哪怕 authority 不同),manifest merger 会冲突报错装不上。解法是 SDK 自己定义一个空的子类 `UpdateCheckerFileProvider : FileProvider()`(见 `UpdateCheckerFileProvider.kt`),manifest 里用这个子类名 + 固定 authority `${applicationId}.versioncheck.fileprovider`,和宿主 app 自己的 FileProvider 类名、authority 都不会撞。**以后任何库要往宿主 app 里塞 FileProvider,都得走这个"专属子类"套路,不能图省事直接用官方类名。**
 - **`UpdateCheckerFileProvider` 必须加 consumer Proguard 规则 `-keep`,否则宿主 app 开 R8 混淆后会找不到这个类。** 因为它只在 manifest 里通过类名反射实例化,代码里没有任何地方直接 `new` 它,R8 静态分析看不出它被用到,默认会被裁掉或改名。规则在 `consumer-rules.pro` 里,会随 `implementation` 依赖自动应用到消费方,不需要消费方自己配置。
-- **下载完成广播在 Android 13+ 必须用 `RECEIVER_EXPORTED` 注册,但这意味着任何 app 都能发送伪造广播。** `DownloadManager` 的 `ACTION_DOWNLOAD_COMPLETE` 广播来自系统的 `com.android.providers.downloads` 进程(和宿主 app 不同 UID),Android 13+ 要求跨 UID 广播接收方显式声明 `RECEIVER_EXPORTED` 才能收到;但这也打开了"同设备任何恶意 app 可以发一条伪造的下载完成广播"的口子。**对策是不信任广播本身,拿到广播后立刻用 `DownloadManager.query()` 反查真实的下载状态(`STATUS_SUCCESSFUL`),状态不对就当没收到、继续等真正的广播**——再加上安装前必定校验 SHA256,两层防护叠加,伪造广播拿不到任何好处(见 `UpdateDialogPresenter.kt` / `UpdateDownloadReceiver.kt` 里的详细注释)。
+- **下载完成广播在 Android 13+ 必须用 `RECEIVER_EXPORTED` 注册,但这意味着任何 app 都能发送伪造广播。** `DownloadManager` 的 `ACTION_DOWNLOAD_COMPLETE` 广播来自系统的 `com.android.providers.downloads` 进程(和宿主 app 不同 UID),Android 13+ 要求跨 UID 广播接收方显式声明 `RECEIVER_EXPORTED` 才能收到;但这也打开了"同设备任何恶意 app 可以发一条伪造的下载完成广播"的口子。**对策是不信任广播本身,拿到广播后立刻用 `DownloadManager.query()` 反查真实的下载状态(`STATUS_SUCCESSFUL`),状态不对就当没收到、继续等真正的广播**——再加上安装前必定校验签名+包名+版本+摘要,伪造广播拿不到任何好处(见 `UpdateDialogPresenter.kt` / `UpdateDownloadReceiver.kt` 里的详细注释)。
+- **`VISIBILITY_VISIBLE_NOTIFY_COMPLETED` 是一条绕过校验的安装路径,别"为了用户方便"改回去。** 它是唯一会发系统"下载完成"通知的模式(而且 `setVisibleInDownloadsUi` 默认就是 true,文件同时会出现在系统下载列表里)。攻击场景不需要任何竞争窗口:`apkUrl` 被降到明文/被劫持 → 字节被替换 → 本 SDK 说"校验失败,请重试" → 用户点系统通知里的"下载完成",安装器直接装那份**没经过本 SDK 校验**的包。现在统一 `VISIBILITY_HIDDEN` + `setVisibleInDownloadsUi(false)`,失败的下载还会 `file.delete()` + `downloadManager.remove(id)`。"可以安装了"这个信号只从宿主 UI(`ReadyToInstall`)出。
+- **`sha256` 不是"这包是我们发的"的证据。** 摘要和 `apkUrl` 在同一份 JSON 里,更新源被接管时摘要会跟着被改好。必须用 `PackageManager.getPackageArchiveInfo` 读包自己的包名/签名/版本,和**已安装的 App** 比(见 README 的「我们校验什么/不校验什么」)。`apiCheck` 检查不到这个——它是行为,不是签名。
+- **校验是"读整个文件",不许在主线程做。** `BroadcastReceiver.onReceive` 在主线程,`UpdateDownloader.download()` 的消费方是 `viewModelScope`(主线程);大包 + 慢存储 → ANR。现在 receiver 用 `goAsync()` + IO 协程,flow 里用 `withContext(Dispatchers.IO)`。改这块时注意:Robolectric 的主线程叫 `SDK 34 Main Thread`,断言"没在主线程跑"要按 `Looper.getMainLooper().thread` 的身份比,不能比线程名。
+- **`FileProvider` 的 `sCache` 是静态的,按 authority 缓存 `PathStrategy`。** 单测里每个用例 `filesDir` 都不同,前一个用例缓存下来的 root 会让后一个用例抛 `Failed to find configured root`(跨测试类时尤其明显,`ApkFixtures.resetFileProviderCache()` 就是为此)。生产环境 paths 不变,不受影响。
+- **`DownloadManager` 的目标文件是"先删再下"的**:`enqueue()` 会删掉同名残留(`ERROR_FILE_ALREADY_EXISTS`/1009 会永久失败),所以测里要模拟"enqueue 之后才写文件",不能在 enqueue 之前写好。
 - **JitPack 是"首次请求才现场构建"的,不是预先构建好的。** 打新 tag 推上去之后,第一次有人声明依赖该 tag 时 JitPack 才会拉取仓库现场编译,可能要等一两分钟,期间 Gradle sync 会报"找不到该依赖"看起来像失败,重试/等一下通常就好,不代表 tag 或配置有问题。
 - **每个 app 在 `version_check` 仓库里只应该保留一个 APK。** 这不是本仓库的逻辑(发布脚本不在这里维护,见上面的设计决定),但作为契约的消费方/生产方双方都要知道:如果哪天新增了 app 的发布脚本却忘了清理旧 APK,`version_check` 仓库会无限增大——发布脚本里必须包含"推送新 APK 前先删掉该 app 前缀下的旧 APK"这一步。
 

@@ -4,6 +4,7 @@ import XCTest
 private final class StubFetcher: ConfigFetcher {
     var data: Data
     var error: (any Error)?
+    private(set) var fetchCount = 0
 
     init(data: Data = Data(), error: (any Error)? = nil) {
         self.data = data
@@ -11,6 +12,7 @@ private final class StubFetcher: ConfigFetcher {
     }
 
     func fetch(_ url: URL) async throws -> Data {
+        fetchCount += 1
         if let error { throw error }
         return data
     }
@@ -102,6 +104,37 @@ final class UpdateCheckerTests: XCTestCase {
         guard case .upToDate = await checker.check() else {
             return XCTFail("expected upToDate")
         }
+    }
+
+    /// Mirrors Android's `UpdateUrlPolicy`: a plain-http config document can be rewritten in
+    /// transit, and the rewritten copy carries its own version/build, so it is refused rather than
+    /// fetched. Also proves the rejection never asks the network at all.
+    func testRefusesAnInsecureConfigURLWithoutFetching() async {
+        let fetcher = StubFetcher(data: json())
+        let checker = UpdateChecker(
+            configURL: URL(string: "http://example.com/update.json")!,
+            fetcher: fetcher,
+            currentVersionReader: StubVersionReader(versionCode: 42, versionName: "1.3.0")
+        )
+
+        guard case let .error(message) = await checker.check() else {
+            return XCTFail("an http config url must be refused")
+        }
+        XCTAssertTrue(message.contains("https"), "the reason should name the requirement: \(message)")
+        XCTAssertEqual(fetcher.fetchCount, 0, "a rejected url must not be fetched")
+    }
+
+    func testRefusesANonHTTPConfigURLWithoutFetching() async {
+        let checker = UpdateChecker(
+            configURL: URL(string: "file:///tmp/update.json")!,
+            fetcher: StubFetcher(data: json()),
+            currentVersionReader: StubVersionReader(versionCode: 42, versionName: "1.3.0")
+        )
+
+        guard case let .error(message) = await checker.check() else {
+            return XCTFail("a file:// config url must be refused")
+        }
+        XCTAssertTrue(message.contains("https"), message)
     }
 
     func testSkippedVersionSuppressesThatBuildButNotANewerOne() async {

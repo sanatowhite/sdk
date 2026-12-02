@@ -66,3 +66,17 @@ setContent {
 
 - 这个模块刻意不接入 `apiCheck`——理由同 `:core-ui`/`:feature-settings`/`:feature-feedback`。
 - 不提供 `UpdateConfigOverride` 就一直停在占位地址上——这是刻意的"开箱即用但不做真事"默认值,不是 bug。
+- **校验/安装的安全责任在 `:updatechecker`,这里只是搬运。** `UpdateDownloadState.ReadyToInstall` 拿走的是
+  一份**已经通过**包名 + 签名 + 版本 + SHA-256 四重校验的文件 `state.file`;`DownloadFailed.reason` 是具体
+  原因(签名不对、版本不符、摘要不符……),不要把它简化成"下载失败,请重试"——那句话会让用户以为是自己
+  的网络问题。
+- 下载任务在系统里是隐藏的(`VISIBILITY_HIDDEN` / 不出现在下载列表),所以**不要指望系统通知**告诉用户
+  "下载完了":那是刻意的(系统通知点开就是安装器,绕过校验)。要么用这里的 `ReadyToInstall` 对话框,要么
+  自己接 `UpdateDownloadState` 做提示。
+- `install(file)` 会在交给系统安装器之前**再校验一次**并从应用私有存储的副本安装,所以:①它的公开签名是
+  `Unit`,拒绝安装时没有返回值(只记 log),别指望用返回值判断;②同一个 `state.file` 重复点安装是安全的
+  (每次都重新复制副本)。
+- `configUrl` 与 `apkUrl` 现在必须是 `https`(`:updatechecker` 的 `UpdateUrlPolicy`),`http://` 会稳定拿到
+  `UpdateUiState.Error`。本地调试要起 TLS,别把这条检查改回去。
+- 强制更新(`force = true`)的对话框在"未授权安装未知来源"时会跳系统设置页,**回来后会继续**(没授权就再弹、
+  已授权就直接下载)。改 `UpdateDialog`/`UpdateViewModel` 时别把这个对话框状态中途清成 `Idle`,那等于绕过强制更新。
