@@ -121,6 +121,8 @@ dependencies {
     implementation(project(":core-flags"))
     implementation(project(":core-i18n"))
     implementation(project(":permissionkit"))
+    // 运行时完整性自检（签名 + root 启发式），见 integritykit/README.md。
+    implementation(project(":integritykit"))
     implementation(project(":safemodekit"))
 
     implementation(libs.androidx.core.ktx)

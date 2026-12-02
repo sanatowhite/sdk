@@ -32,7 +32,7 @@ equivalent on Android) because the screenshot scripts drive it.
 
 ```
 common | init | ui | net | data | telemetry | auth | files | flags | i18n
-update | log | backup | download | safemode | permissions
+update | log | backup | download | safemode | permissions | integrity
 feature-settings | feature-feedback | feature-licenses | feature-update | feature-auth
 bridge-auth-net | bridge-net-telemetry | tool-logkit-decrypt
 ```
@@ -137,6 +137,7 @@ That script is the answer to "are the demos still the same?" — the point of th
 | `download` | Download ~1 MB from the loopback server; pause mid-flight (the server trickles), resume, show `overallPercent` crossing 50% |
 | `safemode` | Lock state machine with an injected clock: locked → grace → unlocked; plus the hold detector driven manually |
 | `permissions` | Decision matrix over statuses: prove that `OpenSettings`/`DoNothing` never call `request` |
+| `integrity` | Self-check against the running binary: expected digest read from the platform's own `PackageManager` record → `Match`; a deliberately wrong digest → `Mismatch` + compromised. Root verdict is reported, never asserted (emulator and retail device legitimately differ) |
 | `feature-*` | Render the real screens with demo data; a row passes when the screen rendered and the callback it fired is shown |
 | `bridge-auth-net` | A 401 from the loopback server triggers exactly one refresh and one replay; show both counts |
 | `bridge-net-telemetry` | One request + one WS event reach the recording telemetry; show both payloads |

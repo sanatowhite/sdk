@@ -1,0 +1,181 @@
+Compiled from "AndroidSystemProber.kt"
+public final class io.sanato.appkit.integrity.AndroidSystemProber implements io.sanato.appkit.integrity.SystemProber {
+  public static final long EXEC_TIMEOUT_SECONDS;
+  public static final java.lang.String ROOT_UID_LINE;
+  public io.sanato.appkit.integrity.AndroidSystemProber();
+  public int getSdkInt();
+  public java.lang.String getBuildTags();
+  public java.lang.String getBuildType();
+  public java.util.Map<java.lang.String, java.lang.String> properties();
+  public boolean exists(java.lang.String);
+  public boolean isWritable(java.lang.String);
+  public java.lang.String readProcFile(java.lang.String);
+  public boolean runsAsRoot(java.lang.String);
+}
+
+
+Compiled from "AndroidSystemProber.kt"
+final class io.sanato.appkit.integrity.AndroidSystemProber$Companion {
+  public final kotlin.text.Regex getPROPERTY_LINE();
+  public io.sanato.appkit.integrity.AndroidSystemProber$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "SignatureInspector.kt"
+public final class io.sanato.appkit.integrity.Certificates {
+  public io.sanato.appkit.integrity.Certificates(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>);
+  public final java.util.Set<java.lang.String> getCurrent();
+  public final java.util.Set<java.lang.String> getLineage();
+  public final java.util.Set<java.lang.String> component1();
+  public final java.util.Set<java.lang.String> component2();
+  public final io.sanato.appkit.integrity.Certificates copy(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>);
+  public static io.sanato.appkit.integrity.Certificates copy$default(io.sanato.appkit.integrity.Certificates, java.util.Set, java.util.Set, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "Integrity.kt"
+public final class io.sanato.appkit.integrity.Integrity {
+  public static final io.sanato.appkit.integrity.Integrity INSTANCE;
+  public final io.sanato.appkit.integrity.IntegrityReport check(android.content.Context, java.util.Set<java.lang.String>);
+  public final io.sanato.appkit.integrity.IntegrityReport check$integritykit(android.content.Context, java.util.Set<java.lang.String>, io.sanato.appkit.integrity.SystemProber);
+}
+
+
+Compiled from "IntegrityReport.kt"
+public final class io.sanato.appkit.integrity.IntegrityReport {
+  public io.sanato.appkit.integrity.IntegrityReport(io.sanato.appkit.integrity.SignatureState, boolean, java.lang.String, io.sanato.appkit.integrity.RootConfidence, java.util.List<io.sanato.appkit.integrity.IntegritySignal>);
+  public final io.sanato.appkit.integrity.SignatureState getSignature();
+  public final boolean isDebuggable();
+  public final java.lang.String getInstallerPackageName();
+  public final io.sanato.appkit.integrity.RootConfidence getRootConfidence();
+  public final java.util.List<io.sanato.appkit.integrity.IntegritySignal> getSignals();
+  public final boolean isCompromised();
+  public final io.sanato.appkit.integrity.SignatureState component1();
+  public final boolean component2();
+  public final java.lang.String component3();
+  public final io.sanato.appkit.integrity.RootConfidence component4();
+  public final java.util.List<io.sanato.appkit.integrity.IntegritySignal> component5();
+  public final io.sanato.appkit.integrity.IntegrityReport copy(io.sanato.appkit.integrity.SignatureState, boolean, java.lang.String, io.sanato.appkit.integrity.RootConfidence, java.util.List<io.sanato.appkit.integrity.IntegritySignal>);
+  public static io.sanato.appkit.integrity.IntegrityReport copy$default(io.sanato.appkit.integrity.IntegrityReport, io.sanato.appkit.integrity.SignatureState, boolean, java.lang.String, io.sanato.appkit.integrity.RootConfidence, java.util.List, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "IntegritySignal.kt"
+public final class io.sanato.appkit.integrity.IntegritySignal {
+  public io.sanato.appkit.integrity.IntegritySignal(java.lang.String, java.lang.String);
+  public final java.lang.String getId();
+  public final java.lang.String getDetail();
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final io.sanato.appkit.integrity.IntegritySignal copy(java.lang.String, java.lang.String);
+  public static io.sanato.appkit.integrity.IntegritySignal copy$default(io.sanato.appkit.integrity.IntegritySignal, java.lang.String, java.lang.String, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "RootConfidence.kt"
+public final class io.sanato.appkit.integrity.RootConfidence extends java.lang.Enum<io.sanato.appkit.integrity.RootConfidence> {
+  public static final io.sanato.appkit.integrity.RootConfidence None;
+  public static final io.sanato.appkit.integrity.RootConfidence Suspicious;
+  public static final io.sanato.appkit.integrity.RootConfidence Strong;
+  public static io.sanato.appkit.integrity.RootConfidence[] values();
+  public static io.sanato.appkit.integrity.RootConfidence valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.integrity.RootConfidence> getEntries();
+}
+
+
+Compiled from "RootDetector.kt"
+public final class io.sanato.appkit.integrity.RootDetector {
+  public static final io.sanato.appkit.integrity.RootDetector INSTANCE;
+  public static final java.lang.String PROBE_INCOMPLETE;
+  public final io.sanato.appkit.integrity.RootVerdict detect(io.sanato.appkit.integrity.SystemProber);
+  public final io.sanato.appkit.integrity.RootConfidence confidenceOf(java.util.List<io.sanato.appkit.integrity.IntegritySignal>);
+}
+
+
+Compiled from "RootDetector.kt"
+public final class io.sanato.appkit.integrity.RootVerdict {
+  public io.sanato.appkit.integrity.RootVerdict(io.sanato.appkit.integrity.RootConfidence, java.util.List<io.sanato.appkit.integrity.IntegritySignal>);
+  public final io.sanato.appkit.integrity.RootConfidence getConfidence();
+  public final java.util.List<io.sanato.appkit.integrity.IntegritySignal> getSignals();
+  public final io.sanato.appkit.integrity.RootConfidence component1();
+  public final java.util.List<io.sanato.appkit.integrity.IntegritySignal> component2();
+  public final io.sanato.appkit.integrity.RootVerdict copy(io.sanato.appkit.integrity.RootConfidence, java.util.List<io.sanato.appkit.integrity.IntegritySignal>);
+  public static io.sanato.appkit.integrity.RootVerdict copy$default(io.sanato.appkit.integrity.RootVerdict, io.sanato.appkit.integrity.RootConfidence, java.util.List, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "SignatureInspector.kt"
+public final class io.sanato.appkit.integrity.SignatureInspector {
+  public static final io.sanato.appkit.integrity.SignatureInspector INSTANCE;
+  public final io.sanato.appkit.integrity.SignatureState inspect(android.content.Context, java.util.Set<java.lang.String>);
+  public final io.sanato.appkit.integrity.SignatureState decide$integritykit(io.sanato.appkit.integrity.Certificates, java.util.Set<java.lang.String>);
+}
+
+
+Compiled from "SignatureState.kt"
+public interface io.sanato.appkit.integrity.SignatureState {
+}
+
+
+Compiled from "SignatureState.kt"
+public final class io.sanato.appkit.integrity.SignatureState$Match implements io.sanato.appkit.integrity.SignatureState {
+  public static final io.sanato.appkit.integrity.SignatureState$Match INSTANCE;
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "SignatureState.kt"
+public final class io.sanato.appkit.integrity.SignatureState$Mismatch implements io.sanato.appkit.integrity.SignatureState {
+  public io.sanato.appkit.integrity.SignatureState$Mismatch(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>);
+  public final java.util.Set<java.lang.String> getActual();
+  public final java.util.Set<java.lang.String> getExpected();
+  public final java.util.Set<java.lang.String> component1();
+  public final java.util.Set<java.lang.String> component2();
+  public final io.sanato.appkit.integrity.SignatureState$Mismatch copy(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>);
+  public static io.sanato.appkit.integrity.SignatureState$Mismatch copy$default(io.sanato.appkit.integrity.SignatureState$Mismatch, java.util.Set, java.util.Set, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "SignatureState.kt"
+public final class io.sanato.appkit.integrity.SignatureState$Unknown implements io.sanato.appkit.integrity.SignatureState {
+  public io.sanato.appkit.integrity.SignatureState$Unknown(java.lang.String);
+  public final java.lang.String getReason();
+  public final java.lang.String component1();
+  public final io.sanato.appkit.integrity.SignatureState$Unknown copy(java.lang.String);
+  public static io.sanato.appkit.integrity.SignatureState$Unknown copy$default(io.sanato.appkit.integrity.SignatureState$Unknown, java.lang.String, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "SystemProber.kt"
+public interface io.sanato.appkit.integrity.SystemProber {
+  public abstract int getSdkInt();
+  public abstract java.lang.String getBuildTags();
+  public abstract java.lang.String getBuildType();
+  public abstract java.util.Map<java.lang.String, java.lang.String> properties();
+  public abstract boolean exists(java.lang.String);
+  public abstract boolean isWritable(java.lang.String);
+  public abstract java.lang.String readProcFile(java.lang.String);
+  public abstract boolean runsAsRoot(java.lang.String);
+}
+
+

@@ -89,6 +89,7 @@ val sdkModules =
         ":core-flags",
         ":core-i18n",
         ":permissionkit",
+        ":integritykit",
         ":auth-firebase",
         ":auth-net-hilt",
         ":debug-tools",
@@ -271,6 +272,9 @@ tasks.register("verifyModuleGraph") {
                 // 权限门面同样是 Tier 0：不认 AppResult、不认任何兄弟模块，
                 // 状态机自带结果类型，平台调用通过注入的 seam 进来。
                 ":permissionkit" to emptySet<String>(),
+                // 完整性自检同样是 Tier 0：不认任何兄弟模块，签名读取走 PackageManager、
+                // 系统读取走注入的 SystemProber，判定是纯函数。
+                ":integritykit" to emptySet<String>(),
                 // 和 :updatechecker 同一条铁律,但理由不同::logkit 还不在 sdkModules
                 // 发布清单里(见 CLAUDE.md ":logkit 五条铁律" #1),依赖数必须恒为
                 // 0,不是"现在恰好没依赖"——见 docs/adr/0010。
