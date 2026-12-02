@@ -146,6 +146,11 @@ final class HoldToUnlockDetectorTests: XCTestCase {
     }
 }
 
+/// `SafeMode` became `@MainActor` in the Swift 6 migration (it drives `UIViewController`
+/// presentation and reads `UIApplication` state), so exercising it from a test needs the same
+/// isolation. The two pure-logic suites above stay unisolated on purpose — they are the ones
+/// that must keep working off the main actor.
+@MainActor
 final class SafeModeControllerTests: XCTestCase {
     func testEnableShowsDecoyAndUnlockShowsRealContent() async {
         let presenter = RecordingSafeModeScenePresenter()

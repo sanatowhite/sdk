@@ -88,7 +88,7 @@ let package = Package(
         // see docs/ios-architecture.md's differences section for why iOS does not strictly
         // need the edge.
         .target(name: "AppKitDownloadKit", dependencies: ["AppKitCommon", "AppKitNet"], path: "downloadkit/ios/Sources/AppKitDownloadKit"),
-        .target(name: "AppKitSafeModeKit", path: "safemodekit/ios/Sources/AppKitSafeModeKit", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "AppKitSafeModeKit", path: "safemodekit/ios/Sources/AppKitSafeModeKit"),
         .target(name: "AppKitPermissionKit", path: "permissionkit/ios/Sources/AppKitPermissionKit", swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "AppKitIntegrity", path: "integritykit/ios/Sources/AppKitIntegrity", swiftSettings: [.swiftLanguageMode(.v5)]),
 

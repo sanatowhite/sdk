@@ -10,6 +10,7 @@ import Foundation
 /// **What iOS cannot do, stated once so nobody re-asks:** the launcher icon cannot be changed at
 /// runtime. There is no `activity-alias` equivalent. If you need the icon itself to be a decoy,
 /// that is a second app target, not a feature of this module.
+@MainActor
 public final class SafeMode {
     public static let shared = SafeMode()
 

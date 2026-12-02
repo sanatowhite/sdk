@@ -42,7 +42,13 @@ public struct SafeModeConfig {
         self.keepAliveWhile = keepAliveWhile
     }
 
-    public static let `default` = SafeModeConfig()
+    /// Computed rather than a stored `static let`: `SafeModeConfig` carries the host's
+    /// `keepAliveWhile` closure, and a stored global would have to be `Sendable` — which would force
+    /// `@Sendable` onto that closure and, with it, forbid a host from closing over a `@MainActor`
+    /// player object. The closure is only ever called from `SafeMode`, which is main-actor bound by
+    /// construction (it drives a `UIViewController`), so a computed property is both the honest
+    /// shape and a strictly-cheaper one: no global storage at all.
+    public static var `default`: SafeModeConfig { SafeModeConfig() }
 }
 
 public enum SafeModeDefaults {

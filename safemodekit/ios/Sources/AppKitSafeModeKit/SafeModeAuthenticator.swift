@@ -20,7 +20,7 @@ public enum SafeModeAuthResult: Equatable {
 /// `hasDeviceCredential` distinction here: `LocalAuthentication` owns both questions.
 public protocol SafeModeAuthenticator: AnyObject {
     var canAuthenticate: Bool { get }
-    func authenticate(reason: String) async -> SafeModeAuthResult
+    nonisolated(nonsending) func authenticate(reason: String) async -> SafeModeAuthResult
 }
 
 #if canImport(LocalAuthentication)
