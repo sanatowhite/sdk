@@ -44,9 +44,10 @@ This is a checklist and reference for people who forked `android-app-template` (
 
 iOS 侧是仓库根上那个独立的 SPM 包（target 分散在各模块的 `ios/` 里），Android 的 `bootstrap.sh` **不碰它**（两半零耦合，这是刻意的）。所以 fork 之后要单独做四件事：
 
-1. **改部署目标**（如果你不跟 iOS 27）：`Package.swift` 的 `platforms: [.iOS("27.0")]`。注意 `.iOS(.v27)` 这种 enum
-   写法要求 `swift-tools-version >= 6.x`，抬版本会让整包切到 Swift 6 语言模式（严格并发）——那是另一次迁移，
-   别顺手改（ADR 0017 的 1b 条）。
+1. **改部署目标**（如果你不跟 iOS 27）：`Package.swift` 的 `platforms: [.iOS(.v27)]`。`.iOS(.v27)` 这个 typed 写法
+   要求 `swift-tools-version:6.4`（本仓库就是），所以降部署目标时记得把 tools-version 一起降，否则 manifest
+   编不过。整包已经是 **Swift 6 语言模式**（`swiftLanguageModes: [.v6]`），别为了绕开并发错误再加 `.v5` 覆盖
+   —— 真迁移已经做完了，覆盖加回去只会让下一个人以为还有一半没迁（ADR 0017 的 1b 条）。
 2. **换 logkit 收件方密钥**：`swift tools/logkit-keygen.swift --out-dir ~/.your-keys`，把公钥贴进
    `logkit/ios/Sources/AppKitLogKit/LogKitConfig.swift` 的 `BuiltInRecipientKey`。不换 = 你的用户日志用模板作者的私钥也能解。
 3. **配更新检查**：`UpdateChecker(configURL:)` 指向你自己的更新 JSON；`UpdateInfo.appStoreID` 填你的 App Store id

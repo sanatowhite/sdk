@@ -12,15 +12,15 @@ import PackageDescription
 // newest API level instead of carrying a compat matrix.
 //
 // `swift-tools-version:6.4` buys the modern manifest API — the typed `.iOS(.v27)` platform
-// below, and targets that no longer need `path:` boilerplate — **without** forcing the Swift 6
-// language mode, because `swiftLanguageModes: [.v6]` is declared explicitly at the bottom of
-// this file. Those two are independent in tools 6.x; the earlier 5.9 pin was only there
-// because `.v27` did not exist yet, and it tied the two together.
+// below, and per-target `path:` pointing into each module's own `ios/` directory.
 //
-// ⚠️ Do not delete `swiftLanguageModes: [.v5]` on its own. Flipping it to `.v6` turns on
-// strict concurrency for 24 library targets and 24 test targets at once, which is a real
-// migration (Sendable audits, actor isolation, `nonisolated` escape hatches) and needs its
-// own change — not a manifest edit.
+// The package compiles in **Swift 6 language mode** (`swiftLanguageModes: [.v6]` at the bottom).
+// That was a real migration, not a flag: 24 library + 24 test targets were audited for
+// `Sendable`/`@MainActor`/actor isolation first, and the `.v5` overlays that marked the
+// not-yet-migrated targets were removed one at a time until the list was empty. Adding a new
+// target means writing Swift 6-clean code from the start; do not reintroduce a `.v5` overlay to
+// get past a concurrency error — fix the isolation, or say in a comment which lock or framework
+// contract makes the conformance true.
 //
 // `.macOS(.v13)` is here so the whole package compiles and `swift test`s on a macOS host
 // without a simulator. Nothing in the library targets macOS as a product; every UIKit-specific
