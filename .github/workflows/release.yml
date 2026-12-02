@@ -19,10 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # softprops/action-gh-release uploads the APK
-    env:
-      # Signing material lives outside the working tree so it can never be
-      # picked up by `git add -A` or by any Gradle task that globs the repo.
-      KEYSTORE_DIR: ${{ runner.temp }}/signing
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,6 +43,7 @@ jobs:
 
       - name: Decode signing keystore
         env:
+          KEYSTORE_DIR: ${{ runner.temp }}/signing
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           if [ -z "${RELEASE_KEYSTORE_BASE64:-}" ]; then
@@ -60,6 +57,7 @@ jobs:
 
       - name: Write keystore.properties
         env:
+          KEYSTORE_DIR: ${{ runner.temp }}/signing
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -108,6 +106,8 @@ jobs:
         # `always()` does not run when a job is cancelled, so the explicit
         # remove-all refs are not redundant.
         if: always()
+        env:
+          KEYSTORE_DIR: ${{ runner.temp }}/signing
         run: |
           shred -u "$KEYSTORE_DIR/release.keystore" keystore.properties 2>/dev/null || true
           rm -f "$KEYSTORE_DIR/release.keystore" keystore.properties certs.txt 2>/dev/null || true
