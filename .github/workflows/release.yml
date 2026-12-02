@@ -119,8 +119,16 @@ jobs:
             echo "::error::release APK is signed with the Android debug key"
             exit 1
           fi
-          if ! grep -q "Signer #1 certificate SHA-256 digest" certs.txt; then
+          # apksigner's wording depends on the build-tools version: older ones print
+          # "Signer #1 certificate SHA-256 digest", newer ones "V2 Signer: certificate SHA-256
+          # digest". Asserting one exact string made this step fail on an APK that was
+          # correctly signed — match the shape, not the prefix.
+          if ! grep -qE "Signer.*certificate SHA-256 digest" certs.txt; then
             echo "::error::no signer certificate found in the release APK"
+            exit 1
+          fi
+          if ! grep -q "Sanato Demo Release\|CN=" certs.txt; then
+            echo "::error::signer certificate has no subject DN"
             exit 1
           fi
 
