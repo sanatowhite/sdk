@@ -12,17 +12,19 @@
 Analytics/Crashlytics 采集和 `:app` 的 LogKit 遥测写入都会停(契约在 `:core-telemetry` 的
 `Telemetry.setCollectionEnabled`)。此前它只写 DataStore、没有任何人读,是"界面在骗人"。
 
-**默认值是 `false`(opt-in)**,理由与代价:
+**默认值是 `true`(opt-out)**,理由与代价:
 
-- 理由:"从来没被问过"和"被问过、拒绝了"在有效值上是同一件事——都还没同意。默认 `true` 等于
-  全新安装的第一次启动就已经在上报,而用户从没看到过任何提示。
-- 代价:不做任何事的宿主拿不到任何诊断数据(包括崩溃率)。这是刻意的方向——宁缺数据,不越同意。
-  想知道"用户还没被问过"还是"已经拒绝",读 `UserSettings.consentVersion`(小于
-  `CURRENT_CONSENT_VERSION` = 还没问过),**不要**因此每次启动都弹一次询问。
-- **首次询问由宿主负责**,这个模块不替你做决定:同意页(`ConsentRoute`)只处理隐私政策/用户协议,
-  刻意不夹带诊断勾选(法律同意 ≠ 遥测同意,捆在一起会让"同意"变成被迫)。宿主在自己的首启流程
-  或引导页里问一次,然后调 `SettingsViewModel.setTelemetryEnabled(true/false)`。
-  开关旁边那行 `appkit_settings_telemetry_summary` 会告诉用户它默认是关的。
+- 理由:模板的价值一半在“装上就有数据”——崩溃率是它自己 crash reporter 的唯一验证方式。
+  默认关意味着一个什么都不做的宿主连“我的崩溃上报有没有生效”都看不出来。
+- 代价:首次启动就在上报,而用户还没看到任何提示。这在要求“事先同意”的司法辖区
+  (GDPR/中国个人信息保护法)是**不合规的**,宿主必须在首启页把它改成 `false`(一行:
+  写入 `telemetryEnabled = false` 并同时把 `consentVersion` 置为当前版本),再在同意流程里问。
+  模板提供机制(开关真的生效、`setCollectionEnabled` 可注入、默认值可改),不替宿主做法律判断。
+- 区分“还没问过”和“拒绝过”:读 `UserSettings.consentVersion`(小于 `CURRENT_CONSENT_VERSION`
+  = 还没问过),**不要**因为默认是 `true` 就每次启动都弹一次询问。
+- **首次询问由宿主负责**:同意页(`ConsentRoute`)只处理隐私政策/用户协议,刻意不夹带诊断勾选
+  (法律同意 ≠ 遥测同意,捆一起会让“同意”变成被迫)。
+- 开关旁边那行 `appkit_settings_telemetry_summary` 现在写的是“随时可以关掉”,不再声称默认关闭。
 
 ## 一行接入
 

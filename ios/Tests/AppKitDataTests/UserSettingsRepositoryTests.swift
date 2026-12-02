@@ -22,9 +22,9 @@ final class UserDefaultsUserSettingsRepositoryTests: XCTestCase {
         let repository = UserDefaultsUserSettingsRepository(defaults: defaults, storageKey: "settings")
         XCTAssertEqual(repository.current, .defaults)
         XCTAssertEqual(repository.current.themeMode, .system)
-        XCTAssertFalse(
+        XCTAssertTrue(
             repository.current.telemetryEnabled,
-            "diagnostics are opt-in: a fresh install must not consent on the user's behalf",
+            "diagnostics default on (opt-out); the switch turns them off",
         )
     }
 

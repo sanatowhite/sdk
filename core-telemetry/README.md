@@ -88,8 +88,9 @@ telemetry.setCollectionEnabled(true)    // 开
    勾选"附带日志"时才会被读一次)。把它们也关掉只会让"附带日志"变成空文件,不会更私密——
    `:app` 的 demo 矩阵 row 正是断言这条扇出。新加一个会外发的后端却忘了宣告 → 默认按受约束处理
    (fail-closed),结果是"同意关闭时它也不收数据"。
-3. **默认值是各后端自己的事**。`CompositeTelemetry` 默认开启(老宿主升级不会突然采不到数据);
-   真正"默认关"的位置在会外发的后端上(`FirebaseTelemetry` 构造即关闭)。纯本机后端
+3. **默认值是各后端自己的事,而且方向是"先关再说"**。`CompositeTelemetry` 自身默认放行,
+   会外发的后端(`FirebaseTelemetry`)在**构造时就是关闭的**,由宿主读到偏好后再显式打开;
+   读盘失败或读得太慢时结果是"没数据",不是"没经过判断就开始上报"。纯本机后端
    (`LogcatTelemetry`/`RingLogBuffer`)不需要门控——它们不外发任何东西。
 
 谁来调:`:app` 的 `TelemetryConsentInitializer`(`di/TelemetryConsentModule.kt`)把持久化的

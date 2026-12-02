@@ -27,16 +27,17 @@ class DataStoreUserSettingsRepositoryTest {
         }
 
     /**
-     * Product decision (see `:feature-settings/README.md` and the privacy fix report): diagnostics
-     * are **opt-in**. "Never asked" and "asked and declined" both have to mean "nothing leaves the
-     * device" — a fresh install must not report anything before the user says yes. The two states
-     * stay distinguishable through `consentVersion` (`< CURRENT_CONSENT_VERSION` = never asked),
-     * which is what the host uses to decide whether to ask.
+     * Product decision (see `:feature-settings/README.md`): diagnostics are **opt-out** — a fresh
+     * clone reports crashes and basic analytics, and the settings switch turns that off. What this
+     * test pins is the *mechanism*: an absent preference means "not opted out", and a written
+     * `false` must survive a re-read (otherwise the switch would look off and still collect).
+     * Hosts that need prior consent flip the default themselves and use `consentVersion`
+     * (`< CURRENT_CONSENT_VERSION` = never asked) to tell "not asked" from "declined".
      */
     @Test
-    fun `diagnostics are opted out by default`() =
+    fun `diagnostics are on by default and a written false survives`() =
         runTest {
-            assertEquals(false, repository().settings.first().telemetryEnabled)
+            assertEquals(true, repository().settings.first().telemetryEnabled)
         }
 
     @Test

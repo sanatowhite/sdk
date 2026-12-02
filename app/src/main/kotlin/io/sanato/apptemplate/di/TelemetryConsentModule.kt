@@ -29,7 +29,7 @@ import javax.inject.Singleton
  * 无条件扇出——**没有任何一个类读过这个偏好**。承诺有一个开关,实际没有,比没有开关更糟。
  *
  * 三个模块各管一段,`:` `:app` 是唯一同时知道两边的:
- *  - `:core-data` 拥有偏好(`UserSettings.telemetryEnabled`,默认 **false**);
+ *  - `:core-data` 拥有偏好(`UserSettings.telemetryEnabled`,默认 **true**，即 opt-out);
  *  - `:core-telemetry` 拥有开关契约(`Telemetry.setCollectionEnabled`,`CompositeTelemetry`
  *    负责扇出与短路);
  *  - `:telemetry-firebase` / `LogKitTelemetry` 在收到开关时真的关掉自己的采集。
@@ -47,8 +47,10 @@ object TelemetryConsentModule {
      *
      * 两者都可能在 `@Deferred` 组跑批之后/之中发生,所以"读到偏好"必须和它们同组、且
      * 越早启动越好。读取本身是 IO(`Dispatchers.IO`),不阻塞 `Application.onCreate`。
-     * 万一读取比首帧还慢,方向也是安全的:后端在构造时就是关闭的,丢的是几条事件,
-     * 不是隐私。
+     *
+     * 后端在**构造时是关闭的**,由这条线读盘后再打开。默认偏好是 `true`(opt-out),所以
+     * "打开"是常态;但读失败或读得比首帧还慢时,方向仍然是安全的:丢几条事件,而不是在没有
+     * 依据的情况下开始上报。
      */
     @Provides
     @IntoSet
