@@ -249,17 +249,41 @@ final class LogCorruptionRecoveryTests: LogKitTestCase {
         }
     }
 
-    /// `recordCount` is inside the GCM AAD, so an absurd value cannot be *authenticated*: the frame is
-    /// dropped as an authentication failure instead of driving a giant `reserveCapacity`.
+    /// `recordCount` must never reach `reserveCapacity` as a number the payload cannot possibly
+    /// hold.
+    ///
+    /// There are two ways to get there and they need different defences:
+    ///
+    ///  * **Tampering** — `recordCount` is inside the GCM AAD, so a flipped value fails
+    ///    authentication. That is what this test used to assert, and it was true.
+    ///  * **Forging** — the recipient *public* key ships inside the framework, so anyone can
+    ///    produce a frame that authenticates with any `recordCount` they like. Authentication
+    ///    cannot help here. Only the header's own internal consistency can: a record encodes to
+    ///    at least `4 + fixedLength` bytes, so `recordCount <= plaintextLength / minEncodedBytes`.
+    ///
+    /// The header check now fires first, so the frame is rejected as malformed rather than as an
+    /// authentication failure — strictly earlier and strictly safer. Android has had the same
+    /// guard (`FrameCodec.decode`) since this class of bug was found there.
     func testAnAbsurdRecordCountCannotReachTheDecoder() throws {
         let data = try makeArchive([[record(0, message: "hello")]])
         let layout = try archiveLayout(data)
         let frameOffset = try XCTUnwrap(layout.frames.first?.lowerBound)
         let patched = patchFrameHeader(data, frameOffset: frameOffset, fieldOffset: 24, value: UInt32.max)
 
+        // Deterministic rejection at parse time, with no dependence on GCM at all.
+        XCTAssertThrowsError(
+            try LogFrameCodec.decodeHeader(patched, offset: frameOffset),
+            "an unsatisfiable recordCount must be refused before it is used to size an array"
+        )
+
         let detailed = try LogArchiveReader.readDetailed(data: patched, privateKey: generated.privateKey)
-        XCTAssertTrue(detailed.records.isEmpty)
-        XCTAssertEqual(detailed.diagnostics.authenticationFailures, 1, "the AAD covers recordCount, so this cannot authenticate")
+        XCTAssertTrue(detailed.records.isEmpty, "a hostile frame must not produce records")
+        XCTAssertEqual(detailed.diagnostics.authenticationFailures, 0, "rejected at parse time, before any AEAD work")
+        XCTAssertGreaterThan(
+            detailed.diagnostics.resyncs + detailed.diagnostics.truncatedTailBytes,
+            0,
+            "the malformed frame must still be reported, not silently dropped"
+        )
     }
 
     /// A record that claims more bytes than its frame holds is rejected rather than read out of bounds.

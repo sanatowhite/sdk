@@ -396,6 +396,21 @@ enum LogFrameCodec {
         guard plaintextLength >= 0, plaintextLength <= LogFormat.maxPlaintextBytes else {
             throw LogFormatError.truncated
         }
+        // `recordCount` and `plaintextLength` are independent fields and the header CRC only
+        // proves the bytes were not damaged — not that this app wrote them, because the
+        // recipient public key ships inside the framework, so anyone can mint a frame whose
+        // header CRC is right and whose payload authenticates.
+        //
+        // Without this check `recordCount` travels to `records.reserveCapacity(count)` in
+        // LogArchiveReader, so a header claiming 4 billion records kills the process with an
+        // OutOfMemoryError — an error, not a `LogFormatError`, which means the archive reader
+        // cannot classify the file at all. Every record encodes to at least
+        // `4 + fixedLength` bytes, so the plaintext length bounds the count.
+        // Android (FrameCodec.decode) has had exactly this guard since the same class of bug.
+        let minEncodedBytes = 4 + LogRecordCodec.fixedLength
+        guard recordCount <= plaintextLength / minEncodedBytes else {
+            throw LogFormatError.corruptRecord
+        }
         return LogFrameHeader(
             flags: flags,
             frameIndex: frameIndex,
