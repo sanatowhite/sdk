@@ -21,6 +21,21 @@ final class io.sanato.appkit.integrity.AndroidSystemProber$Companion {
 }
 
 
+Compiled from "AndroidSystemProber.kt"
+final class io.sanato.appkit.integrity.AndroidSystemProber$ShellResult {
+  public io.sanato.appkit.integrity.AndroidSystemProber$ShellResult(int, java.lang.String);
+  public final int getExitCode();
+  public final java.lang.String getOutput();
+  public final int component1();
+  public final java.lang.String component2();
+  public final io.sanato.appkit.integrity.AndroidSystemProber$ShellResult copy(int, java.lang.String);
+  public static io.sanato.appkit.integrity.AndroidSystemProber$ShellResult copy$default(io.sanato.appkit.integrity.AndroidSystemProber$ShellResult, int, java.lang.String, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
 Compiled from "SignatureInspector.kt"
 public final class io.sanato.appkit.integrity.Certificates {
   public io.sanato.appkit.integrity.Certificates(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>);

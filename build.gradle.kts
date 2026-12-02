@@ -154,7 +154,38 @@ tasks.register("verifySdkModuleList") {
                     "Update sdkModules in build.gradle.kts AND the include list in settings.gradle.kts.",
             )
         }
-        logger.lifecycle("[verifySdkModuleList] OK — declared list matches modules that apply maven-publish.")
+        // Third copy of the same hand-written list: scripts/bootstrap.sh's `PUBLISHED_MODULES`
+        // is what refuses to commit a fork when a *published* module changed. It had drifted by
+        // four modules (core-files/core-flags/core-i18n/permissionkit), so their per-module
+        // assertion silently never ran. The three-segment replacement token still protected
+        // them, but "protected by luck" is not what that list is for.
+        val bootstrap = rootProject.file("scripts/bootstrap.sh")
+        if (bootstrap.isFile) {
+            val line =
+                bootstrap
+                    .readLines()
+                    .firstOrNull { it.startsWith("readonly PUBLISHED_MODULES=") }
+                    ?: throw GradleException("scripts/bootstrap.sh has no readonly PUBLISHED_MODULES= line")
+            val listed =
+                line
+                    .substringAfter('"')
+                    .substringBeforeLast('"')
+                    .split(' ')
+                    .filter { it.isNotBlank() }
+                    .map { ":$it" }
+                    .toSortedSet()
+            val expected = sdkModules.toSortedSet()
+            if (listed != expected) {
+                throw GradleException(
+                    "scripts/bootstrap.sh PUBLISHED_MODULES drift: " +
+                        "missing=${(expected - listed).sorted()} extra=${(listed - expected).sorted()}. " +
+                        "Update the list in scripts/bootstrap.sh.",
+                )
+            }
+        }
+        logger.lifecycle(
+            "[verifySdkModuleList] OK — declared list matches modules that apply maven-publish, and bootstrap.sh agrees.",
+        )
     }
 }
 
