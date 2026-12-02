@@ -60,7 +60,16 @@ public final class io.sanato.appkit.core.data.UserSettings {
 
 
 Compiled from "UserSettingsDataStore.kt"
+public final class io.sanato.appkit.core.data.UserSettingsDataStoreCorruption {
+  public static final io.sanato.appkit.core.data.UserSettingsDataStoreCorruption INSTANCE;
+  public final kotlin.jvm.functions.Function1<java.lang.Throwable, kotlin.Unit> getOnReset();
+  public final void setOnReset(kotlin.jvm.functions.Function1<? super java.lang.Throwable, kotlin.Unit>);
+}
+
+
+Compiled from "UserSettingsDataStore.kt"
 public final class io.sanato.appkit.core.data.UserSettingsDataStoreKt {
+  public static final androidx.datastore.core.handlers.ReplaceFileCorruptionHandler<androidx.datastore.preferences.core.Preferences> userSettingsCorruptionHandler();
   public static final androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> getUserSettingsDataStore(android.content.Context);
 }
 

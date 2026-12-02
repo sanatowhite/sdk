@@ -106,6 +106,12 @@ public final class io.sanato.appkit.core.net.TelemetryEventListenerFactory imple
 }
 
 
+Compiled from "TelemetryEventListenerFactory.kt"
+public final class io.sanato.appkit.core.net.TelemetryEventListenerFactoryKt {
+  public static final java.lang.String templatedPath(java.lang.String);
+}
+
+
 Compiled from "WebSocketConfig.kt"
 public final class io.sanato.appkit.core.net.ws.AppHeartbeat {
   public final long getInterval-UwyO8pc();

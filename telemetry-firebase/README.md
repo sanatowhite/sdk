@@ -40,8 +40,34 @@
 
 ## 公开 API
 
-- `FirebaseTelemetry(analytics, crashlytics)` — 实现 `Telemetry`,固定 schema 方法都转换成 `FirebaseAnalytics.logEvent` + 对应 `Bundle`;`crash()`/`anr()` 走 `FirebaseCrashlytics.recordException`。
+- `FirebaseTelemetry(analytics, crashlytics, initiallyCollectionEnabled = false)` — 实现 `Telemetry`,固定 schema 方法都转换成 `FirebaseAnalytics.logEvent` + 对应 `Bundle`;`crash()`/`anr()` 走 `FirebaseCrashlytics.recordException`。
 - `FirebaseTelemetryModule` — `@Module @InstallIn(SingletonComponent::class)`,`@Provides @IntoSet` 贡献一个 `Telemetry` 实例进 `Set<Telemetry>` multibinding。
+
+## 用户同意门控(采集开关)
+
+**这个后端构造时就是关闭的**(`initiallyCollectionEnabled = false`),构造那一刻立刻调用
+`FirebaseAnalytics.setAnalyticsCollectionEnabled(false)` 与
+`FirebaseCrashlytics.setCrashlyticsCollectionEnabled(false)`。理由:在用户明确同意之前不该有
+任何数据离开设备,而"构造即关闭"是不依赖磁盘读取速度就能保证这一点的唯一做法。
+
+打开/关闭走 `Telemetry.setCollectionEnabled(enabled)`(`:core-telemetry` 的接口契约):
+
+```kotlin
+// :app 的 TelemetryConsentModule 里做的就是这个,宿主照抄即可
+TelemetryConsentInitializer(
+    telemetry = telemetry,                                   // Hilt 给的 CompositeTelemetry
+    telemetryEnabled = userSettingsRepository.settings.map { it.telemetryEnabled },
+).init(application)                                          // 必须 @Eager
+```
+
+三条容易踩的:
+
+1. **不要用两参构造之后忘记打开。** 两参构造 = 永久关闭,事件一行都不会上报。这以前是反过来的
+   (硬编码 `isEnabled = true`,开关是死的),现在是 fail-closed。
+2. **`@Eager` 不是可选项。** `StartupTrackerInitializer` 也是 `@Eager`、崩溃补报是 `@Deferred`,
+   偏好读取必须和前一组同时起步,否则会丢掉冷启动指标或上一次的崩溃记录。
+3. **关闭态下崩溃也不上报。** `crash()` 受同意约束;这与 `SamplingTelemetry` 的"崩溃永不采样"
+   不冲突——那条讲的是精度,这条讲的是用户明确说了别收。
 
 ## 已知限制 / 不要做的事
 

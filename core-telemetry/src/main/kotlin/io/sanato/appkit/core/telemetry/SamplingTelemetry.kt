@@ -16,6 +16,9 @@ class SamplingTelemetry(
 
     override val isEnabled: Boolean get() = sessionSampledIn && delegate.isEnabled
 
+    /** 采样不改变"是否受同意约束"——那是被包装后端的属性。 */
+    override val isConsentScoped: Boolean get() = delegate.isConsentScoped
+
     private inline fun ifSampledIn(action: () -> Unit) {
         if (sessionSampledIn) action()
     }

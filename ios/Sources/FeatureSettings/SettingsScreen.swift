@@ -78,7 +78,7 @@ public enum SettingsCatalog {
             SettingsRow(kind: .theme, title: "Appearance"),
             SettingsRow(kind: .dynamicColor, title: "Follow system tint"),
             SettingsRow(kind: .notifications, title: "Notifications"),
-            SettingsRow(kind: .telemetry, title: "Share usage data", subtitle: "Anonymous diagnostics"),
+            SettingsRow(kind: .telemetry, title: "Share usage data", subtitle: "Off by default · anonymous diagnostics"),
             SettingsRow(kind: .privacyPolicy, title: texts.privacyPolicyTitle),
             SettingsRow(kind: .termsOfService, title: texts.termsOfServiceTitle),
             SettingsRow(kind: .licenses, title: "Open-source licenses"),

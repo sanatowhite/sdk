@@ -21,7 +21,9 @@ class DataStoreUserSettingsRepository
                     themeMode = prefs[Keys.THEME_MODE]?.let(::parseThemeMode) ?: ThemeMode.SYSTEM,
                     dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR] ?: true,
                     notificationsEnabled = prefs[Keys.NOTIFICATIONS] ?: true,
-                    telemetryEnabled = prefs[Keys.TELEMETRY] ?: true,
+                    // 缺失 = 从没被问过 = 不采集(opt-in)。见 UserSettings.telemetryEnabled
+                    // 的说明——这里以前是 `?: true`,等于"全新安装默认同意"。
+                    telemetryEnabled = prefs[Keys.TELEMETRY] ?: false,
                     consentVersion = prefs[Keys.CONSENT_VERSION] ?: 0,
                     lastSeenWhatsNewVersionCode = prefs[Keys.LAST_SEEN_WHATS_NEW] ?: 0,
                 )

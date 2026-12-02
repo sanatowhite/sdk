@@ -7,6 +7,12 @@ class LogcatTelemetry(
 ) : Telemetry {
     override val isEnabled = true
 
+    /**
+     * 只在 debuggable 构建装配、只写本机 Logcat——不受诊断同意开关约束(见
+     * [Telemetry.isConsentScoped]):debug 构建里的"用户"就是开发者本人。
+     */
+    override val isConsentScoped = false
+
     override fun event(
         name: String,
         params: Map<String, Any?>,

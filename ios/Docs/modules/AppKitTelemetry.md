@@ -37,7 +37,7 @@
 | `CompositeTelemetry` | `init(_ backends: [any Telemetry])` | 扇出 | `isEnabled = 任一为 true`；**`crash` 无视 `isEnabled`** |
 | `SamplingTelemetry` | `init(delegate: any Telemetry, sampleRate: Double, randomValue: Double)` | 会话级采样 | `sampleRate` 被 clamp 到 `0…1`；`randomValue < rate` 即入选 |
 | `SamplingTelemetry.isSessionSampledIn` | `var: Bool` | 本次会话是否入选 | 调试浮层用 |
-| `OSLogTelemetry` | `init(subsystem: String, category: String = "telemetry", enabled: Bool = true)` | 开发期日志后端 | `crash` **无视** `enabled` |
+| `OSLogTelemetry` | `init(subsystem: String, category: String = "telemetry", enabled: Bool = false)` | 开发期日志后端 | `enabled` **默认 `false`**（opt-in）；`crash` **无视** `enabled`；输出 payload 默认 `.private`，仅 `#if DEBUG` 为 `.public` |
 | `DiagnosticLevel` | `enum { debug, info, warning, error, fatal }` | 诊断级别 | 刻意**不是** `AppKitLogKit.LogLevel` |
 | `DiagnosticLogSink` | `protocol { func log(level:tag:message:error:) }` | 诊断日志落点 | 只有两类信号走这里 |
 | `NoOpDiagnosticLogSink` | `static let shared` | 默认 sink | 什么都丢 |
@@ -88,6 +88,10 @@
 11. **空直方图返回 `nil` 而不是 `0`。** `MetricKitHistogram.meanMillis` / `totalMillis` 的 `nil` 表示"这次没有样本"；返回 0 会在每个仪表盘上画出一个"瞬间启动"。
 12. **桶化直方图的代表值取桶上界。** MetricKit 的原始样本不可恢复，取上界是"宁高不低"的偏差方向——对一个用来抓回归的延迟指标来说，这是正确方向。
 13. `TelemetryDiagnosticLogSink` 只在 level 是 `error`/`fatal`、且同时带了 `error` 时才补一条 `crash`。`info` 级别的异常不该变成崩溃记录（`testTelemetryBridgeReportsCrashOnlyForSevereLevels`）。
+
+14. **`OSLogTelemetry` 的 payload 默认是 `.private`，只有 `#if DEBUG` 才 `.public`。** 那些插值里装着事件参数、屏名、`routeTemplate`、`String(describing: error)`——宿主最可能塞进用户数据的地方。`.public` 会把它们原样写进系统统一日志，`sysdiagnose` 能完整取出。用**编译期**的 `#if DEBUG` 而不是运行时 flag：运行时的开关能被配置错误打开，编译期的不能进正式包。
+15. **`OSLogTelemetry.enabled` 默认 `false`。** 与 Android 侧"logcat 后端只在 debuggable 构建装配"同一条规矩的 iOS 形态：组合根显式传 `buildInfo.isDebugBuild`，Release 构建不会因为"忘了传"而默认开启。`testDefaultsToDisabled` 钉住这一条。
+16. **同意门控的位置在"会外发的后端"，不在设备日志后端。** Android 的 `Telemetry.setCollectionEnabled` 关的是 `FirebaseTelemetry`（上传）与 LogKit 遥测写入；`LogcatTelemetry`/`RingLogBuffer` 这类纯本机、调试用的后端不受它约束。iOS 侧的对应关系：`OSLogTelemetry` ≈ `LogcatTelemetry`（不受 `enabled` 以外的门控，且 `crash` 仍无视 `enabled`），本仓库没有 iOS 的上传后端，所以没有 iOS 版的 `setCollectionEnabled`。宿主接自己的 APM 时需要自己实现等价开关。
 14. **`JankMonitor.start()` 在没有帧源时返回 `false` 而不是假装采集。** `driver == nil` 是"这台机器没有帧源"的诚实答案。
 
 ## 最小用法（可直接复制）
@@ -97,7 +101,8 @@ import AppKitInit
 import AppKitTelemetry
 
 // ① 采样链：一个 debug 日志后端，外面套会话级采样（一次启动只抽一次）
-let console = OSLogTelemetry(subsystem: "io.example.app", enabled: true)
+// enabled 默认 false：只有 Debug 构建才打开（生产构建不要把遥测写进系统统一日志）
+let console = OSLogTelemetry(subsystem: "io.example.app", enabled: buildInfo.isDebugBuild)
 let telemetry: any Telemetry = SamplingTelemetry(
     delegate: CompositeTelemetry([console]),
     sampleRate: 0.1,
@@ -169,7 +174,8 @@ swift test   # 全量跑，按 suite 名 grep "Test Suite 'MetricKitHistogramTes
 
 - 测试文件：`Tests/AppKitTelemetryTests/{TelemetryTests,JankSamplerTests,MetricKitReporterTests}.swift`（三个文件里共 9 个 suite）。
 - **没测到的**（改这些地方要自己补，或者只能靠模拟器验）：
-  - `OSLogTelemetry` 全部：`os.Logger` 的输出没法断言；`#if canImport(os)` 的两条分支只保证能编。
+  - `OSLogTelemetry` 的**日志内容**：`os.Logger` 的输出没法断言；`#if canImport(os)` 的两条分支只保证能编。能测的都测了：`enabled` 默认值、显式打开、关闭态下各信号不抛异常（`OSLogTelemetryPrivacyTests`）。
+  - `privacy: .private` 这个注解本身没法在单测里断言（拿不到统一日志），只能靠代码审查 + "Release 构建跑一次 `log stream` 看到 `<private>`"这种手工验证。
   - `DisplayLinkJankDriver`：`#if canImport(UIKit)`，macOS 宿主**不参与编译**，只能 `xcodebuild test -scheme SanatoAppKit-Package -destination 'platform=iOS Simulator,name=iPhone 17'`。
   - `MetricKitSubscriber` / `MetricKitPayloadReader`：`#if canImport(MetricKit) && os(iOS)`，同样只能在模拟器/真机上验证（`MX*` 对象无法手工构造，这正是把映射抽到 `MetricKitReport.swift` 的原因）。
   - `StartupReportingInitializer`：**没有专门用例**，只有组合根与 Demo 间接用到。

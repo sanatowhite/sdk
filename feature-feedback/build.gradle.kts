@@ -40,3 +40,14 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
 }
+
+// `FeedbackFileProviderPathsTest` 直接读 `res/xml/appkit_feedback_file_paths.xml` 这个文件
+// (而不是通过 `R.xml`,那只能读到资源 id,读不到 `path` 属性)。Gradle 不知道测试会读它,
+// 于是改窄/改宽这条授权范围后测试会被判成 UP-TO-DATE 而"继续通过"——把它声明成显式输入。
+// 这条授权范围是一个安全边界,不能有"测试悄悄不跑"的窗口。
+tasks.withType<Test>().configureEach {
+    inputs
+        .file(project.file("src/main/res/xml/appkit_feedback_file_paths.xml"))
+        .withPropertyName("feedbackFileProviderPaths")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

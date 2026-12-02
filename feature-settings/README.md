@@ -6,6 +6,24 @@
 
 **不是**:不含反馈页(在 `:feature-feedback`)、不含开源许可页(在 `:feature-licenses`)、不含更新检查(在 `:feature-update`)——这三个各自有独一无二的接入成本(FileProvider、AboutLibraries 插件生成物、`:updatechecker` 依赖),拆开是为了让消费方自由排列组合,不被迫多装东西。
 
+## "Share diagnostics" 开关的语义(product decision)
+
+设置页的 `appkit_settings_telemetry` 是一个**真的**开关:关掉之后 `:telemetry-firebase` 的
+Analytics/Crashlytics 采集和 `:app` 的 LogKit 遥测写入都会停(契约在 `:core-telemetry` 的
+`Telemetry.setCollectionEnabled`)。此前它只写 DataStore、没有任何人读,是"界面在骗人"。
+
+**默认值是 `false`(opt-in)**,理由与代价:
+
+- 理由:"从来没被问过"和"被问过、拒绝了"在有效值上是同一件事——都还没同意。默认 `true` 等于
+  全新安装的第一次启动就已经在上报,而用户从没看到过任何提示。
+- 代价:不做任何事的宿主拿不到任何诊断数据(包括崩溃率)。这是刻意的方向——宁缺数据,不越同意。
+  想知道"用户还没被问过"还是"已经拒绝",读 `UserSettings.consentVersion`(小于
+  `CURRENT_CONSENT_VERSION` = 还没问过),**不要**因此每次启动都弹一次询问。
+- **首次询问由宿主负责**,这个模块不替你做决定:同意页(`ConsentRoute`)只处理隐私政策/用户协议,
+  刻意不夹带诊断勾选(法律同意 ≠ 遥测同意,捆在一起会让"同意"变成被迫)。宿主在自己的首启流程
+  或引导页里问一次,然后调 `SettingsViewModel.setTelemetryEnabled(true/false)`。
+  开关旁边那行 `appkit_settings_telemetry_summary` 会告诉用户它默认是关的。
+
 ## 一行接入
 
 ```kotlin

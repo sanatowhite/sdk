@@ -9,6 +9,22 @@ import os
 /// Deliberately the *same* shape as the Android logcat backend: a development-only sink that
 /// makes signals visible in Console/`log stream` while a host hasn't wired a real APM yet.
 /// It reports no metric, stores nothing, and is safe to leave enabled in Debug builds.
+///
+/// ## Privacy
+///
+/// Everything this type writes used to be interpolated with `privacy: .public`, which puts event
+/// params, screen names, route templates and `String(describing: error)` verbatim into the unified
+/// log — where `sysdiagnose` collects them and any attached debugger can read them back out. Those
+/// are exactly the values a host is most likely to fill with user data (`authorization`, emails,
+/// resource ids).
+///
+/// Now every line is `.private` unless the build is `DEBUG`: release builds still get the *fact*
+/// that a line was emitted with a redacted payload, Debug builds keep full readability because
+/// that is the whole point of this sink. `#if DEBUG` rather than a runtime flag on purpose — a
+/// runtime flag can be flipped by a misconfiguration, a compile-time one cannot ship.
+///
+/// `enabled` defaults to `false`, mirroring Android's rule that the logcat backend is only ever
+/// installed on debuggable builds: a composition root passes `buildInfo.isDebugBuild`.
 public final class OSLogTelemetry: Telemetry {
     public let isEnabled: Bool
 
@@ -16,9 +32,9 @@ public final class OSLogTelemetry: Telemetry {
     private let logger: Logger
     #endif
 
-    /// - Parameter enabled: pass `AppBuildInfo.isDebugBuild` in a composition root; a
-    ///   Release build normally wants this off, because these lines go to the device log.
-    public init(subsystem: String, category: String = "telemetry", enabled: Bool = true) {
+    /// - Parameter enabled: pass `AppBuildInfo.isDebugBuild` in a composition root. It defaults to
+    ///   `false` — a Release build must opt in explicitly, never inherit "on" by omission.
+    public init(subsystem: String, category: String = "telemetry", enabled: Bool = false) {
         self.isEnabled = enabled
         #if canImport(os)
         self.logger = Logger(subsystem: subsystem, category: category)
@@ -76,7 +92,15 @@ public final class OSLogTelemetry: Telemetry {
 
     private func log(_ message: String, level: OSLogType = .default) {
         #if canImport(os)
+        #if DEBUG
+        // Debug builds: fully readable, that is what this sink is for.
         logger.log(level: level, "\(message, privacy: .public)")
+        #else
+        // Release builds: the message includes event params / screen names / route templates /
+        // error descriptions, i.e. possibly user data. `.private` keeps it out of `sysdiagnose`
+        // and out of any other process's view of the unified log.
+        logger.log(level: level, "\(message, privacy: .private)")
+        #endif
         #else
         _ = message
         _ = level

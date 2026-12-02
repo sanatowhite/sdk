@@ -24,21 +24,23 @@ fun FeedbackRoute(
     viewModel: FeedbackViewModel = hiltViewModel(),
 ) {
     var description by remember { mutableStateOf("") }
-    var includeScreenshot by remember { mutableStateOf(true) }
-    var includeLogs by remember { mutableStateOf(true) }
+    // 两个附件勾选都默认关:截图里可能有用户当时正在看的第三方内容,日志是诊断
+    // 信息——附带是用户的选择,不是我们的默认(见 FeedbackAttachmentChoice)。
+    var attachments by remember { mutableStateOf(FeedbackAttachmentChoice()) }
     val scope = rememberCoroutineScope()
 
     FeedbackScreen(
         description = description,
-        includeScreenshot = includeScreenshot,
-        includeLogs = includeLogs,
+        includeScreenshot = attachments.includeScreenshot,
+        includeLogs = attachments.includeLogs,
         onDescriptionChange = { description = it },
-        onIncludeScreenshotChange = { includeScreenshot = it },
-        onIncludeLogsChange = { includeLogs = it },
+        onIncludeScreenshotChange = { attachments = attachments.copy(includeScreenshot = it) },
+        onIncludeLogsChange = { attachments = attachments.copy(includeLogs = it) },
         onSend = {
             scope.launch {
-                val screenshot = if (includeScreenshot) FeedbackScreenshot.capture()?.asAndroidBitmap() else null
-                viewModel.sendFeedback(description, screenshot, includeLogs)
+                val screenshot =
+                    if (attachments.includeScreenshot) FeedbackScreenshot.capture()?.asAndroidBitmap() else null
+                viewModel.sendFeedback(description, screenshot, attachments.includeLogs)
             }
         },
         onNavigateBack = onNavigateBack,

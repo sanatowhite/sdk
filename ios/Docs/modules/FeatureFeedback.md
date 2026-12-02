@@ -35,7 +35,7 @@
 | `FeedbackComposeOutcome.isSuccess` | `var Bool` | 前两种为 `true` | 不要把 `.unavailable` 当成功 |
 | `FeedbackComposeOutcome.userMessage` | `var String?` | 事后要给用户看的话 | 成功两条为 `nil`（客户端已经在屏幕上了） |
 | `FeedbackDraft.maxMessageLength` | `static let = 4_000` | 上限 | 计数与 `payload` 共用它 |
-| `FeedbackDraft.init` | `(message: = "", includeDiagnostics: = true)` | 草稿 | **默认勾选诊断信息**（opt-out），见"常见坑" |
+| `FeedbackDraft.init` | `(message: = "", includeDiagnostics: = false)` | 草稿 | **默认不勾诊断信息**（opt-in，2026-12 从 opt-out 改成 opt-in），见"常见坑" |
 | `FeedbackDraft.trimmedMessage` | `var String` | 去首尾空白 | 计数用这个 |
 | `FeedbackDraft.isSubmittable` | `var Bool` | 能否发 | `4...4000` 个字符（trim 之后） |
 | `FeedbackDraft.payload` | `var String` | 实际发出去的话 | 截到 4000，与计数器一致 |
@@ -83,7 +83,7 @@
 4. **`SystemMailComposer` 必须由宿主持有。** `MFMailComposeViewController.mailComposeDelegate` 是 weak，只在调用栈上活着的 composer 会在 `compose` 返回时被释放，sheet 再也关不掉（经典的"反馈页冻住"）。这一条没有编译期保护。
 5. **`.presented` ≠ 已发送。** `SystemMailComposer.compose` 在 `present(...)` 之后立刻返回 `.presented`；用户后面取消还是点发送，`FeedbackMailSender` 不知道也不该等。
 6. **`FeedbackScreen` 的"没有邮件客户端"警告只在 `canComposeMail: false` 时出现**，而 `MailtoMailComposer.canCompose` 恒为 `true`。用默认 composer 就永远不会看到这条警告——这是对的（`mailto:` 无从预判），但**别以为它替你检查了邮件账户**。
-7. **诊断信息默认勾选**（`FeedbackDraft(includeDiagnostics: true)`）。这是有意的（默认能拿到可诊断的信息），但它意味着：宿主**不许**在用户没看到开关的情况下自动发送。发送前必须有这一屏，或者宿主自己把默认值改成 `false`。
+7. **诊断信息默认不勾**（`FeedbackDraft(includeDiagnostics: false)`）。这里以前是 `true`（opt-out），改动的理由和 Android 侧 `:feature-feedback` 一致：附件里是日志（可能含用户当时正在看的第三方内容），附带是用户的选择，不是我们默认多传一份。宿主想恢复 opt-out 必须自己显式传 `includeDiagnostics: true`，并且承担"用户没看到开关就发送"的责任。
 8. **附件内容是 `Data`，不是 URL。** 换成 URL 会同时破坏三件事：`mailto:` 无法编码、文件可能在"附加"和"发送"之间消失、以及把宿主磁盘路径泄漏给撰写器。
 9. **`DeviceInfoProvider` 的环境快照是四个跨平台对齐的行**（`App:` / `Git SHA:` / `Device:` / `OS:`）。改字段名等于让两个平台的支持邮件不可比，Android 的 `feature-feedback` 也是这四行。
 10. **`FeedbackAttachment` / `FeedbackMail` / `FeedbackComposeOutcome` 都是 `Sendable` 值类型，`composer` / provider 是 `AnyObject` 协议。** 想在 actor 里用 composer 就先确认它不是 `@MainActor` 隔离的（`SystemMailComposer` 内部会跳主线程做 `present`）。

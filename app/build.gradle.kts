@@ -149,6 +149,11 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.mockk)
     testImplementation(testFixtures(project(":core-data")))
+    // LogKitInstallCorruptionReportingTest 要跑真实的 `LogKit.install()` + 真实 filesDir:
+    // "损坏报告的注册必须发生在 DI 组装之前"这件事只有端到端跑一遍才成立,
+    // 纯 JVM 测试连 Application/filesDir 都拿不到。
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
 
 /**

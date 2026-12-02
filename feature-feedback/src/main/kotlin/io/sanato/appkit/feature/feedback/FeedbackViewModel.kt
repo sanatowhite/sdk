@@ -10,7 +10,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.sanato.appkit.core.common.AppBuildInfo
 import io.sanato.appkit.core.telemetry.RingLogBuffer
 import java.io.File
-import java.io.FileOutputStream
 import javax.inject.Inject
 
 /** 不自建后端——反馈就是本地拼一封邮件,交给用户手机上已装的邮件客户端发送。 */
@@ -22,24 +21,29 @@ class FeedbackViewModel
         private val ringLogBuffer: RingLogBuffer,
         private val buildInfo: AppBuildInfo,
     ) : ViewModel() {
+        /**
+         * [includeLogs] 由调用方(反馈页)决定,默认 `false`——见 [FeedbackAttachmentChoice]。
+         * 附件落在 `cacheDir/feedback/`,与 `FileProvider` 声明的窄目录一致。
+         */
         fun sendFeedback(
             description: String,
             screenshot: Bitmap?,
             includeLogs: Boolean,
         ) {
-            val attachments = mutableListOf<Uri>()
+            // 一次调用完成"清上一次残留 + 写这一次附件",顺序由 FeedbackAttachments.prepare
+            // 保证(清理时机见 deleteStale 的注释:不能在 startActivity 之后立刻删,收件
+            // App 是异步读 content:// 的)。
 
-            if (screenshot != null) {
-                val file = File(application.cacheDir, "feedback_screenshot.png")
-                FileOutputStream(file).use { out -> screenshot.compress(Bitmap.CompressFormat.PNG, 100, out) }
-                attachments += fileUri(file)
-            }
-
-            if (includeLogs) {
-                val file = File(application.cacheDir, "feedback_logs.txt")
-                file.writeText(ringLogBuffer.snapshot().joinToString("\n"))
-                attachments += fileUri(file)
-            }
+            val files =
+                FeedbackAttachments.prepare(
+                    cacheDir = application.cacheDir,
+                    screenshot =
+                        screenshot?.let { bitmap ->
+                            { out: java.io.OutputStream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                        },
+                    logs = if (includeLogs) ringLogBuffer.snapshot() else null,
+                )
+            val attachments = files.map(::fileUri)
 
             val body =
                 buildString {
