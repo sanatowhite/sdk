@@ -83,6 +83,9 @@ include(
     ":core-i18n",
     // 权限门面：状态机是纯逻辑，平台调用走可注入的 seam。零内部依赖（Tier 0）。
     ":permissionkit",
+    // 运行时完整性自检（签名是否还是我签的 + root 启发式）。零内部依赖（Tier 0），
+    // 只提供信号与上报，不是安全边界。
+    ":integritykit",
     ":auth-firebase",
     ":auth-net-hilt",
     ":debug-tools",

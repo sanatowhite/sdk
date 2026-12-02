@@ -1,11 +1,16 @@
 package io.sanato.apptemplate.demo
 
+import android.content.pm.PackageManager
+import android.os.Build
 import io.sanato.appkit.backup.core.PassphraseProvider
 import io.sanato.appkit.backup.remote.BackupOrchestrator
 import io.sanato.appkit.core.files.FileStore
 import io.sanato.appkit.core.files.FileStoreConfig
 import io.sanato.appkit.download.DownloadRequest
 import io.sanato.appkit.download.DownloadState
+import io.sanato.appkit.integrity.Integrity
+import io.sanato.appkit.integrity.RootConfidence
+import io.sanato.appkit.integrity.SignatureState
 import io.sanato.appkit.permissionkit.AndroidPermissionGateway
 import io.sanato.appkit.permissionkit.PermissionAction
 import io.sanato.appkit.permissionkit.PermissionCoordinator
@@ -35,6 +40,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.security.MessageDigest
 import java.security.PrivateKey
 import java.time.Instant
 import java.time.LocalDate
@@ -52,6 +58,7 @@ internal suspend fun DemoDeps.tier0Probes(): List<CapabilityRow> =
         rowOf("download", probe { probeDownload() }),
         rowOf("safemode", probe { probeSafeMode() }),
         rowOf("permissions", probe { probePermissions() }),
+        rowOf("integrity", probe { probeIntegrity() }),
         rowOf("sdk-bom", probe { probeSdkBom() }),
     )
 
@@ -558,6 +565,72 @@ private suspend fun DemoDeps.probePermissions(): ProbeResult {
     )
 }
 
+/**
+ * `:integritykit` — the self-check run against this very binary.
+ *
+ * What is asserted is the discriminating half, because that is the half a "detector" can silently
+ * lose: the expected digest is read from the running app's own `PackageManager` record (so the
+ * assertion is "the check reads its own signature and calls it a Match", not a digest hardcoded
+ * here that would break on every signing-key change), and a deliberately wrong digest has to come
+ * back as `Mismatch` — without the second half, a check that always answers `Match` would pass.
+ *
+ * Root is **not** asserted either way: an emulator and a retail device legitimately differ, so the
+ * row only proves the detection ran to completion and landed in one of the three buckets, and
+ * reports which one in the detail.
+ */
+private fun DemoDeps.probeIntegrity(): ProbeResult {
+    val expected = ownSignerDigests()
+    expect(expected.isNotEmpty()) { "could not read this app's own signing certificates" }
+
+    val report = Integrity.check(context, expected)
+    val signature = report.signature
+    expect(signature is SignatureState.Match) {
+        "the app must recognise its own signature, got $signature"
+    }
+    expect(report.rootConfidence in RootConfidence.entries) {
+        "the root detection must land in one of the three buckets, got ${report.rootConfidence}"
+    }
+    expect(!report.isCompromised || report.rootConfidence == RootConfidence.Strong) {
+        "a Match plus ${report.rootConfidence} cannot be compromised"
+    }
+
+    // The check has to discriminate — see this probe's KDoc.
+    val repackaged = Integrity.check(context, setOf(WRONG_DIGEST))
+    expect(repackaged.signature is SignatureState.Mismatch) {
+        "a wrong expected digest must be a Mismatch, got ${repackaged.signature}"
+    }
+    expect(repackaged.isCompromised) { "a Mismatch must be compromised" }
+
+    val signals = report.signals.joinToString(",") { it.id }.ifEmpty { "no signals" }
+    return pass(
+        "own cert ${expected.joinToString(",") { it.take(12) }}… → Match, wrong digest → Mismatch+compromised; " +
+            "root=${report.rootConfidence} [$signals], debuggable=${report.isDebuggable}, " +
+            "installer=${report.installerPackageName ?: "none"}",
+    )
+}
+
+/** The digest(s) the running app is actually signed with — read from the platform, not hardcoded. */
+private fun DemoDeps.ownSignerDigests(): Set<String> {
+    val manager = context.packageManager
+    val info =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            manager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            manager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        }
+    val certificates =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners ?: emptyArray()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures ?: emptyArray()
+        }
+    return certificates.mapTo(mutableSetOf()) { certificate ->
+        MessageDigest.getInstance("SHA-256").digest(certificate.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+}
+
 private fun DemoDeps.probeSdkBom(): ProbeResult {
     val published =
         context.resources
@@ -617,6 +690,7 @@ private const val LOG_TAG = "demo-log-row"
 private const val SKIPPED_VERSION_PROBE = 4_242L
 private const val HOLD_TRIGGER_PX = 120f
 private const val DOWNLOAD_TIMEOUT_MILLIS = 60_000L
+private const val WRONG_DIGEST = "0000000000000000000000000000000000000000000000000000000000000000"
 private const val POLL_MILLIS = 25L
 private const val PAUSE_AT_FRACTION = 0.25f
 private const val DEMO_HOLD_MILLIS = 1_500L

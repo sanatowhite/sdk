@@ -26,6 +26,7 @@ internal val ROW_MODULES: Map<String, String> =
         "download" to ":downloadkit",
         "safemode" to ":safemodekit",
         "permissions" to ":permissionkit",
+        "integrity" to ":integritykit",
         "sdk-bom" to ":sdk-bom",
         "feature-settings" to ":feature-settings",
         "feature-feedback" to ":feature-feedback",
@@ -54,7 +55,7 @@ internal val ROW_SECTIONS: Map<CapabilitySection, List<String>> =
         CapabilitySection.TIER_1 to
             listOf("common", "init", "ui", "net", "data", "telemetry", "auth", "files", "flags", "i18n"),
         CapabilitySection.TIER_0 to
-            listOf("update", "log", "backup", "download", "safemode", "permissions", "sdk-bom"),
+            listOf("update", "log", "backup", "download", "safemode", "permissions", "integrity", "sdk-bom"),
         CapabilitySection.TIER_2 to
             listOf("feature-settings", "feature-feedback", "feature-licenses", "feature-update", "feature-auth"),
         CapabilitySection.TIER_3 to

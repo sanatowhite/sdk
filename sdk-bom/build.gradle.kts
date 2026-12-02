@@ -61,6 +61,7 @@ dependencies {
             "downloadkit-hilt",
             "safemodekit",
             "permissionkit",
+            "integritykit",
         ).forEach { module -> api("$group:$module:$version") }
     }
 }
