@@ -36,7 +36,7 @@ dependencies {
 
 - `:core-im-crypto` 由 `:core-im` 以 `api` 传递，不需要显式声明。
 - **不需要**声明 `:core-net` / OkHttp：transport 对它是 `implementation`，公开构造器只收自有类型。
-- 所有模块都要求宿主 JDK 17 构建（见根 `AGENTS.md`）。
+- 发布 AAR 的字节码目标是 **Java 11**，消费方不需要 JDK 17；只有在本仓库内构建才要求 JDK 17（见根 `AGENTS.md`）。
 
 ## 2. 宿主必须提供的四样东西
 
