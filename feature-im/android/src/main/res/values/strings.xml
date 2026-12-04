@@ -1,0 +1,17 @@
+<resources>
+    <string name="appkit_im_title">Messages</string>
+    <string name="appkit_im_empty">No conversations yet</string>
+    <string name="appkit_im_no_messages">No messages yet</string>
+    <string name="appkit_im_thread_fallback_title">Conversation</string>
+    <string name="appkit_im_unread_count">%1$d new</string>
+    <string name="appkit_im_input_hint">Message</string>
+    <string name="appkit_im_send">Send</string>
+    <string name="appkit_im_retry_send">Retry</string>
+    <string name="appkit_im_too_long">Too long (max %1$d)</string>
+    <string name="appkit_im_unsupported_content">Unsupported message</string>
+    <string name="appkit_im_status_sending">Sending…</string>
+    <string name="appkit_im_status_sent">Sent</string>
+    <string name="appkit_im_status_delivered">Delivered</string>
+    <string name="appkit_im_status_read">Read</string>
+    <string name="appkit_im_status_failed">Failed</string>
+</resources>

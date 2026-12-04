@@ -135,6 +135,7 @@
 | `:im-transport-feishu` | `FeishuTransport`（`im/v1/messages` 发送 + `start_time` 轮询 + `uuid` 幂等）、`FeishuControlChannel`（nonce 关联）、`FeishuOpenApi`（tenant token 缓存/单次刷新、分页、错误映射）、凭据脱敏 | `:im-transport-feishu:test`（15） |
 | `:im-transport-firebase` | `RtdbRestDriver`（REST + SSE）、`FirebaseTransport`（`c2s`/`s2c`/`cursors`）、`FirebaseControlChannel`、`rtdb-rules.json` | `:im-transport-firebase:test`（6） |
 | `:im-hilt` | `ImModule` 默认绑定、`ImScope`、`ImError.toAppError()` | 编译期由 demo/宿主覆盖 |
+| `:feature-im` | 参考 Compose UI：会话列表 / 消息流（`Sending/Sent/Failed` + 重试）/ 输入框；无状态 Screen + Hilt Route + `ImViewModel`；`ImCapabilities` 门控 | `:feature-im:test`（5） |
 
 **未实现（仍是本文后续阶段，不要当成已完成）：**
 
@@ -143,6 +144,8 @@
 - **iOS 镜像**（§3.4，ADR 0017）——`Package.swift` 未加 target；iOS 覆盖缺口已在 `docs/ios-architecture.md` 记录。
 - **`im-gateway` 服务端 / `/v1/enroll` / Postgres 表 / 附件 API**（§6）——不在本仓库，按本文契约独立实现。
 - **本地持久化 `:im-store-sqlite` / `LSK`**（§4.7，Phase 3）——v1 只有 `InMemoryImStore`，冷启动重拉。
+- **`:feature-im` 的截图基线 / demo 矩阵行**——页面已落地，Roborazzi 基线与 `:app` 的 `im-ui` 行下一轮补
+  （基线只能在 CI 录制）。
 - **多设备 / 群聊 / 线程 / 反应 / 已读回执 / 编辑检测**——Phase 3+。
 - **Root Signed Keyset 轮换**（§5.8.3）——v1 用宿主预置的 `ImServerTrust` 固定 SIK 公钥。
 
@@ -372,12 +375,12 @@
 | `:im-transport-feishu` | 3 | `:core-im`, `:core-net` | **飞书自建应用 bot 作为承载管道（国内零付费）**：`FeishuCredentialProvider`（`app_id`/`app_secret` → 2h `tenant_access_token`）、`im/v1/messages` 发送与轮询、`uuid` 幂等；只搬 `ImEnvelope`，不碰明文。 |
 | `:im-transport-relay` | 3 | `:core-im`, `:core-net` | **我们的后端作为承载管道**：REST + WSS；复用 `HttpClientFactory`/`WebSocketFactory`/`safeApiCall`。有域名/托管后替换。 |
 | `:im-hilt` | 3 | `:core-im`, `:core-im-crypto`, `:core-net`, `:core-common` | 绑定 `ImClient`/`ImStore`/`ImSealer`/`ImTokenProvider`；**不依赖任何 transport**，宿主用一行 `@Binds` 选 `FirebaseTransport`、`SlackTransport` 或 `RelayTransport`。 |
-| `:feature-im` | 2 | `:core-im`, `:core-ui`, `:core-common`, `:core-common-hilt` | Compose 聊天页（会话列表 / 消息流 / 输入框 / 附件 / 能力门控）。Compose-heavy，不套 `apiCheck`。 |
+| `:feature-im` | 2 | `:core-im`, `:core-common`, `:core-ui`, `:im-hilt` | 参考 Compose 聊天页：会话列表 / 消息流 / 输入框 / 能力门控。Compose-heavy，不套 `apiCheck`。 |
 | `:im-store-sqlite`（可选，Phase 3） | 3 | `:core-im`, `:core-im-crypto` | 持久化加密 `ImStore`（`android.database.sqlite` + Keystore `LSK` 列级加密，不引 Room——ADR 0007）。 |
 
-> 模块计数：33 → 41（含 `:im-transport-feishu`/`:im-transport-firebase`，不含可选的 `:im-store-sqlite`）。iOS 24 → 30 个 library target（含可选的 `AppKitIMStore` 则 31）。
+> 模块计数：33 → 42（含 `:im-transport-feishu`/`:im-transport-firebase`/`:feature-im`，不含可选的 `:im-store-sqlite`）。iOS 24 → 30 个 library target（含可选的 `AppKitIMStore` 则 31）。
 >
-> **实际落地（2026-12-04，§0.4）**：Android 已加 6 个（`:core-im-crypto`/`:core-im`/`:im-transport-slack`/`:im-transport-feishu`/`:im-transport-firebase`/`:im-hilt`）→ **33 → 39**；`:im-transport-relay` 与 `:im-store-sqlite` 仍在 Phase 3/4，加齐才是 41。iOS 一个都还没加（见 `docs/ios-architecture.md` 的 IM 覆盖缺口）。
+> **实际落地（2026-12-04，§0.4）**：Android 已加 7 个（`:core-im-crypto`/`:core-im`/`:im-transport-slack`/`:im-transport-feishu`/`:im-transport-firebase`/`:im-hilt`/`:feature-im`）→ **33 → 40**；`:im-transport-relay` 与 `:im-store-sqlite` 仍在 Phase 3/4，加齐才是 42。iOS 一个都还没加（见 `docs/ios-architecture.md` 的 IM 覆盖缺口）。
 >
 > ADR 0009 / 0011 的落点：`:core-im` 的公开签名里有 `Flow`/`AppResult`，所以 `kotlinx-coroutines-core` 和
 > `:core-common` 是 `api`；`:core-im-crypto` 的公开签名只出现 `ByteArray` 与自有类型，

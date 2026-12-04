@@ -41,6 +41,7 @@
 | `:im-transport-feishu` | `im-transport-feishu/android` + `api/` | 同上 | 低 |
 | `:im-transport-firebase` | `im-transport-firebase/android` + `api/` + `res/raw/rtdb-rules.json` | 同上 | 低 |
 | `:im-hilt` | `im-hilt/android` + `api/` | `AppError`（`:core-net`）、Hilt、`ImScope` | 中——要么保留 `:core-common`/`:core-net`，要么只拆 `toAppError()` |
+| `:feature-im` | `feature-im/android` | `:core-im`/`:core-common`/`:core-ui`/`:im-hilt`、Compose、Navigation | 低——纯 UI，拆走时必须一起带走 `:im-hilt` 的装配约定 |
 
 `fixtures/` 是**跨端共享文件**，不是"测试资源"：拆出去之后仍要和 iOS / 服务端约定同一个来源
 （当前是 `core-im-crypto/fixtures/`，见主文档 §5.10）。拆模块时**不要**把它复制成三份各自演化。

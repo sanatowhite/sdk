@@ -99,6 +99,7 @@ val sdkModules =
         ":feature-licenses",
         ":feature-update",
         ":feature-auth",
+        ":feature-im",
         ":downloadkit",
         ":downloadkit-hilt",
         ":safemodekit",
@@ -134,6 +135,7 @@ val apiCheckExcludedModules =
         ":feature-licenses",
         ":feature-update",
         ":feature-auth",
+        ":feature-im",
         ":sdk-bom",
     )
 
@@ -290,6 +292,9 @@ tasks.register("verifyModuleGraph") {
                 ":feature-licenses" to setOf(":core-ui"),
                 ":feature-update" to setOf(":updatechecker", ":core-ui"),
                 ":feature-auth" to setOf(":core-common", ":core-ui", ":core-auth"),
+                // 参考聊天页：只认引擎契约 + core-ui + im-hilt 的默认装配；刻意不认
+                // transport / :core-auth（Tier-2 页面，见 feature-im/android/README.md）。
+                ":feature-im" to setOf(":core-im", ":core-common", ":core-ui", ":im-hilt"),
                 // :downloadkit is the first *kit module that depends on :core-net instead
                 // of being zero-dependency like :updatechecker/:backupkit/:logkit — it
                 // needs OkHttp's streaming body + connection pooling for range-resumable

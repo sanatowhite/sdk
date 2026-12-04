@@ -250,9 +250,9 @@ Android 实现已经落地（`docs/im-sdk-architecture.md` §0.4），但**两�
    Firebase 项目 + RTDB Security Rules + 服务端 Admin SDK。demo 的既有约定是"零外部凭据也能跑"，IM 是第一个
    打破它的能力，所以不能靠 `SKIPPED` 长期糊过去——要么接受两行常驻 `SKIPPED`（`skipped: needs live slack
    workspace` / `skipped: needs live firebase project`），要么给 demo 加一个本地 fake transport 行。
-2. **`:feature-im` 页面还没做**（Phase 3 前的最后一个 v1 项，见 §0.3/§12）。行里要展示的正是那个页面：
-   会话列表、文本气泡、输入框、`Sending/Sent/Failed` 状态与重试。页面不在，行就只能是"发送已入队"级别的断言，
-   证明不了任何 UI 契约。
+2. **`:feature-im` 页面已落地，但还没进 demo**（见 §0.3/§12）。页面本体（会话列表、文本气泡、输入框、
+   `Sending/Sent/Failed` + 重试）在 `feature-im/android`，`im-ui` 行需要的是把它接进 `:app` 并录 Roborazzi 基线
+   ——基线只能在 CI 录制。
 3. **`compare-demo-matrix.sh` 的约束**：它按 row id 比较 iOS ↔ Android。iOS 侧没有任何 IM target，所以
    Android 单方面加行会让两边行集合不一致、脚本直接红——这正是它该红的地方：**iOS 缺口是真实的**，不能靠
    只在 Android 加行来掩盖。

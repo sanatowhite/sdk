@@ -111,6 +111,7 @@ val publishableModules =
         "feature-licenses",
         "feature-update",
         "feature-auth",
+        "feature-im",
         "downloadkit",
         "downloadkit-hilt",
         "safemodekit",

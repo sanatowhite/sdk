@@ -6,7 +6,7 @@
 > **布局：功能模块优先。** 每个能力一个顶层目录，模块自己的约束在模块根，平台在下面：
 > `<module>/android/` 与 `<module>/ios/`（例如 `core-net/android/` + `core-net/ios/`）。
 > Gradle 根和 Swift 包的根都是仓库根——`gradlew` 与 `Package.swift` 就在这一层。
-> 43 个模块目录中 24 个同时有 `android/` 和 `ios/`；剩下 19 个（`app`、`benchmark`、`baselineprofile`、
+> 44 个模块目录中 24 个同时有 `android/` 和 `ios/`；剩下 20 个（`app`、`benchmark`、`baselineprofile`、
 > `*-hilt` 系列、`sdk-bom`、`debug-tools`、`telemetry-firebase`、`auth-firebase`、`backupkit-drive`，
 > 以及 IM 的六个 `:core-im*`/`:im-transport-*`/`:im-hilt`）只有 Android。
 
@@ -104,6 +104,7 @@ dependencies {
 | [`:downloadkit-hilt`](downloadkit-hilt/android/README.md) | Default Hilt wiring for `Downloader` (`@Singleton`, `@BindsOptionalOf` config/notifier overrides). | Depends on `:downloadkit`/`:core-net`/`:core-common`. |
 | [`:safemodekit`](safemodekit/android/README.md) | App disguise ("safe mode"): the launcher icon switches to a decoy that opens a web page; the real UI needs a pull-down-and-hold gesture (configurable duration) plus fingerprint/screen-lock verification, and relocks on background/screen-off. `SafeMode.install(app, SafeModeConfig(...))` entry point. | Zero internal dependencies, AndroidX only, pure View (see ADR 0015). Host declares the two launcher `activity-alias`es and draws its own settings UI. |
 | [`:integritykit`](integritykit/android/README.md) | Runtime self-check — `Integrity.check(context, expected)` answers "is this binary still signed by us" (`Match`/`Mismatch`/`Unknown`, with v3-rotation and multi-signer handling) and "does this device look rooted" (`None`/`Suspicious`/`Strong` over 15 stable signal ids), and returns one `IntegrityReport`. | Zero internal dependencies, AndroidX-free (Tier 0); the judgement is pure Kotlin behind a `SystemProber` seam, so the whole rule set is unit-tested off-device. **Report-only by design** — it raises cost and produces a signal, it is not a security boundary (see its README). |
+| [`:feature-im`](feature-im/android/README.md) | `:core-im` 引擎的参考 Compose UI：会话列表（未读数 / 最后一条 preview）、消息流（`Sending/Sent/Failed` 状态 + 失败重试）、输入框；无状态 Screen + Hilt Route + `ImViewModel`，按 `ImCapabilities` 做能力门控。 | depends on `:core-im`/`:core-common`/`:core-ui`（api）+ `:im-hilt`（implementation）。不认任何 transport、不依赖 `:core-auth`；没有群聊/线程/附件/反应/已读。 |
 | [`:feature-settings`](feature-settings/android/README.md) | Settings/about/privacy-policy/terms-of-service/consent/What's New pages. Screen (stateless)/Route (Hilt) split. | Standalone import; cross-feature callbacks to `:feature-feedback`/`:feature-licenses`/`:feature-update`/`:feature-auth` are all optional. |
 | [`:feature-feedback`](feature-feedback/android/README.md) | Feedback page — local email compose with optional screenshot + log attachment. | Own `FileProvider` authority (`${applicationId}.feedback.fileprovider`), self-contained manifest entries. |
 | [`:feature-licenses`](feature-licenses/android/README.md) | Open-source licenses page, backed by the AboutLibraries Gradle plugin's offline-generated data. | You apply the AboutLibraries plugin yourself; this module only renders. |
@@ -135,7 +136,7 @@ dependencies {
 ├── safemodekit/ permissionkit/ integritykit/   -- 三个零内部依赖的 Tier 0 SDK
 ├── logkit/                       -- 第二个独立 SDK（加密滚动日志）+ android/tools/logkit-decrypt/ + fixtures/
 ├── telemetry-firebase/ auth-firebase/ debug-tools/
-├── feature-settings/ feature-feedback/ feature-licenses/ feature-update/ feature-auth/
+├── feature-settings/ feature-feedback/ feature-licenses/ feature-update/ feature-auth/ feature-im/
 ├── sdk-bom/                      -- java-platform 版本对齐
 ├── app/ benchmark/ baselineprofile/  -- 只有 android/（没有 iOS 对应物）
 ├── checks/consumer-smoke/        -- 独立 Gradle build，验证发布坐标真的能被消费

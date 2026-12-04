@@ -1,0 +1,17 @@
+<resources>
+    <string name="appkit_im_title">消息</string>
+    <string name="appkit_im_empty">还没有会话</string>
+    <string name="appkit_im_no_messages">还没有消息</string>
+    <string name="appkit_im_thread_fallback_title">会话</string>
+    <string name="appkit_im_unread_count">%1$d 条新消息</string>
+    <string name="appkit_im_input_hint">输入消息</string>
+    <string name="appkit_im_send">发送</string>
+    <string name="appkit_im_retry_send">重试</string>
+    <string name="appkit_im_too_long">超出长度上限（%1$d）</string>
+    <string name="appkit_im_unsupported_content">暂不支持的消息</string>
+    <string name="appkit_im_status_sending">发送中…</string>
+    <string name="appkit_im_status_sent">已发送</string>
+    <string name="appkit_im_status_delivered">已送达</string>
+    <string name="appkit_im_status_read">已读</string>
+    <string name="appkit_im_status_failed">发送失败</string>
+</resources>
