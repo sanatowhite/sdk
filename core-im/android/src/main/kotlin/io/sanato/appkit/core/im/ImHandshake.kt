@@ -141,7 +141,9 @@ public class ImHandshake(
             val clientNonceWire = ImBase64.encodeUrlNoPad(clientNonce)
             val ts = clock()
             val serverKeyId = trust.currentKeyId
-            val clientEphPub = ephemeral?.publicKey() ?: ByteArray(0)
+            // The wire field is the 65-byte X9.63 point, not SPKI DER: im-hub rejects anything else
+            // (`clientEphPub must be base64 65-byte X9.63`) before it even verifies the signature.
+            val clientEphPub = ephemeral?.publicKeyX963() ?: ByteArray(0)
             // The wire strings are what the transcript covers — never the decoded
             // bytes. The hub signs the Base64 text it received.
             val clientEphPubWire = if (clientEphPub.isEmpty()) "" else B64.enc(clientEphPub)
