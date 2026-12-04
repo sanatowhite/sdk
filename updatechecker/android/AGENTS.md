@@ -38,7 +38,11 @@ Rules that are load-bearing; each one has a test that goes red if it is reverted
 2. **A rejected APK is deleted, and its DownloadManager task is removed.** The download is
    `VISIBILITY_HIDDEN` + `setVisibleInDownloadsUi(false)`: no system "download complete"
    notification, no Downloads-app entry. That notification was a full bypass — tap it and the
-   installer opens the very file this SDK refused.
+   installer opens the very file this SDK refused. **Because it is hidden, the library manifest
+   must declare `android.permission.DOWNLOAD_WITHOUT_NOTIFICATION`:** Android 14+ checks that
+   permission for hidden downloads, and without it `DownloadManager.enqueue()` throws
+   `SecurityException("Invalid value for visibility: 2")` and crashes the host (regression fixed
+   in this module's manifest, guarded by `ManifestPermissionsTest`).
 3. **Verification never runs on the main thread.** `BroadcastReceiver.onReceive` runs on the main
    thread, so it calls `goAsync()` and verifies on `Dispatchers.IO`; `download()` does
    `withContext(Dispatchers.IO)`. The caller of `download()` is `viewModelScope`.
@@ -85,5 +89,6 @@ Rules that are load-bearing; each one has a test that goes red if it is reverted
 Featured tests: `ApkVerifierTest` (identity/downgrade/rotation, 11 cases),
 `UpdateDownloadReceiverTest` (delete + remove + off-main-thread + install from private copy),
 `UpdateDownloaderTest` (rejection, off-collector-thread, install re-verification, TOCTOU),
-`ApkDownloaderTest` (notification invisibility), `UpdateDialogPresenterTest` (forced update
+`ApkDownloaderTest` (notification invisibility) + `ManifestPermissionsTest` (hidden downloads
+declare `DOWNLOAD_WITHOUT_NOTIFICATION`), `UpdateDialogPresenterTest` (forced update
 survives the settings detour), `UpdateCheckerTest` (https-only).

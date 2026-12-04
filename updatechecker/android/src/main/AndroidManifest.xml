@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 14+ 对 Request.setNotificationVisibility(VISIBILITY_HIDDEN) 做权限检查：
+         缺这个 normal 权限时 DownloadManager.enqueue() 抛
+         SecurityException("Invalid value for visibility: 2")，直接把宿主进程带崩。
+         ApkDownloader 坚持 hidden（可见的「下载完成」通知是绕过 ApkVerifier 的安装路径，
+         见 ApkDownloader.kt），所以由 SDK 自己的 manifest 统一声明，宿主不必记得加。 -->
+    <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" />
 
     <application>
         <provider
