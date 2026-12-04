@@ -100,9 +100,13 @@ public class Ime1Codec(
         sessionId: String,
         targetDeviceId: String,
     ): ByteArray {
-        val header = parseHeader(sealed)
-        if (sealed.size > maxEnvelopeBytes + Ime1Header.HEADER_LENGTH + Ime1Header.CONTENT_TAG_LENGTH) {
+        val hardMaxSealed = maxEnvelopeBytes.toLong() + Ime1Header.MAX_HEADER_LENGTH + Ime1Header.CONTENT_TAG_LENGTH
+        if (sealed.size.toLong() > hardMaxSealed) {
             throw ImCryptoError.ContentTooLarge(sealed.size, maxEnvelopeBytes)
+        }
+        val header = parseHeader(sealed)
+        if (header.payloadLength > maxEnvelopeBytes) {
+            throw ImCryptoError.ContentTooLarge(header.payloadLength, maxEnvelopeBytes)
         }
         // The outer JSON and the sealed header must agree on the authenticated
         // content type/flags; a disagreement means someone rewrote routing.

@@ -39,6 +39,12 @@ public class SlackControlChannel(
     override suspend fun request(
         frame: ImControlFrame,
         timeoutMillis: Long,
+    ): AppResult<ImControlFrame> = request(frame, timeoutMillis) { true }
+
+    override suspend fun request(
+        frame: ImControlFrame,
+        timeoutMillis: Long,
+        accept: (ImControlFrame) -> Boolean,
     ): AppResult<ImControlFrame> {
         val text = ImControlCodec.encode(frame)
         if (text.length > config.maxTextLength) {
@@ -70,13 +76,18 @@ public class SlackControlChannel(
                             if (response.targetDeviceId.isNotEmpty() && response.targetDeviceId != frame.deviceId) {
                                 return@forEach
                             }
+                            if (!accept(response)) return@forEach
                             return AppResult.Success(response)
                         }
                 }
 
                 is AppResult.Failure -> {
                     val error = page.error.asImError()
-                    if (!error.retryable) return AppResult.Failure(error)
+                    if (error is ImError.RateLimited) {
+                        delay(error.retryAfterMillis)
+                    } else if (!error.retryable) {
+                        return AppResult.Failure(error)
+                    }
                 }
             }
         }

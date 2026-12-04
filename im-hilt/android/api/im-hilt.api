@@ -10,7 +10,7 @@ public final class io.sanato.appkit.im.hilt.ImModule {
   public final io.sanato.appkit.core.im.ImStore provideImStore();
   public final io.sanato.appkit.core.im.ImSealer provideImSealer();
   public final io.sanato.appkit.core.im.ImLogger provideImLogger();
-  public final io.sanato.appkit.core.im.ImClient provideImClient(io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSealer, io.sanato.appkit.core.im.ImSessionProvider, io.sanato.appkit.core.im.ImClientContext, kotlinx.coroutines.CoroutineScope, io.sanato.appkit.core.im.ImLogger);
+  public final io.sanato.appkit.core.im.ImClient provideImClient(io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSealer, io.sanato.appkit.core.im.ImSessionProvider, io.sanato.appkit.core.im.ImClientContext, kotlinx.coroutines.CoroutineScope, io.sanato.appkit.core.im.ImLogger, io.sanato.appkit.core.im.ImSessionCoordinator);
   public final io.sanato.appkit.core.im.ImSessionCoordinator provideImSessionCoordinator(io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSessionProvider, kotlinx.coroutines.CoroutineScope, io.sanato.appkit.core.im.ImLogger);
 }
 

@@ -26,12 +26,12 @@ import kotlinx.serialization.json.put
 public object ImEnvelopeCodec {
     private val json = Json { explicitNulls = false }
 
-    /** Compact JSON, no whitespace — Slack's 3,500-char budget is tight. */
+    /** Compact JSON, no whitespace and no explicit null keys — Slack's 3,500-char budget is tight. */
     public fun encode(envelope: ImEnvelope): String =
         buildJsonObject {
             put("v", envelope.version)
             put("dir", envelope.direction.wireValue)
-            put("id", envelope.id)
+            envelope.id?.let { put("id", it) }
             put("cid", envelope.conversationId)
             put("cmid", envelope.clientMessageId)
             put(
@@ -41,24 +41,25 @@ public object ImEnvelopeCodec {
                     put("did", envelope.fromDeviceId)
                 },
             )
-            put("to_did", envelope.toDeviceId)
+            if (envelope.toDeviceId.isNotEmpty()) put("to_did", envelope.toDeviceId)
             put("origin", if (envelope.origin == ImOrigin.Server) 1 else 0)
-            put("seq", envelope.seq)
-            put("sync_seq", envelope.syncSeq)
+            if (envelope.seq >= 0L) put("seq", envelope.seq)
+            if (envelope.syncSeq >= 0L) put("sync_seq", envelope.syncSeq)
             put("client_sent_at", envelope.clientSentAtMillis)
-            put("server_ts", envelope.serverTs)
+            if (envelope.serverTs > 0L) put("server_ts", envelope.serverTs)
             put("kind", envelope.contentType)
-            put("reply_to", envelope.replyTo)
-            put("thread_id", envelope.threadId)
-            put("edit_target_id", envelope.editTargetId)
+            envelope.replyTo?.let { put("reply_to", it) }
+            envelope.threadId?.let { put("thread_id", it) }
+            envelope.editTargetId?.let { put("edit_target_id", it) }
             put("edit_version", envelope.editVersion)
-            put("attachment_manifest_hash", envelope.attachmentManifestHash)
+            envelope.attachmentManifestHash?.let { put("attachment_manifest_hash", it) }
             put("sealed", ImBase64.encode(envelope.sealed))
         }.toString()
 
     public fun decode(text: String): ImEnvelope? {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         val version = obj["v"]?.jsonPrimitive?.intOrNull ?: return null
+        if (version != SUPPORTED_VERSION) return null
         val direction = EnvelopeDirection.fromWire(obj["dir"]?.jsonPrimitive?.contentOrNull) ?: return null
         val conversationId = obj.str("cid")?.takeIf { it.isNotEmpty() } ?: return null
         val clientMessageId = obj.str("cmid")?.takeIf { it.isNotEmpty() } ?: return null
@@ -88,18 +89,18 @@ public object ImEnvelopeCodec {
         }.getOrNull()
     }
 
+    private const val SUPPORTED_VERSION: Int = 1
+
     private fun JsonObject.str(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
 }
 
 /**
- * Strict standard Base64 with padding, hand-rolled.
+ * Strict Base64 (standard and URL-safe), hand-rolled.
  *
  * `java.util.Base64` is API 26 and `android.util.Base64` is not available on a
  * plain JVM test, while `kotlin.io.encoding.Base64` is still
- * `@ExperimentalEncodingApi` on this Kotlin version. ~50 table-driven lines is
- * the smallest dependency-free option that behaves identically on Android,
- * plain JVM and (mirrored) Swift.
+ * `@ExperimentalEncodingApi` on this Kotlin version.
  */
 internal object ImBase64 {
     private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -141,6 +142,12 @@ internal object ImBase64 {
         return out.toString()
     }
 
+    /**
+     * URL-safe Base64 without padding (`-` / `_`, no `/`, `+`, `=`). Safe to
+     * use directly as an RTDB path segment (`/handshake_req/{uid}/{nonce}`).
+     */
+    fun encodeUrlNoPad(bytes: ByteArray): String = encode(bytes).replace('+', '-').replace('/', '_').trimEnd('=')
+
     fun decode(text: String): ByteArray? {
         if (text.isEmpty()) return ByteArray(0)
         if (text.length % 4 != 0) return null
@@ -155,12 +162,13 @@ internal object ImBase64 {
             var c2 = 0
             var c3 = 0
             if (text[i + 2] == '=') {
-                if (text[i + 3] != '=') return null
+                if (text[i + 3] != '=' || i + 4 != text.length) return null
                 pad = 2
             } else {
                 c2 = value(text[i + 2])
                 if (c2 < 0) return null
                 if (text[i + 3] == '=') {
+                    if (i + 4 != text.length) return null
                     pad = 1
                 } else {
                     c3 = value(text[i + 3])
@@ -175,6 +183,15 @@ internal object ImBase64 {
             i += 4
         }
         return out.copyOf(outLength)
+    }
+
+    /** Accepts both URL-safe (padded or unpadded) and standard Base64. */
+    fun decodeUrlOrStd(text: String): ByteArray? {
+        if (text.isEmpty()) return ByteArray(0)
+        val normalized = text.replace('-', '+').replace('_', '/')
+        val padNeeded = (4 - normalized.length % 4) % 4
+        if (padNeeded == 3) return null
+        return decode(normalized + "=".repeat(padNeeded))
     }
 
     private fun value(c: Char): Int = if (c.code < 128) reverse[c.code] else -1

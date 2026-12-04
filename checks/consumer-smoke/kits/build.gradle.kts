@@ -65,5 +65,6 @@ dependencies {
     implementation("com.github.sanatowhite.sdk:core-im-crypto")
     implementation("com.github.sanatowhite.sdk:core-im")
     implementation("com.github.sanatowhite.sdk:im-transport-slack")
+    implementation("com.github.sanatowhite.sdk:im-transport-feishu")
     implementation("com.github.sanatowhite.sdk:im-transport-firebase")
 }

@@ -169,6 +169,88 @@ class SlackTransportTest {
         assertEquals("****", SlackCredentials.redact("abc"))
     }
 
+    @Test
+    fun `send checks history before retrying after ambiguous network failure to prevent duplicates`() =
+        runTest {
+            val api = FakeSlackApi()
+            api.postResults += AppResult.Failure(ImError.Network(RuntimeException("timeout")))
+            // Simulate Slack actually having persisted the timed-out message with matching cmid metadata.
+            api.historyPages +=
+                listOf(
+                    SlackMessage
+                        .Builder("10.000001")
+                        .setText(ImEnvelopeCodec.encode(c2sEnvelope("cli_retry", byteArrayOf(1, 2, 3))))
+                        .setMetadata(mapOf("cmid" to "cli_retry", "dir" to "c2s"))
+                        .build(),
+                )
+            val transport = SlackTransport(config, credentials, api, backgroundScope)
+            val env = c2sEnvelope("cli_retry", byteArrayOf(1, 2, 3))
+
+            val first = transport.send(env)
+            assertTrue(first is AppResult.Failure)
+
+            val second = transport.send(env)
+            assertTrue("retry should detect already-posted cmid and succeed", second is AppResult.Success)
+            assertEquals("must not double-post to Slack", 0, api.posts.size)
+        }
+
+    @Test
+    fun `poll recovers state back to Connected after transient failure`() =
+        runTest {
+            val api = FakeSlackApi()
+            api.historyResults += AppResult.Failure(ImError.RateLimited(1_000L))
+            api.historyResults += AppResult.Success(emptyList())
+            val pollScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val transport = SlackTransport(config, credentials, api, pollScope)
+
+            transport.connect()
+            assertTrue(transport.state.value is ImTransportState.Reconnecting)
+
+            testScheduler.advanceTimeBy(1_500L)
+            testScheduler.runCurrent()
+
+            assertEquals(ImTransportState.Connected, transport.state.value)
+            transport.close()
+            pollScope.cancel()
+        }
+
+    @Test
+    fun `control channel ignores spoofed matching-nonce frames rejected by accept predicate`() =
+        runTest {
+            val api = FakeSlackApi()
+            val channel = SlackControlChannel(config.copyWithControlPoll(200L), api)
+            val request = ImControlFrame.Builder(ImControlOp.SessionRequest, "dev_a", "n1").setTs(10L).build()
+            api.historyPages +=
+                listOf(
+                    slackMessage(
+                        "2.1",
+                        io.sanato.appkit.core.im.ImControlCodec.encode(
+                            ImControlFrame
+                                .Builder(ImControlOp.SessionResponse, "attacker", "n1")
+                                .setTargetDeviceId("dev_a")
+                                .setBody(mapOf("sessionId" to "spoofed"))
+                                .setSignature("bad")
+                                .build(),
+                        ),
+                    ),
+                    slackMessage(
+                        "2.2",
+                        io.sanato.appkit.core.im.ImControlCodec.encode(
+                            ImControlFrame
+                                .Builder(ImControlOp.SessionResponse, "srv", "n1")
+                                .setTargetDeviceId("dev_a")
+                                .setBody(mapOf("sessionId" to "real"))
+                                .setSignature("good")
+                                .build(),
+                        ),
+                    ),
+                )
+
+            val response = channel.request(request, timeoutMillis = 1_000L) { it.sig == "good" }
+            assertTrue(response is AppResult.Success)
+            assertEquals("real", (response as AppResult.Success).data.body["sessionId"])
+        }
+
     // ── fixtures ──────────────────────────────────────────────────────
 
     private fun c2sEnvelope(
@@ -237,7 +319,9 @@ internal class FakeSlackApi : SlackApi {
     )
 
     val posts = mutableListOf<Post>()
+    val postResults = ArrayDeque<AppResult<String>>()
     val historyPages = ArrayDeque<List<SlackMessage>>()
+    val historyResults = ArrayDeque<AppResult<List<SlackMessage>>>()
 
     override suspend fun postMessage(
         channelId: String,
@@ -246,6 +330,7 @@ internal class FakeSlackApi : SlackApi {
         metadata: Map<String, String>,
         threadTs: String?,
     ): AppResult<String> {
+        postResults.removeFirstOrNull()?.let { return it }
         posts += Post(channelId, text, metadataEventType, metadata)
         return AppResult.Success("${posts.size}.000001")
     }
@@ -254,7 +339,8 @@ internal class FakeSlackApi : SlackApi {
         channelId: String,
         oldestExclusive: String?,
         limit: Int,
-    ): AppResult<List<SlackMessage>> = AppResult.Success(historyPages.removeFirstOrNull().orEmpty())
+    ): AppResult<List<SlackMessage>> =
+        historyResults.removeFirstOrNull() ?: AppResult.Success(historyPages.removeFirstOrNull().orEmpty())
 
     override suspend fun authTest(): AppResult<SlackAuth> = AppResult.Success(SlackAuth.Builder("T1", "U1").build())
 }

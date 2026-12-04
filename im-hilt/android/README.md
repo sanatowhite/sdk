@@ -9,7 +9,7 @@
 
 **不是**：
 
-- **不认识任何 transport。** 不在本模块 `@Binds` `SlackTransport`/`FirebaseTransport`——宿主一行 `@Binds` 自己选。否则每个用 `:im-hilt` 的 app 都会被拖上 OkHttp/Firebase。
+- **不认识任何 transport。** 不在本模块 `@Binds` `SlackTransport`/`FeishuTransport`/`FirebaseTransport`——宿主一行 `@Binds` 自己选。否则每个用 `:im-hilt` 的 app 都会被拖上 OkHttp/Firebase。
 - **不依赖 `:core-auth`。** 避免三向桥（§9.2）；`SessionScopedStore` 的绑定在 `:app` 里做。
 - **不是持久化方案。** `InMemoryImStore` 冷启动即丢；生产请 `@Binds` 自己的 `LSK` 加密实现。
 
@@ -92,4 +92,4 @@ fun imSessionScopedStore(coordinator: ImSessionCoordinator): SessionScopedStore 
 
 - **默认 store 不持久化**：冷启动后靠 transport 重新拉历史。
 - **没有 `:core-auth` 桥**：账号切换时 `SessionScopedStore` 的注册要宿主自己做。
-- **没有 transport 的 Hilt 伴生**：`SlackTransport`/`FirebaseTransport` 的构造参数（凭据、配置）本来就只能宿主给。
+- **没有 transport 的 Hilt 伴生**：`SlackTransport`/`FeishuTransport`/`FirebaseTransport` 的构造参数（凭据、配置）本来就只能宿主给。

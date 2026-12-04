@@ -72,12 +72,13 @@ public class ImDraft private constructor(
         if (other !is ImDraft) return false
         return clientMessageId == other.clientMessageId &&
             conversationId == other.conversationId &&
-            content === other.content &&
+            content == other.content &&
             sentAtMillis == other.sentAtMillis &&
             replyTo == other.replyTo &&
             threadId == other.threadId &&
             editTargetMessageId == other.editTargetMessageId &&
-            editVersion == other.editVersion
+            editVersion == other.editVersion &&
+            attachmentManifestHash == other.attachmentManifestHash
     }
 
     override fun hashCode(): Int {

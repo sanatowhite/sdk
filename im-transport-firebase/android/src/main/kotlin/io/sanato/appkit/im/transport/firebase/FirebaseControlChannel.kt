@@ -14,16 +14,15 @@ import kotlinx.coroutines.delay
  * §7.6.3):
  *
  * ```
- * app  PUT  /handshake_req/{uid}/{nonce}   = control frame JSON
- * server               reads it, validates the enrollment code + DIK signature
- * server PUT /handshake_res/{uid}/{nonce}  = signed response frame
- * app  GET  /handshake_res/{uid}/{nonce}   (poll), then DELETE it
+ * app    PUT /handshake_req/{uid}/{nonce}  = control frame JSON
+ * server     reads it, validates enrollment code + DIK signature, deletes req
+ * server PUT /handshake_res/{uid}/{nonce}  = SIK-signed response frame
+ * app    GET /handshake_res/{uid}/{nonce}  (poll); server GC cleans up res
  * ```
  *
- * The response **must carry the same nonce** and an op that is a legal answer to
- * the request; anything else in that subtree is ignored. The response itself is
- * then signature-verified by `ImHandshake` with the pinned SIK key — this class
- * only does correlation, never trust.
+ * Notice the client does **not** delete `/handshake_res`: RTDB Security Rules
+ * set `".write": false` on `handshake_res` so only the Admin SDK can write or
+ * clean it up.
  */
 public class FirebaseControlChannel(
     private val config: FirebaseTransportConfig,
@@ -33,41 +32,53 @@ public class FirebaseControlChannel(
     override suspend fun request(
         frame: ImControlFrame,
         timeoutMillis: Long,
+    ): AppResult<ImControlFrame> = request(frame, timeoutMillis) { true }
+
+    override suspend fun request(
+        frame: ImControlFrame,
+        timeoutMillis: Long,
+        accept: (ImControlFrame) -> Boolean,
     ): AppResult<ImControlFrame> {
         val expected = expectedResponses(frame.op)
         if (expected.isEmpty()) {
             return AppResult.Failure(ImError.Protocol("NOT_A_REQUEST_OP", frame.op.wireValue))
         }
-        val requestPath = "${config.handshakeReqRoot.trimStart('/')}/${frame.nonce}"
+        val safeKey =
+            sanitizeKey(frame.nonce)
+                ?: return AppResult.Failure(
+                    ImError.Protocol("INVALID_RTDB_KEY", "nonce contains illegal RTDB characters"),
+                )
+
+        val requestPath = "${config.handshakeReqRoot.trimStart('/')}/$safeKey"
         when (val put = driver.put(requestPath, ImControlCodec.encode(frame))) {
             is AppResult.Success -> Unit
             is AppResult.Failure -> return AppResult.Failure(put.error.asImError())
         }
 
-        val responsePath = "${config.handshakeResRoot.trimStart('/')}/${frame.nonce}"
+        val responsePath = "${config.handshakeResRoot.trimStart('/')}/$safeKey"
         val attempts = (timeoutMillis / pollIntervalMillis).coerceAtLeast(1L).toInt()
         repeat(attempts) {
             delay(pollIntervalMillis)
             when (val read = driver.read(responsePath)) {
                 is AppResult.Success -> {
                     val json = read.data ?: return@repeat
-                    val response =
-                        ImControlCodec.decode(json)
-                            ?: return AppResult.Failure(ImError.Protocol("CONTROL_RESPONSE_INVALID"))
+                    val response = ImControlCodec.decode(json) ?: return@repeat
                     if (response.nonce != frame.nonce) return@repeat
                     if (response.op !in expected) return@repeat
                     if (response.targetDeviceId.isNotEmpty() && response.targetDeviceId != frame.deviceId) {
                         return@repeat
                     }
-                    // Consume it: leaving it behind would make a replay of the same
-                    // nonce look like a fresh answer.
-                    driver.delete(responsePath)
+                    if (!accept(response)) return@repeat
                     return AppResult.Success(response)
                 }
 
                 is AppResult.Failure -> {
                     val error = read.error.asImError()
-                    if (!error.retryable) return AppResult.Failure(error)
+                    if (error is ImError.RateLimited) {
+                        delay(error.retryAfterMillis)
+                    } else if (!error.retryable) {
+                        return AppResult.Failure(error)
+                    }
                 }
             }
         }
@@ -82,4 +93,19 @@ public class FirebaseControlChannel(
             ImControlOp.SyncPull -> setOf(ImControlOp.SyncPage)
             else -> emptySet()
         }
+
+    /**
+     * Rejects RTDB-illegal key characters (`.`, `$`, `#`, `[`, `]`, `/`) so a
+     * standard-Base64 nonce with `/` can never split `/handshake_req/{uid}/{nonce}`
+     * into a deeper path and fail Security Rules silently.
+     */
+    private fun sanitizeKey(raw: String): String? {
+        if (raw.isEmpty()) return null
+        if (raw.any { it in ILLEGAL_RTDB_KEY_CHARS }) return null
+        return raw
+    }
+
+    private companion object {
+        const val ILLEGAL_RTDB_KEY_CHARS = ".$#[]/"
+    }
 }

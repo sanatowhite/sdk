@@ -8,17 +8,16 @@ import io.sanato.appkit.core.im.ImError
 import io.sanato.appkit.core.im.ImTransport
 import io.sanato.appkit.core.im.ImTransportState
 import io.sanato.appkit.core.im.asImError
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,12 +64,34 @@ public class FirebaseTransport(
         if (envelope.direction != EnvelopeDirection.C2S) {
             return AppResult.Failure(ImError.Protocol("WRONG_DIRECTION", "transport only sends c2s"))
         }
-        // The path IS the idempotency key: a retry with the same cmid overwrites
-        // the same node instead of producing a second message (§7.6.3).
+        // Mirror RTDB Security Rules (`sealed.val().length <= 65536`) before
+        // hitting the wire so an oversized envelope fails loudly instead of
+        // looking like a duplicate-cmid PERMISSION_DENIED.
+        val encodedSealedChars = ((envelope.sealed.size + 2) / 3) * 4
+        if (encodedSealedChars > MAX_SEALED_BASE64_CHARS) {
+            return AppResult.Failure(
+                ImError.ContentTooLarge(MAX_SEALED_BASE64_CHARS.toLong(), encodedSealedChars.toLong()),
+            )
+        }
+        // The path IS the idempotency key: a retry with the same cmid hits the
+        // same node (§7.6.3).
         val path = "${config.c2sRoot.trimStart('/')}/${envelope.clientMessageId}"
         return when (val result = driver.put(path, ImEnvelopeCodec.encode(envelope))) {
-            is AppResult.Success -> AppResult.Success(Unit)
-            is AppResult.Failure -> AppResult.Failure(result.error.asImError())
+            is AppResult.Success -> {
+                AppResult.Success(Unit)
+            }
+
+            is AppResult.Failure -> {
+                val error = result.error.asImError()
+                // Under `!data.exists()` Security Rules, retrying an already-written
+                // cmid returns PERMISSION_DENIED. Treat it as carrier-accepted rather
+                // than failing or minting a new cmid (§7.6.3).
+                if (error is ImError.Protocol && error.code == RtdbRestDriver.PERMISSION_DENIED_CODE) {
+                    AppResult.Success(Unit)
+                } else {
+                    AppResult.Failure(error)
+                }
+            }
         }
     }
 
@@ -80,8 +101,9 @@ public class FirebaseTransport(
     ): AppResult<Unit> {
         if (contiguousSyncSeq <= lastAckedSyncSeq) return AppResult.Success(Unit)
         val path = config.cursorPath.trimStart('/')
-        val payload = """{"lastAckedSyncSeq":$contiguousSyncSeq,"conversationId":"${escape(conversationId)}"}"""
-        return when (val result = driver.put(path, payload)) {
+        // RTDB Security Rules enforce `newData.isNumber() && newData.val() >= data.val()`,
+        // so the cursor node must hold a bare JSON number, never an object (§7.6.4).
+        return when (val result = driver.put(path, contiguousSyncSeq.toString())) {
             is AppResult.Success -> {
                 lastAckedSyncSeq = contiguousSyncSeq
                 AppResult.Success(Unit)
@@ -102,9 +124,7 @@ public class FirebaseTransport(
                 return
             }
 
-            is AppResult.Success -> {
-                Unit
-            }
+            is AppResult.Success -> {}
         }
         stateFlow.value = ImTransportState.Connected
         streamJob = scope.launch { streamLoop() }
@@ -120,23 +140,52 @@ public class FirebaseTransport(
     private suspend fun streamLoop() {
         var attempt = 0
         while (currentCoroutineContext().isActive) {
-            driver.observe(config.s2cRoot.trimStart('/')).collect { node ->
-                attempt = 0
-                val envelope = node.json?.let(ImEnvelopeCodec::decode) ?: return@collect
-                if (envelope.direction != EnvelopeDirection.S2C) return@collect
-                if (envelope.toDeviceId.isNotEmpty() && envelope.toDeviceId != config.deviceId) return@collect
-                if (envelope.fromDeviceId.isNotEmpty() && envelope.fromDeviceId == config.deviceId) return@collect
-                incomingFlow.emit(envelope)
+            var streamError: Throwable? = null
+            try {
+                val startAfter =
+                    lastAckedSyncSeq
+                        .takeIf { it > 0L }
+                        ?.toString()
+                        ?.padStart(SYNC_SEQ_KEY_WIDTH, '0')
+                driver.observe(config.s2cRoot.trimStart('/'), startAfter).collect { node ->
+                    attempt = 0
+                    if (stateFlow.value != ImTransportState.Connected) {
+                        stateFlow.value = ImTransportState.Connected
+                    }
+                    val envelope = node.json?.let(ImEnvelopeCodec::decode) ?: return@collect
+                    if (envelope.direction != EnvelopeDirection.S2C) return@collect
+                    if (envelope.toDeviceId.isNotEmpty() && envelope.toDeviceId != config.deviceId) return@collect
+                    if (envelope.fromDeviceId.isNotEmpty() && envelope.fromDeviceId == config.deviceId) return@collect
+                    incomingFlow.emit(envelope)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                streamError = e
             }
-            // The flow completed (server closed / network drop). Reconnect with a
-            // bounded exponential backoff; the cursor-based `startAfter` replay is
-            // handled by the server, so nothing is lost while we were away.
+
+            if (!currentCoroutineContext().isActive) return
+            val mapped = streamError?.asImError()
+            if (mapped is ImError.RateLimited) {
+                attempt++
+                stateFlow.value = ImTransportState.Reconnecting(attempt, mapped.retryAfterMillis, mapped)
+                delay(mapped.retryAfterMillis)
+                continue
+            }
+            // Reconnect with bounded exponential backoff; `startAfter` resumes
+            // strictly after `lastAckedSyncSeq` so no delivered items are re-fetched.
             attempt++
             val wait = (1_000L shl attempt.coerceAtMost(5)).coerceAtMost(60_000L)
-            stateFlow.value = ImTransportState.Reconnecting(attempt, wait, null)
+            stateFlow.value = ImTransportState.Reconnecting(attempt, wait, streamError)
             delay(wait)
         }
     }
 
-    private fun escape(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    public companion object {
+        /** Matches `newData.child('sealed').val().length <= 65536` in `rtdb-rules.json`. */
+        public const val MAX_SEALED_BASE64_CHARS: Int = 65_536
+
+        /** 12-digit zero-padded key width for `/s2c/{uid}/{deviceId}/{paddedSyncSeq}`. */
+        public const val SYNC_SEQ_KEY_WIDTH: Int = 12
+    }
 }

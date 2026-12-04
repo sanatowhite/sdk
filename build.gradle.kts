@@ -107,6 +107,7 @@ val sdkModules =
         ":core-im-crypto",
         ":core-im",
         ":im-transport-slack",
+        ":im-transport-feishu",
         ":im-transport-firebase",
         ":im-hilt",
         ":sdk-bom",
@@ -310,6 +311,7 @@ tasks.register("verifyModuleGraph") {
                 // Tier 3 承载：只搬 ImEnvelope，明文/crypto 都不碰。OkHttp 走
                 // implementation（公开构造器不出现 OkHttpClient/Retrofit 类型）。
                 ":im-transport-slack" to setOf(":core-im", ":core-net"),
+                ":im-transport-feishu" to setOf(":core-im", ":core-net"),
                 ":im-transport-firebase" to setOf(":core-im", ":core-net"),
                 // Tier 3 装配：提供 ImClient/ImStore/ImSealer；刻意不认识任何 transport
                 // （宿主 @Binds 选），也刻意不依赖 :core-auth（避免三向桥，见 §9.2）。

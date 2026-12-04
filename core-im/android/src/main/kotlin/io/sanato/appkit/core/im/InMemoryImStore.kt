@@ -56,13 +56,25 @@ public class InMemoryImStore : ImStore {
         limit: Int,
     ): List<ImMessage> =
         mutex.withLock {
-            messages.values
-                .asSequence()
-                .filter { it.conversationId == conversationId }
-                .filter { beforeSeq == null || it.seq in 0 until beforeSeq }
-                .sortedByDescending { it.seq }
-                .take(limit)
-                .toList()
+            val base =
+                messages.values
+                    .asSequence()
+                    .filter { it.conversationId == conversationId }
+            val ordered =
+                if (beforeSeq == null) {
+                    // Display order uses sentAtMillis, not seq, so freshly-queued
+                    // local messages (seq == UNKNOWN_SEQ) appear at the top.
+                    base.sortedWith(
+                        compareByDescending<ImMessage> { it.sentAtMillis }
+                            .thenByDescending { it.seq }
+                            .thenByDescending { it.clientMessageId },
+                    )
+                } else {
+                    base
+                        .filter { it.seq in 0 until beforeSeq }
+                        .sortedByDescending { it.seq }
+                }
+            ordered.take(limit).toList()
         }
 
     override suspend fun messageByClientId(clientMessageId: String): ImMessage? =
@@ -105,6 +117,9 @@ public class InMemoryImStore : ImStore {
     ) = mutex.withLock {
         outbox.remove(clientMessageId)
         failed.remove(clientMessageId)
+        messageIdByClientId[message.clientMessageId]
+            ?.takeIf { it != message.id }
+            ?.let(messages::remove)
         messages[message.id] = message
         messageIdByClientId[message.clientMessageId] = message.id
         if (message.seq > (highestSeq[message.conversationId] ?: 0L)) {

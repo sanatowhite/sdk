@@ -78,6 +78,9 @@ class DefaultImClientTest {
             assertNotNull(stored)
             assertEquals(ImDeliveryStatus.Sent, stored!!.status)
             assertEquals(emptyList<Any>(), store.pendingOutbox(10))
+            // Regression: markSent must replace the optimistic row instead of
+            // leaving a zombie Sending duplicate with another local id.
+            assertEquals(1, store.messages("slack:test:ch", null, 10).size)
         }
 
     @Test
@@ -164,7 +167,7 @@ class DefaultImClientTest {
         }
 
     @Test
-    fun `a syncSeq gap is stored but never acked past`() =
+    fun `a syncSeq gap is stored, never acked past, and coalesces once filled`() =
         runTest {
             val transport = FakeImTransport()
             val store = InMemoryImStore()
@@ -180,8 +183,8 @@ class DefaultImClientTest {
             flush()
 
             assertEquals(2, store.messages("slack:test:ch", null, 10).size)
-            // Only the contiguous watermark is acked, and 2 is not contiguous until 1 arrives.
-            assertEquals(listOf("slack:test:ch" to 1L), transport.acked)
+            // Once 1 fills the hole, buffered 2 coalesces and advances watermark to 2.
+            assertEquals(listOf("slack:test:ch" to 2L), transport.acked)
         }
 
     @Test
@@ -285,6 +288,184 @@ class DefaultImClientTest {
                     .let { (it as AppResult.Success).data }
             assertEquals(listOf(10L), secondPage.items.map { it.seq })
         }
+
+    @Test
+    fun `session expired triggers one forced refresh and resends the draft`() =
+        runTest {
+            val transport = FakeImTransport()
+            transport.sendResults += AppResult.Failure(ImError.SessionExpired("sess_old"))
+            val store = InMemoryImStore()
+            var refreshes = 0
+            val provider =
+                MutableImSessionProvider({ force ->
+                    if (force) refreshes++
+                    AppResult.Success(testKeys("dev_a", dskId = if (force) 2 else 1))
+                })
+            val client =
+                DefaultImClient(
+                    context = testContext(),
+                    transport = transport,
+                    store = store,
+                    sealer = Ime1Sealer(),
+                    sessions = provider,
+                    scope = backgroundScope,
+                    ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                    clock = { 1_733_310_000_123L },
+                )
+            client.connect()
+            flush()
+
+            val draft = draft("after expiry")
+            client.send(draft)
+            flush()
+
+            assertEquals(1, refreshes)
+            assertEquals(1, transport.sent.size)
+            assertEquals(ImDeliveryStatus.Sent, store.messageByClientId(draft.clientMessageId)!!.status)
+        }
+
+    @Test
+    fun `incoming edit and delete mutate target message in place without bumping unread`() =
+        runTest {
+            val transport = FakeImTransport()
+            val store = InMemoryImStore()
+            val client = build(this, transport, store)
+            client.connect()
+            flush()
+
+            transport.emit(serverEnvelope(syncSeq = 1, seq = 10, text = "original"))
+            flush()
+            assertEquals(1, store.conversation("slack:test:ch")!!.unreadCount)
+
+            val editRouting =
+                Ime1Routing
+                    .Builder("slack:test:ch", "srv_edit_10", "srv", 1_733_310_000_500L)
+                    .setOrigin(true)
+                    .setEditTargetMessageId("msg_10")
+                    .setEditVersion(1)
+                    .build()
+            val editSealed =
+                Ime1Sealer().seal(
+                    "edited".toByteArray(),
+                    editRouting,
+                    testKeys("dev_a"),
+                    Ime1Direction.S2C,
+                )
+            transport.emit(
+                ImEnvelope
+                    .Builder("slack:test:ch", "srv_edit_10", editSealed)
+                    .setDirection(EnvelopeDirection.S2C)
+                    .setId("evt_edit_10")
+                    .setFrom("srv", "")
+                    .setToDeviceId("dev_a")
+                    .setOrigin(ImOrigin.Server)
+                    .setSeq(10)
+                    .setSyncSeq(2)
+                    .setClientSentAtMillis(1_733_310_000_500L)
+                    .setServerTs(1_733_310_000_900L)
+                    .setContentType("text")
+                    .setEditTargetId("msg_10")
+                    .setEditVersion(1)
+                    .build(),
+            )
+            flush()
+
+            val messagesAfterEdit = store.messages("slack:test:ch", null, 10)
+            assertEquals(1, messagesAfterEdit.size)
+            assertEquals("edited", (messagesAfterEdit.single().content as ImContent.Text).text)
+            assertEquals(1, messagesAfterEdit.single().editVersion)
+            assertEquals(1, store.conversation("slack:test:ch")!!.unreadCount)
+
+            val deletePayload = ImContentCodec.encode(ImContent.System("message.deleted", "msg_10")).second
+            val deleteRouting =
+                Ime1Routing
+                    .Builder("slack:test:ch", "srv_del_10", "srv", 1_733_310_000_600L)
+                    .setOrigin(true)
+                    .setContentType(io.sanato.appkit.core.im.crypto.Ime1ContentType.SYSTEM)
+                    .setEditTargetMessageId("msg_10")
+                    .setEditVersion(2)
+                    .build()
+            val deleteSealed = Ime1Sealer().seal(deletePayload, deleteRouting, testKeys("dev_a"), Ime1Direction.S2C)
+            transport.emit(
+                ImEnvelope
+                    .Builder("slack:test:ch", "srv_del_10", deleteSealed)
+                    .setDirection(EnvelopeDirection.S2C)
+                    .setId("evt_del_10")
+                    .setFrom("srv", "")
+                    .setToDeviceId("dev_a")
+                    .setOrigin(ImOrigin.Server)
+                    .setSeq(10)
+                    .setSyncSeq(3)
+                    .setClientSentAtMillis(1_733_310_000_600L)
+                    .setServerTs(1_733_310_001_000L)
+                    .setContentType("system")
+                    .setEditTargetId("msg_10")
+                    .setEditVersion(2)
+                    .build(),
+            )
+            flush()
+
+            val messagesAfterDelete = store.messages("slack:test:ch", null, 10)
+            assertEquals(1, messagesAfterDelete.size)
+            assertTrue(messagesAfterDelete.single().isDeleted)
+            assertEquals(1, store.conversation("slack:test:ch")!!.unreadCount)
+        }
+
+    @Test
+    fun `multibyte utf8 text exceeding byte cap is rejected before queuing`() =
+        runTest {
+            val transport = FakeImTransport()
+            val store = InMemoryImStore()
+            val shortChannel = testChannel(maxTextLength = 5)
+            val client = build(this, transport, store, testContext(channel = shortChannel))
+            client.connect()
+            flush()
+
+            // Two Chinese characters are 6 UTF-8 bytes even though String.length == 2.
+            val result = client.send(draft("你好"))
+            assertTrue(result is AppResult.Failure)
+            assertTrue((result as AppResult.Failure).error is ImError.ContentTooLarge)
+            assertEquals(0, store.pendingOutbox(10).size)
+        }
+
+    @Test
+    fun `envelope codec omits null keys, enforces v1, and rejects mid-stream base64 padding`() {
+        val env =
+            ImEnvelope
+                .Builder("fb:owner:main", "cli_1", byteArrayOf(1, 2, 3))
+                .setDirection(EnvelopeDirection.C2S)
+                .setFrom("owner", "dev_a")
+                .setClientSentAtMillis(100L)
+                .build()
+        val encoded = ImEnvelopeCodec.encode(env)
+        assertTrue("null keys waste Slack budget: $encoded", !encoded.contains("null"))
+        assertNotNull(ImEnvelopeCodec.decode(encoded))
+        assertEquals(null, ImEnvelopeCodec.decode(encoded.replace("\"v\":1", "\"v\":2")))
+        assertEquals(null, ImBase64.decode("AA==AAAA"))
+    }
+
+    @Test
+    fun `content codec round-trips unsupported, location, and system without misdecoding`() {
+        val unsupported = ImContent.Unsupported("slack.blocks", "{\"x\":1}")
+        val (uType, uBytes) = ImContentCodec.encode(unsupported)
+        assertEquals(unsupported, ImContentCodec.decode(uType, uBytes))
+
+        val loc = ImContent.Location(37.7749, -122.4194, "SF")
+        val (lType, lBytes) = ImContentCodec.encode(loc)
+        assertEquals(loc, ImContentCodec.decode(lType, lBytes))
+
+        val sys = ImContent.System("member.joined", "Alice")
+        val (sType, sBytes) = ImContentCodec.encode(sys)
+        assertEquals(sys, ImContentCodec.decode(sType, sBytes))
+
+        // Unknown JSON object under SYSTEM must decode as Unsupported, never Location(0, 0).
+        val unknown =
+            ImContentCodec.decode(
+                io.sanato.appkit.core.im.crypto.Ime1ContentType.SYSTEM,
+                "{\"foo\":1}".toByteArray(),
+            )
+        assertTrue(unknown is ImContent.Unsupported)
+    }
 
     private fun draft(text: String): ImDraft =
         ImDraft

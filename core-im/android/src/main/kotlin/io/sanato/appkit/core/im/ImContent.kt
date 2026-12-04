@@ -44,6 +44,26 @@ public class ImMediaItem private constructor(
         public fun build(): ImMediaItem =
             ImMediaItem(attachmentId, name, mimeType, sizeBytes, width, height, durationMillis)
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ImMediaItem) return false
+        return attachmentId == other.attachmentId &&
+            name == other.name &&
+            mimeType == other.mimeType &&
+            sizeBytes == other.sizeBytes &&
+            width == other.width &&
+            height == other.height &&
+            durationMillis == other.durationMillis
+    }
+
+    override fun hashCode(): Int {
+        var result = attachmentId.hashCode()
+        result = 31 * result + name.hashCode()
+        result = 31 * result + mimeType.hashCode()
+        result = 31 * result + sizeBytes.hashCode()
+        return result
+    }
 }
 
 /**
@@ -57,49 +77,93 @@ public class ImMediaItem private constructor(
 public sealed interface ImContent {
     public class Text(
         public val text: String,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean = other is Text && text == other.text
+
+        override fun hashCode(): Int = text.hashCode()
+    }
 
     public class Markdown(
         public val markdown: String,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean = other is Markdown && markdown == other.markdown
+
+        override fun hashCode(): Int = markdown.hashCode()
+    }
 
     public class Media(
         public val items: List<ImMediaItem>,
         public val caption: String? = null,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean = other is Media && items == other.items && caption == other.caption
+
+        override fun hashCode(): Int = 31 * items.hashCode() + (caption?.hashCode() ?: 0)
+    }
 
     public class File(
         public val name: String,
         public val mimeType: String,
         public val sizeBytes: Long,
         public val attachmentId: String,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean =
+            other is File &&
+                name == other.name &&
+                mimeType == other.mimeType &&
+                sizeBytes == other.sizeBytes &&
+                attachmentId == other.attachmentId
+
+        override fun hashCode(): Int = 31 * attachmentId.hashCode() + name.hashCode()
+    }
 
     public class Location(
         public val latitude: Double,
         public val longitude: Double,
         public val label: String? = null,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean =
+            other is Location && latitude == other.latitude && longitude == other.longitude && label == other.label
+
+        override fun hashCode(): Int = 31 * latitude.hashCode() + longitude.hashCode()
+    }
 
     public class Card(
         public val json: String,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean = other is Card && json == other.json
+
+        override fun hashCode(): Int = json.hashCode()
+    }
 
     public class Receipt(
         public val messageId: String,
         public val upToSeq: Long,
         public val status: ImDeliveryStatus,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean =
+            other is Receipt && messageId == other.messageId && upToSeq == other.upToSeq && status == other.status
+
+        override fun hashCode(): Int = 31 * messageId.hashCode() + upToSeq.hashCode()
+    }
 
     public class System(
         public val code: String,
         public val text: String? = null,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean = other is System && code == other.code && text == other.text
+
+        override fun hashCode(): Int = 31 * code.hashCode() + (text?.hashCode() ?: 0)
+    }
 
     public class Unsupported(
         public val channelType: String,
         public val rawJson: String,
-    ) : ImContent
+    ) : ImContent {
+        override fun equals(other: Any?): Boolean =
+            other is Unsupported && channelType == other.channelType && rawJson == other.rawJson
+
+        override fun hashCode(): Int = 31 * channelType.hashCode() + rawJson.hashCode()
+    }
 }
 
 /** One-line, plain-text fallback for conversation lists and generic notifications. */
@@ -179,9 +243,10 @@ internal object ImContentCodec {
             is ImContent.Location -> {
                 Ime1ContentType.SYSTEM to
                     buildJsonObject {
+                        put("t", "location")
                         put("latitude", content.latitude)
                         put("longitude", content.longitude)
-                        put("label", content.label)
+                        content.label?.let { put("label", it) }
                     }.toString().toByteArray(Charsets.UTF_8)
             }
 
@@ -201,14 +266,16 @@ internal object ImContentCodec {
             is ImContent.System -> {
                 Ime1ContentType.SYSTEM to
                     buildJsonObject {
+                        put("t", "system")
                         put("code", content.code)
-                        put("text", content.text)
+                        content.text?.let { put("text", it) }
                     }.toString().toByteArray(Charsets.UTF_8)
             }
 
             is ImContent.Unsupported -> {
                 Ime1ContentType.SYSTEM to
                     buildJsonObject {
+                        put("t", "unsupported")
                         put("channelType", content.channelType)
                         put("rawJson", content.rawJson)
                     }.toString().toByteArray(Charsets.UTF_8)
@@ -254,18 +321,36 @@ internal object ImContentCodec {
                 }
 
                 Ime1ContentType.SYSTEM -> {
-                    if (obj["code"] != null) {
-                        ImContent.System(obj.str("code").orEmpty(), obj.str("text"))
-                    } else {
-                        ImContent.Location(
-                            latitude = obj["latitude"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                            longitude = obj["longitude"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                            label = obj.str("label"),
-                        )
+                    val tag = obj.str("t")
+                    when {
+                        tag == "unsupported" || (obj["channelType"] != null && obj["rawJson"] != null) -> {
+                            ImContent.Unsupported(
+                                channelType = obj.str("channelType") ?: "unknown",
+                                rawJson = obj.str("rawJson") ?: text,
+                            )
+                        }
+
+                        obj["code"] != null -> {
+                            ImContent.System(obj.str("code").orEmpty(), obj.str("text"))
+                        }
+
+                        tag == "location" || (obj["latitude"] != null && obj["longitude"] != null) -> {
+                            val lat = obj["latitude"]?.jsonPrimitive?.doubleOrNull
+                            val lng = obj["longitude"]?.jsonPrimitive?.doubleOrNull
+                            if (lat != null && lng != null) {
+                                ImContent.Location(latitude = lat, longitude = lng, label = obj.str("label"))
+                            } else {
+                                unsupported(type, bytes)
+                            }
+                        }
+
+                        else -> {
+                            unsupported(type, bytes)
+                        }
                     }
                 }
 
-                else -> {
+                Ime1ContentType.TEXT, Ime1ContentType.MARKDOWN, Ime1ContentType.CARD_JSON -> {
                     unsupported(type, bytes)
                 }
             }

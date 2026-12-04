@@ -49,6 +49,13 @@ public class ImSession internal constructor(
  */
 public class ImServerTrust private constructor(
     public val currentKeyId: String,
+    /**
+     * The hub identity bound into every V2 transcript:
+     * `upper-hex(SHA-256(SIK SPKI DER)[:8])`. Derived from the **pinned** key, so
+     * the client cannot be tricked into using a `hostId` that does not match the
+     * key it verifies with (docs/im-sdk-architecture.md §5.3.1).
+     */
+    public val hostId: String,
     private val keys: Map<String, ByteArray>,
 ) {
     /** Constant-time-ish lookup; a missing key id fails closed. */
@@ -78,11 +85,17 @@ public class ImServerTrust private constructor(
         public fun build(): ImServerTrust {
             require(keyId.isNotEmpty()) { "currentKeyId must not be empty" }
             require(publicKeySpki.isNotEmpty()) { "SIK public key must not be empty" }
-            return ImServerTrust(keyId, LinkedHashMap(extra).apply { put(keyId, publicKeySpki) })
+            return ImServerTrust(
+                currentKeyId = keyId,
+                hostId =
+                    io.sanato.appkit.core.im.crypto.Ime1Transcript
+                        .hostId(publicKeySpki),
+                keys = LinkedHashMap(extra).apply { put(keyId, publicKeySpki) },
+            )
         }
     }
 
-    override fun toString(): String = "ImServerTrust(current=$currentKeyId, keys=${keys.keys})"
+    override fun toString(): String = "ImServerTrust(host=$hostId, current=$currentKeyId, keys=${keys.keys})"
 
     public companion object {
         public fun pinned(

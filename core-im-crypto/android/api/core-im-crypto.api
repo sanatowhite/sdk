@@ -308,10 +308,15 @@ public final class io.sanato.appkit.core.im.crypto.Ime1Signature {
 Compiled from "Ime1Transcript.kt"
 public final class io.sanato.appkit.core.im.crypto.Ime1Transcript {
   public static final io.sanato.appkit.core.im.crypto.Ime1Transcript INSTANCE;
-  public final byte[] sessionRequest(java.lang.String, java.lang.String, byte[], byte[], java.lang.String, long);
-  public final byte[] sessionResponse(java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, byte[], byte[], byte[], byte[], byte[], long, long);
+  public static final int PROTOCOL_VERSION;
+  public final java.lang.String hostId(byte[]);
+  public final byte[] sessionRequest(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, long);
+  public final byte[] sessionResponse(java.lang.String, java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, long, long);
+  public final byte[] request(java.lang.String, java.lang.String, java.lang.String, java.lang.String, byte[], long, long, java.lang.String);
+  public final byte[] response(java.lang.String, java.lang.String, java.lang.String, int, java.lang.String, java.lang.String, byte[]);
   public final byte[] deviceRegistered(java.lang.String, java.lang.String, byte[], long);
   public final byte[] enroll(java.lang.String, byte[], java.lang.String, byte[], long);
+  public final byte[] enroll(java.lang.String, byte[], byte[], java.lang.String, byte[], long);
 }
 
 

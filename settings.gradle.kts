@@ -119,6 +119,7 @@ val publishableModules =
         "core-im-crypto",
         "core-im",
         "im-transport-slack",
+        "im-transport-feishu",
         "im-transport-firebase",
         "im-hilt",
         "sdk-bom",

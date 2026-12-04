@@ -48,14 +48,17 @@ public class ImHandshake(
         appVersion: String,
     ): AppResult<ImSession> {
         val nonce = randomBytes(NONCE_LENGTH)
-        val nonceB64 = B64.enc(nonce)
+        // URL-safe Base64 without padding: safe as a Firebase RTDB path segment.
+        val nonceWire = ImBase64.encodeUrlNoPad(nonce)
         val ts = clock()
         val dikPublicKey = keys.publicKey()
+        val rsaWrapPublicKey = keys.rsaWrapPublicKey()
         val signature =
             keys.sign(
                 Ime1Transcript.enroll(
                     deviceId = deviceId,
                     dikPublicKey = dikPublicKey,
+                    rsaWrapPublicKey = rsaWrapPublicKey ?: ByteArray(0),
                     enrollmentCode = enrollmentCode,
                     nonce = nonce,
                     timestamp = ts,
@@ -63,10 +66,10 @@ public class ImHandshake(
             )
         val frame =
             ImControlFrame
-                .Builder(ImControlOp.DeviceRegister, deviceId, nonceB64)
+                .Builder(ImControlOp.DeviceRegister, deviceId, nonceWire)
                 .setTs(ts)
                 .addBody("dikPub", B64.enc(dikPublicKey))
-                .addBody("rsaWrapPub", keys.rsaWrapPublicKey()?.let(B64::enc))
+                .addBody("rsaWrapPub", rsaWrapPublicKey?.let(B64::enc))
                 .addBody("platform", platform)
                 .addBody("appVersion", appVersion)
                 .addBody("enrollmentCode", enrollmentCode)
@@ -74,7 +77,12 @@ public class ImHandshake(
                 .build()
 
         val response =
-            when (val result = control.request(frame)) {
+            when (
+                val result =
+                    control.request(frame) { candidate ->
+                        isValidRegisterResponse(candidate, deviceId, nonce, nonceWire)
+                    }
+            ) {
                 is AppResult.Success -> result.data
                 is AppResult.Failure -> return AppResult.Failure(result.error.asImError())
             }
@@ -84,6 +92,13 @@ public class ImHandshake(
         if (response.op != ImControlOp.DeviceRegistered) {
             return AppResult.Failure(ImError.Protocol("UNEXPECTED_CONTROL_OP", response.op.wireValue))
         }
+        if (response.nonce != nonceWire) {
+            return protocol("device.registered nonce mismatch")
+        }
+        if (kotlin.math.abs(response.ts - clock()) > MAX_CLOCK_SKEW_MILLIS) {
+            return protocol("device.registered timestamp outside ±5min")
+        }
+        val sigBytes = B64.decStrict(response.sig) ?: return protocol("device.registered invalid signature encoding")
         val registeredTranscript =
             Ime1Transcript.deviceRegistered(
                 deviceId = deviceId,
@@ -91,12 +106,8 @@ public class ImHandshake(
                 nonce = nonce,
                 timestamp = response.ts,
             )
-        if (!trust.verify(
-                response.body["serverKeyId"] ?: trust.currentKeyId,
-                registeredTranscript,
-                B64.dec(response.sig),
-            )
-        ) {
+        val keyId = response.body["serverKeyId"] ?: return protocol("missing serverKeyId")
+        if (!trust.verify(keyId, registeredTranscript, sigBytes)) {
             return AppResult.Failure(ImError.Crypto("device.registered signature invalid"))
         }
         return establish(deviceId)
@@ -109,36 +120,67 @@ public class ImHandshake(
     public suspend fun establish(
         deviceId: String,
         previousDskId: Int = 0,
+    ): AppResult<ImSession> = establish(deviceId, previousDskId, useRsaFallback = false)
+
+    /**
+     * Cold-start handshake with explicit selection of the API 24-30 RSA-OAEP
+     * fallback (`useRsaFallback = true`).
+     */
+    public suspend fun establish(
+        deviceId: String,
+        previousDskId: Int = 0,
+        useRsaFallback: Boolean,
     ): AppResult<ImSession> {
-        val ephemeral = Ime1EphemeralKey.generate()
+        val requestedAgreement = if (useRsaFallback) KEY_AGREEMENT_RSA else KEY_AGREEMENT_ECDH
+        if (useRsaFallback && keys.rsaWrapPublicKey() == null) {
+            return AppResult.Failure(ImError.Crypto("RSA fallback requested but rsaWrapPublicKey unavailable"))
+        }
+        val ephemeral = if (useRsaFallback) null else Ime1EphemeralKey.generate()
         try {
             val clientNonce = randomBytes(NONCE_LENGTH)
+            val clientNonceWire = ImBase64.encodeUrlNoPad(clientNonce)
             val ts = clock()
             val serverKeyId = trust.currentKeyId
-            val clientEphPub = ephemeral.publicKey()
+            val clientEphPub = ephemeral?.publicKey() ?: ByteArray(0)
+            // The wire strings are what the transcript covers — never the decoded
+            // bytes. The hub signs the Base64 text it received.
+            val clientEphPubWire = if (clientEphPub.isEmpty()) "" else B64.enc(clientEphPub)
             val requestSignature =
                 keys.sign(
                     Ime1Transcript.sessionRequest(
+                        hostId = trust.hostId,
                         deviceId = deviceId,
-                        keyAgreement = KEY_AGREEMENT_ECDH,
-                        clientEphPub = clientEphPub,
-                        clientNonce = clientNonce,
+                        keyAgreement = requestedAgreement,
+                        clientEphPubBase64 = clientEphPubWire,
+                        clientNonceBase64 = clientNonceWire,
                         serverKeyId = serverKeyId,
                         clientTimestamp = ts,
                     ),
                 )
             val frame =
                 ImControlFrame
-                    .Builder(ImControlOp.SessionRequest, deviceId, B64.enc(clientNonce))
+                    .Builder(ImControlOp.SessionRequest, deviceId, clientNonceWire)
                     .setTs(ts)
                     .addBody("serverKeyId", serverKeyId)
-                    .addBody("keyAgreement", KEY_AGREEMENT_ECDH)
-                    .addBody("clientEphPub", B64.enc(clientEphPub))
+                    .addBody("keyAgreement", requestedAgreement)
+                    .addBody("clientEphPub", clientEphPubWire)
                     .setSignature(B64.enc(requestSignature))
                     .build()
 
             val response =
-                when (val result = control.request(frame)) {
+                when (
+                    val result =
+                        control.request(frame) { candidate ->
+                            isValidSessionResponse(
+                                candidate = candidate,
+                                deviceId = deviceId,
+                                previousDskId = previousDskId,
+                                requestedAgreement = requestedAgreement,
+                                clientEphPubBase64 = clientEphPubWire,
+                                clientNonceWire = clientNonceWire,
+                            )
+                        }
+                ) {
                     is AppResult.Success -> result.data
                     is AppResult.Failure -> return AppResult.Failure(result.error.asImError())
                 }
@@ -148,49 +190,84 @@ public class ImHandshake(
             if (response.op != ImControlOp.SessionResponse) {
                 return AppResult.Failure(ImError.Protocol("UNEXPECTED_CONTROL_OP", response.op.wireValue))
             }
+            if (response.nonce != clientNonceWire) {
+                return protocol("session.response nonce mismatch")
+            }
 
-            val sessionId = response.body["sessionId"] ?: return protocol("missing sessionId")
+            val sessionId =
+                response.body["sessionId"]?.takeIf { it.isNotEmpty() } ?: return protocol("missing sessionId")
             val dskId = response.body["dskId"]?.toIntOrNull() ?: return protocol("missing dskId")
             if (dskId <= previousDskId) return protocol("dskId did not advance")
-            val serverKeyIdOfResponse = response.body["serverKeyId"] ?: return protocol("missing serverKeyId")
-            val keyAgreement = response.body["keyAgreement"] ?: KEY_AGREEMENT_ECDH
-            val serverEphPub = response.body["serverEphPub"].decodeOrEmpty()
-            val wrappedMasterSecret = response.body["wrappedMasterSecret"].decodeOrEmpty()
-            val serverNonce = response.body["serverNonce"].decodeOrEmpty()
+            val hostIdOfResponse =
+                response.body["hostId"]?.takeIf { it.isNotEmpty() } ?: return protocol("missing hostId")
+            if (hostIdOfResponse != trust.hostId) {
+                return protocol("hostId mismatch: expected ${trust.hostId} got $hostIdOfResponse")
+            }
+            val serverKeyIdOfResponse =
+                response.body["serverKeyId"]?.takeIf { it.isNotEmpty() } ?: return protocol("missing serverKeyId")
+            val keyAgreement =
+                response.body["keyAgreement"]?.takeIf { it.isNotEmpty() } ?: return protocol("missing keyAgreement")
+            if (keyAgreement != requestedAgreement) {
+                return protocol("keyAgreement mismatch: requested=$requestedAgreement got=$keyAgreement")
+            }
+            val serverEphPubWire = response.body["serverEphPub"].orEmpty()
+            val serverEphPub = serverEphPubWire.decodeStrictOrEmpty() ?: return protocol("invalid serverEphPub base64")
+            val wrappedMasterSecretWire = response.body["wrappedMasterSecret"].orEmpty()
+            val wrappedMasterSecret =
+                wrappedMasterSecretWire.decodeStrictOrEmpty()
+                    ?: return protocol("invalid wrappedMasterSecret base64")
+            val serverNonceWire = response.body["serverNonce"].orEmpty()
+            val serverNonce = serverNonceWire.decodeStrictOrEmpty() ?: return protocol("invalid serverNonce base64")
+            if (serverNonce.size < NONCE_LENGTH) {
+                return protocol("serverNonce too short")
+            }
             val serverTimestamp =
                 response.body["serverTimestamp"]?.toLongOrNull() ?: return protocol("missing serverTimestamp")
             val expiresAt = response.body["expiresAt"]?.toLongOrNull() ?: return protocol("missing expiresAt")
-            if (kotlin.math.abs(serverTimestamp - clock()) > MAX_CLOCK_SKEW_MILLIS) {
-                // §5.8.4: authenticity, not freshness, ultimately rests on the
-                // signature — but a wildly wrong timestamp means a broken/attacking
-                // relay, so refuse instead of silently accepting.
+            val now = clock()
+            if (kotlin.math.abs(serverTimestamp - now) > MAX_CLOCK_SKEW_MILLIS) {
                 return protocol("server timestamp outside ±5min")
             }
+            if (expiresAt <= serverTimestamp || expiresAt <= now) {
+                return protocol("session already expired")
+            }
+            val sigBytes = B64.decStrict(response.sig) ?: return protocol("invalid signature base64")
 
             val transcript =
                 Ime1Transcript.sessionResponse(
+                    hostId = hostIdOfResponse,
                     sessionId = sessionId,
                     dskId = dskId,
                     deviceId = deviceId,
                     serverKeyId = serverKeyIdOfResponse,
                     keyAgreement = keyAgreement,
-                    clientEphPub = clientEphPub,
-                    serverEphPub = serverEphPub,
-                    wrappedMasterSecret = wrappedMasterSecret,
-                    clientNonce = clientNonce,
-                    serverNonce = serverNonce,
+                    clientEphPubBase64 = clientEphPubWire,
+                    serverEphPubBase64 = serverEphPubWire,
+                    wrappedMasterSecretBase64 = wrappedMasterSecretWire,
+                    clientNonceBase64 = clientNonceWire,
+                    serverNonceBase64 = serverNonceWire,
                     serverTimestamp = serverTimestamp,
                     expiresAt = expiresAt,
                 )
-            if (!trust.verify(serverKeyIdOfResponse, transcript, B64.dec(response.sig))) {
+            if (!trust.verify(serverKeyIdOfResponse, transcript, sigBytes)) {
                 return AppResult.Failure(ImError.Crypto("session.response signature invalid"))
             }
 
             val masterSecret =
                 when (keyAgreement) {
-                    KEY_AGREEMENT_ECDH -> ephemeral.agree(serverEphPub)
-                    KEY_AGREEMENT_RSA -> keys.unwrapRsa(wrappedMasterSecret)
-                    else -> null
+                    KEY_AGREEMENT_ECDH -> {
+                        if (serverEphPub.isEmpty()) return protocol("missing serverEphPub for ECDH")
+                        ephemeral?.agree(serverEphPub)
+                    }
+
+                    KEY_AGREEMENT_RSA -> {
+                        if (wrappedMasterSecret.isEmpty()) return protocol("missing wrappedMasterSecret for RSA")
+                        keys.unwrapRsa(wrappedMasterSecret)
+                    }
+
+                    else -> {
+                        null
+                    }
                 } ?: return AppResult.Failure(ImError.Crypto("key agreement failed"))
 
             val sessionKeys =
@@ -216,20 +293,90 @@ public class ImHandshake(
                 ),
             )
         } finally {
-            ephemeral.destroy()
+            ephemeral?.destroy()
         }
+    }
+
+    private fun isValidRegisterResponse(
+        candidate: ImControlFrame,
+        deviceId: String,
+        nonce: ByteArray,
+        nonceWire: String,
+    ): Boolean {
+        if (candidate.nonce != nonceWire) return false
+        if (candidate.op == ImControlOp.SessionExpired) return true
+        if (candidate.op != ImControlOp.DeviceRegistered) return false
+        val keyId = candidate.body["serverKeyId"] ?: return false
+        val sigBytes = B64.decStrict(candidate.sig) ?: return false
+        val transcript =
+            Ime1Transcript.deviceRegistered(
+                deviceId = deviceId,
+                uid = candidate.body["uid"].orEmpty(),
+                nonce = nonce,
+                timestamp = candidate.ts,
+            )
+        return trust.verify(keyId, transcript, sigBytes)
+    }
+
+    private fun isValidSessionResponse(
+        candidate: ImControlFrame,
+        deviceId: String,
+        previousDskId: Int,
+        requestedAgreement: String,
+        clientEphPubBase64: String,
+        clientNonceWire: String,
+    ): Boolean {
+        if (candidate.nonce != clientNonceWire) return false
+        if (candidate.op == ImControlOp.SessionExpired) return true
+        if (candidate.op != ImControlOp.SessionResponse) return false
+        val hostId = candidate.body["hostId"]?.takeIf { it.isNotEmpty() } ?: return false
+        if (hostId != trust.hostId) return false
+        val sessionId = candidate.body["sessionId"]?.takeIf { it.isNotEmpty() } ?: return false
+        val dskId = candidate.body["dskId"]?.toIntOrNull() ?: return false
+        if (dskId <= previousDskId) return false
+        val serverKeyId = candidate.body["serverKeyId"]?.takeIf { it.isNotEmpty() } ?: return false
+        val keyAgreement = candidate.body["keyAgreement"] ?: return false
+        if (keyAgreement != requestedAgreement) return false
+        val serverEphPubWire = candidate.body["serverEphPub"].orEmpty()
+        if (serverEphPubWire.decodeStrictOrEmpty() == null) return false
+        val wrappedMasterSecretWire = candidate.body["wrappedMasterSecret"].orEmpty()
+        if (wrappedMasterSecretWire.decodeStrictOrEmpty() == null) return false
+        val serverNonceWire = candidate.body["serverNonce"].orEmpty()
+        if (serverNonceWire.decodeStrictOrEmpty() == null) return false
+        val serverTimestamp = candidate.body["serverTimestamp"]?.toLongOrNull() ?: return false
+        val expiresAt = candidate.body["expiresAt"]?.toLongOrNull() ?: return false
+        val sigBytes = B64.decStrict(candidate.sig) ?: return false
+        val transcript =
+            Ime1Transcript.sessionResponse(
+                hostId = hostId,
+                sessionId = sessionId,
+                dskId = dskId,
+                deviceId = deviceId,
+                serverKeyId = serverKeyId,
+                keyAgreement = keyAgreement,
+                clientEphPubBase64 = clientEphPubBase64,
+                serverEphPubBase64 = serverEphPubWire,
+                wrappedMasterSecretBase64 = wrappedMasterSecretWire,
+                clientNonceBase64 = clientNonceWire,
+                serverNonceBase64 = serverNonceWire,
+                serverTimestamp = serverTimestamp,
+                expiresAt = expiresAt,
+            )
+        return trust.verify(serverKeyId, transcript, sigBytes)
     }
 
     private fun protocol(reason: String): AppResult.Failure =
         AppResult.Failure(ImError.Protocol("SESSION_RESPONSE_INVALID", reason))
 
-    /** Standard Base64 with padding; see `ImEnvelopeCodec`'s `ImBase64` for why it is hand-rolled. */
-    private fun String?.decodeOrEmpty(): ByteArray = this?.let(B64::dec) ?: ByteArray(0)
+    private fun String?.decodeStrictOrEmpty(): ByteArray? =
+        if (this.isNullOrEmpty()) ByteArray(0) else B64.decStrict(this)
 
     internal object B64 {
         fun enc(bytes: ByteArray): String = ImBase64.encode(bytes)
 
-        fun dec(text: String): ByteArray = ImBase64.decode(text) ?: ByteArray(0)
+        fun dec(text: String): ByteArray = ImBase64.decodeUrlOrStd(text) ?: ByteArray(0)
+
+        fun decStrict(text: String): ByteArray? = if (text.isEmpty()) null else ImBase64.decodeUrlOrStd(text)
     }
 
     private companion object {

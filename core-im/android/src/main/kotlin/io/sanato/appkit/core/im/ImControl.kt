@@ -159,6 +159,18 @@ public interface ImControlChannel {
         timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
     ): io.sanato.appkit.core.common.AppResult<ImControlFrame>
 
+    /**
+     * Request/response with a caller-supplied authenticity predicate (typically
+     * SIK signature verification). Channels that poll shared streams (Slack)
+     * must ignore any matching-nonce frame that [accept] rejects so a spoofed
+     * frame cannot abort the wait for the real server answer (review S2).
+     */
+    public suspend fun request(
+        frame: ImControlFrame,
+        timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+        accept: (ImControlFrame) -> Boolean,
+    ): io.sanato.appkit.core.common.AppResult<ImControlFrame> = request(frame, timeoutMillis)
+
     public companion object {
         public const val DEFAULT_TIMEOUT_MILLIS: Long = 15_000L
     }

@@ -88,31 +88,33 @@ class Ime1KeyScheduleTest {
     fun `session response transcript covers every negotiated field`() {
         val base =
             Ime1Transcript.sessionResponse(
+                hostId = "8F3A2B1C4D5E6F70",
                 sessionId = "sess_1",
                 dskId = 42,
                 deviceId = "dev_1",
                 serverKeyId = "sik_7",
                 keyAgreement = "ECDH_P256",
-                clientEphPub = byteArrayOf(1, 2, 3),
-                serverEphPub = byteArrayOf(4, 5, 6),
-                wrappedMasterSecret = ByteArray(0),
-                clientNonce = ByteArray(16) { 7 },
-                serverNonce = ByteArray(16) { 8 },
+                clientEphPubBase64 = "AQID",
+                serverEphPubBase64 = "BAUG",
+                wrappedMasterSecretBase64 = "",
+                clientNonceBase64 = "BwcHBwcHBwcHBwcHBwcHBw==",
+                serverNonceBase64 = "CAgICAgICAgICAgICAgICAg=",
                 serverTimestamp = 1_733_310_000_456,
                 expiresAt = 1_733_313_600_000,
             )
         val variants =
             listOf(
                 base,
+                base.copyWith(hostId = "0F3A2B1C4D5E6F70"),
                 base.copyWith(sessionId = "sess_2"),
                 base.copyWith(dskId = 43),
                 base.copyWith(deviceId = "dev_2"),
                 base.copyWith(serverKeyId = "sik_8"),
                 base.copyWith(keyAgreement = "RSA_OAEP_SHA256"),
-                base.copyWith(clientEphPub = byteArrayOf(1, 2, 4)),
-                base.copyWith(serverEphPub = byteArrayOf(4, 5, 7)),
-                base.copyWith(clientNonce = ByteArray(16) { 9 }),
-                base.copyWith(serverNonce = ByteArray(16) { 10 }),
+                base.copyWith(clientEphPubBase64 = "AQIE"),
+                base.copyWith(serverEphPubBase64 = "BAUH"),
+                base.copyWith(clientNonceBase64 = "CQkJCQkJCQkJCQkJCQkJCQ=="),
+                base.copyWith(serverNonceBase64 = "CgoKCgoKCgoKCgoKCgoKCgo="),
                 base.copyWith(serverTimestamp = 1_733_310_000_457),
                 base.copyWith(expiresAt = 1_733_313_600_001),
             )
@@ -127,7 +129,7 @@ class Ime1KeyScheduleTest {
     @Test
     fun `ECDSA signature verifies and tampering fails`() {
         val keyPair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val data = "IM-SESSION-V1\u0000transcript".toByteArray()
+        val data = "IM-SESSION-V2\u0000transcript".toByteArray()
         val signature =
             Signature.getInstance("SHA256withECDSA").run {
                 initSign(keyPair.private)
@@ -147,34 +149,70 @@ class Ime1KeyScheduleTest {
         val bobShared = bob.keyAgreement(alice.publicKey())!!
         assertArrayEquals(aliceShared, bobShared)
 
-        val wrapped = InMemoryImDeviceKeyStore.wrapRsa(bob.rsaWrapPublicKey()!!, ByteArray(32) { it.toByte() })
+        val wrapped = InMemoryImDeviceKeyStore.wrapRsa(bob.rsaWrapPublicKey(), ByteArray(32) { it.toByte() })
         assertArrayEquals(ByteArray(32) { it.toByte() }, bob.unwrapRsa(wrapped))
     }
 
+    @Test
+    fun `enroll transcript binds rsaWrapPublicKey against MITM swap`() {
+        val a =
+            Ime1Transcript.enroll(
+                deviceId = "dev_1",
+                dikPublicKey = byteArrayOf(1, 2, 3),
+                rsaWrapPublicKey = byteArrayOf(10, 20, 30),
+                enrollmentCode = "CODE",
+                nonce = ByteArray(16) { 1 },
+                timestamp = 1_733_310_000_000L,
+            )
+        val b =
+            Ime1Transcript.enroll(
+                deviceId = "dev_1",
+                dikPublicKey = byteArrayOf(1, 2, 3),
+                rsaWrapPublicKey = byteArrayOf(10, 20, 31),
+                enrollmentCode = "CODE",
+                nonce = ByteArray(16) { 1 },
+                timestamp = 1_733_310_000_000L,
+            )
+        assertNotEquals(a.toHex(), b.toHex())
+    }
+
+    @Test
+    fun `destroyed ephemeral key rejects further use`() {
+        val eph = Ime1EphemeralKey.generate()
+        val peer = Ime1EphemeralKey.generate()
+        val peerPub = peer.publicKey()
+        eph.destroy()
+        peer.destroy()
+        assert(runCatching { eph.publicKey() }.exceptionOrNull() is IllegalStateException)
+        assert(runCatching { eph.agree(peerPub) }.exceptionOrNull() is IllegalStateException)
+    }
+
     private fun ByteArray.copyWith(
+        hostId: String? = null,
         sessionId: String? = null,
         dskId: Int? = null,
         deviceId: String? = null,
         serverKeyId: String? = null,
         keyAgreement: String? = null,
-        clientEphPub: ByteArray? = null,
-        serverEphPub: ByteArray? = null,
-        clientNonce: ByteArray? = null,
-        serverNonce: ByteArray? = null,
+        clientEphPubBase64: String? = null,
+        serverEphPubBase64: String? = null,
+        clientNonceBase64: String? = null,
+        serverNonceBase64: String? = null,
         serverTimestamp: Long? = null,
         expiresAt: Long? = null,
     ): ByteArray =
         Ime1Transcript.sessionResponse(
+            hostId = hostId ?: "8F3A2B1C4D5E6F70",
             sessionId = sessionId ?: "sess_1",
             dskId = dskId ?: 42,
             deviceId = deviceId ?: "dev_1",
             serverKeyId = serverKeyId ?: "sik_7",
             keyAgreement = keyAgreement ?: "ECDH_P256",
-            clientEphPub = clientEphPub ?: byteArrayOf(1, 2, 3),
-            serverEphPub = serverEphPub ?: byteArrayOf(4, 5, 6),
-            wrappedMasterSecret = ByteArray(0),
-            clientNonce = clientNonce ?: ByteArray(16) { 7 },
-            serverNonce = serverNonce ?: ByteArray(16) { 8 },
+            clientEphPubBase64 = clientEphPubBase64 ?: "AQID",
+            serverEphPubBase64 = serverEphPubBase64 ?: "BAUG",
+            wrappedMasterSecretBase64 = "",
+            clientNonceBase64 = clientNonceBase64 ?: "BwcHBwcHBwcHBwcHBwcHBw==",
+            serverNonceBase64 = serverNonceBase64 ?: "CAgICAgICAgICAgICAgICAg=",
             serverTimestamp = serverTimestamp ?: 1_733_310_000_456,
             expiresAt = expiresAt ?: 1_733_313_600_000,
         )

@@ -4,23 +4,29 @@ import io.sanato.appkit.core.common.AppResult
 import io.sanato.appkit.core.im.ImError
 import io.sanato.appkit.core.im.asImError
 import io.sanato.appkit.core.net.HttpClientFactory
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
 
 /**
  * Real Slack Web API client over OkHttp (a project dependency, kept
@@ -33,8 +39,10 @@ import java.util.concurrent.ConcurrentHashMap
  * - `conversations.history` returns `metadata` only when
  *   `include_all_metadata=true` is sent; without it `metadata.event_payload`
  *   silently disappears and idempotency breaks (§7.3.3.1).
- * - requests to one channel are serialised: Slack's per-channel tier limit turns
- *   concurrent posts into `ratelimited` and interleaves `ts`.
+ * - `conversations.history` paginates via `response_metadata.next_cursor`;
+ *   advancing `lastTs` without draining every page drops missed messages.
+ * - `chat.postMessage` requests to one channel are serialised: Slack's
+ *   per-channel tier limit turns concurrent posts into `ratelimited`.
  */
 internal class SlackWebApi(
     private val client: OkHttpClient = HttpClientFactory.okHttpClient(),
@@ -46,7 +54,7 @@ internal class SlackWebApi(
             ignoreUnknownKeys = true
             explicitNulls = false
         }
-    private val channelLocks = ConcurrentHashMap<String, Mutex>()
+    private val postLocks = ConcurrentHashMap<String, Mutex>()
 
     override suspend fun postMessage(
         channelId: String,
@@ -68,8 +76,8 @@ internal class SlackWebApi(
                 .add("metadata", encodeMetadata(metadataEventType, metadata))
                 .apply { if (threadTs != null) add("thread_ts", threadTs) }
                 .build()
-        return withChannelLock(channelId) {
-            execute("chat.postMessage", form) { obj ->
+        return withPostLock(channelId) {
+            execute("chat.postMessage", channelId, form) { obj ->
                 obj["ts"]?.jsonPrimitive?.contentOrNull
                     ?: throw ImError.Protocol("MISSING_TS", "chat.postMessage returned no ts")
             }
@@ -81,27 +89,55 @@ internal class SlackWebApi(
         oldestExclusive: String?,
         limit: Int,
     ): AppResult<List<SlackMessage>> {
-        val form =
-            FormBody
-                .Builder()
-                .add("channel", channelId)
-                .add("inclusive", "false")
-                .add("include_all_metadata", "true")
-                .add("limit", limit.coerceIn(1, 200).toString())
-                .apply { if (oldestExclusive != null) add("oldest", oldestExclusive) }
-                .build()
-        return withChannelLock(channelId) {
-            execute("conversations.history", form) { obj ->
-                obj["messages"]
-                    ?.let { it as? JsonArray }
-                    ?.mapNotNull { element -> runCatching { element.jsonObject.toSlackMessage() }.getOrNull() }
-                    .orEmpty()
+        val collected = mutableListOf<SlackMessage>()
+        var cursor: String? = null
+        var pages = 0
+        val pageLimit = limit.coerceIn(1, 200).toString()
+        while (pages < MAX_HISTORY_PAGES) {
+            val form =
+                FormBody
+                    .Builder()
+                    .add("channel", channelId)
+                    .add("inclusive", "false")
+                    .add("include_all_metadata", "true")
+                    .add("limit", pageLimit)
+                    .apply {
+                        if (oldestExclusive != null) add("oldest", oldestExclusive)
+                        if (!cursor.isNullOrEmpty()) add("cursor", cursor)
+                    }.build()
+            val pageResult =
+                execute("conversations.history", channelId, form) { obj ->
+                    val items =
+                        obj["messages"]
+                            ?.let { it as? JsonArray }
+                            ?.mapNotNull { element -> runCatching { element.jsonObject.toSlackMessage() }.getOrNull() }
+                            .orEmpty()
+                    val nextCursor =
+                        (obj["response_metadata"] as? JsonObject)
+                            ?.get("next_cursor")
+                            ?.let { it as? JsonPrimitive }
+                            ?.contentOrNull
+                            ?.takeIf { it.isNotEmpty() }
+                    items to nextCursor
+                }
+            when (pageResult) {
+                is AppResult.Success -> {
+                    collected += pageResult.data.first
+                    cursor = pageResult.data.second
+                    pages++
+                    if (cursor == null) break
+                }
+
+                is AppResult.Failure -> {
+                    return pageResult
+                }
             }
         }
+        return AppResult.Success(collected)
     }
 
     override suspend fun authTest(): AppResult<SlackAuth> =
-        execute("auth.test", FormBody.Builder().build()) { obj ->
+        execute("auth.test", channelId = "auth", form = FormBody.Builder().build()) { obj ->
             val teamId =
                 obj["team_id"]?.jsonPrimitive?.contentOrNull
                     ?: throw ImError.Protocol("MISSING_TEAM_ID", "auth.test returned no team_id")
@@ -119,6 +155,7 @@ internal class SlackWebApi(
 
     private suspend fun <T> execute(
         method: String,
+        channelId: String,
         form: FormBody,
         parse: (JsonObject) -> T,
     ): AppResult<T> {
@@ -135,39 +172,86 @@ internal class SlackWebApi(
                 .header("Authorization", "Bearer $token")
                 .post(form)
                 .build()
-        return try {
-            client.newCall(request).execute().use { response ->
-                if (response.code == 429) {
-                    val retryAfterSeconds = response.header("Retry-After")?.toLongOrNull() ?: 1L
-                    return AppResult.Failure(ImError.RateLimited(retryAfterSeconds * 1000L))
-                }
-                val payload = response.body?.string().orEmpty()
-                val obj =
-                    runCatching { json.parseToJsonElement(payload).jsonObject }.getOrNull()
-                        ?: return AppResult.Failure(ImError.Protocol("HTTP_${response.code}", method))
-                if (!response.isSuccessful) {
-                    return AppResult.Failure(ImError.Protocol("HTTP_${response.code}", method))
-                }
-                if (obj["ok"]?.jsonPrimitive?.contentOrNull?.toBoolean() != true) {
-                    val code = obj["error"]?.jsonPrimitive?.contentOrNull ?: "unknown_error"
-                    return AppResult.Failure(slackError(code, method))
-                }
-                AppResult.Success(parse(obj))
-            }
-        } catch (e: SocketTimeoutException) {
-            AppResult.Failure(ImError.Network(e))
-        } catch (e: IOException) {
-            AppResult.Failure(ImError.Network(e))
-        } catch (e: ImError) {
-            AppResult.Failure(e)
-        }
+        return awaitCall(request, method, channelId, parse)
     }
 
-    private suspend fun <T> withChannelLock(
+    private suspend fun <T> awaitCall(
+        request: Request,
+        method: String,
+        channelId: String,
+        parse: (JsonObject) -> T,
+    ): AppResult<T> =
+        suspendCancellableCoroutine { cont ->
+            val call = client.newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(
+                        call: Call,
+                        e: IOException,
+                    ) {
+                        if (!cont.isActive) return
+                        cont.resume(AppResult.Failure(ImError.Network(e)))
+                    }
+
+                    override fun onResponse(
+                        call: Call,
+                        response: Response,
+                    ) {
+                        if (!cont.isActive) {
+                            response.close()
+                            return
+                        }
+                        val result =
+                            try {
+                                response.use { res ->
+                                    if (res.code == 429) {
+                                        val retryAfterSeconds =
+                                            (res.header("Retry-After")?.toLongOrNull() ?: 1L).coerceAtLeast(1L)
+                                        AppResult.Failure(ImError.RateLimited(retryAfterSeconds * 1000L))
+                                    } else {
+                                        val payload = res.body.string()
+                                        val obj =
+                                            runCatching {
+                                                json
+                                                    .parseToJsonElement(
+                                                        payload,
+                                                    ).jsonObject
+                                            }.getOrNull()
+                                        when {
+                                            obj == null || !res.isSuccessful -> {
+                                                AppResult.Failure(ImError.Protocol("HTTP_${res.code}", method))
+                                            }
+
+                                            obj["ok"]?.jsonPrimitive?.booleanOrNull != true -> {
+                                                val code = obj["error"]?.jsonPrimitive?.contentOrNull ?: "unknown_error"
+                                                AppResult.Failure(slackError(code, channelId))
+                                            }
+
+                                            else -> {
+                                                AppResult.Success(parse(obj))
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch (e: SocketTimeoutException) {
+                                AppResult.Failure(ImError.Network(e))
+                            } catch (e: IOException) {
+                                AppResult.Failure(ImError.Network(e))
+                            } catch (e: ImError) {
+                                AppResult.Failure(e)
+                            }
+                        cont.resume(result)
+                    }
+                },
+            )
+        }
+
+    private suspend fun <T> withPostLock(
         channelId: String,
         block: suspend () -> AppResult<T>,
     ): AppResult<T> {
-        val mutex = channelLocks.getOrPut(channelId) { Mutex() }
+        val mutex = postLocks.getOrPut(channelId) { Mutex() }
         return mutex.withLock { block() }
     }
 
@@ -204,5 +288,6 @@ internal class SlackWebApi(
 
     private companion object {
         const val DEFAULT_BASE_URL = "https://slack.com/api/"
+        const val MAX_HISTORY_PAGES = 10
     }
 }

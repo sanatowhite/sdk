@@ -2,6 +2,7 @@ package io.sanato.appkit.im.transport.firebase
 
 import io.sanato.appkit.core.common.AppResult
 import io.sanato.appkit.core.im.EnvelopeDirection
+import io.sanato.appkit.core.im.ImControlCodec
 import io.sanato.appkit.core.im.ImControlFrame
 import io.sanato.appkit.core.im.ImControlOp
 import io.sanato.appkit.core.im.ImEnvelope
@@ -15,8 +16,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,15 +42,37 @@ class FirebaseTransportTest {
             val result = transport.send(c2sEnvelope("cli_1"))
             assertTrue(result is AppResult.Success)
             assertEquals(listOf("c2s/u_owner/cli_1"), driver.puts.map { it.first })
-            // The stored value is the opaque envelope JSON: routing is plaintext,
-            // the body is sealed.
             val decoded = ImEnvelopeCodec.decode(driver.puts.single().second)!!
             assertEquals("cli_1", decoded.clientMessageId)
             assertEquals(EnvelopeDirection.C2S, decoded.direction)
         }
 
     @Test
-    fun `ack only moves the cursor forward`() =
+    fun `send treats PERMISSION_DENIED on c2s retry as idempotently accepted`() =
+        runTest {
+            val driver = FakeFirebaseDriver()
+            driver.putResults += AppResult.Failure(ImError.Protocol(RtdbRestDriver.PERMISSION_DENIED_CODE, "c2s"))
+            val transport = FirebaseTransport(config, tokens(), driver, backgroundScope)
+
+            val result = transport.send(c2sEnvelope("cli_dup"))
+            assertTrue("duplicate cmid PERMISSION_DENIED must succeed idempotently", result is AppResult.Success)
+        }
+
+    @Test
+    fun `send rejects envelopes whose base64 sealed exceeds RTDB 64KiB rule`() =
+        runTest {
+            val driver = FakeFirebaseDriver()
+            val transport = FirebaseTransport(config, tokens(), driver, backgroundScope)
+
+            val oversized = c2sEnvelope("cli_big", sealed = ByteArray(50_000))
+            val result = transport.send(oversized)
+            assertTrue(result is AppResult.Failure)
+            assertTrue((result as AppResult.Failure).error is ImError.ContentTooLarge)
+            assertEquals(0, driver.puts.size)
+        }
+
+    @Test
+    fun `ack writes bare monotonic JSON number matching rtdb-rules isNumber constraint`() =
         runTest {
             val driver = FakeFirebaseDriver()
             val transport = FirebaseTransport(config, tokens(), driver, backgroundScope)
@@ -57,12 +83,7 @@ class FirebaseTransportTest {
 
             assertEquals(2, driver.puts.size)
             assertEquals("cursors/u_owner/dev_a", driver.puts.last().first)
-            assertTrue(
-                driver.puts
-                    .last()
-                    .second
-                    .contains("\"lastAckedSyncSeq\":6"),
-            )
+            assertEquals("6", driver.puts.last().second)
         }
 
     @Test
@@ -75,14 +96,48 @@ class FirebaseTransportTest {
             scope.launch { transport.incoming.collect { received += it } }
 
             transport.connect()
-            driver.emit(node("1", s2cEnvelope("srv_1", "dev_a")))
-            driver.emit(node("2", s2cEnvelope("srv_2", "dev_other")))
-            driver.emit(node("3", c2sEnvelope("mine")))
+            driver.emit(node("000000000001", s2cEnvelope("srv_1", "dev_a")))
+            driver.emit(node("000000000002", s2cEnvelope("srv_2", "dev_other")))
+            driver.emit(node("000000000003", c2sEnvelope("mine")))
             transport.close()
             scope.cancel()
 
             assertEquals(ImTransportState.Idle, transport.state.value)
             assertEquals(listOf("srv_1"), received.map { it.clientMessageId })
+        }
+
+    @Test
+    fun `stream reconnects after network error, passes padded startAfter, and restores Connected`() =
+        runTest {
+            val driver = FakeFirebaseDriver()
+            var observeCalls = 0
+            driver.observeFactory = { _, startAfter ->
+                observeCalls++
+                if (observeCalls == 1) {
+                    flow { throw ImError.Network(RuntimeException("drop")) }
+                } else {
+                    flow {
+                        assertEquals("000000000005", startAfter)
+                        emit(node("000000000006", s2cEnvelope("srv_after_reconnect", "dev_a")))
+                    }
+                }
+            }
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val transport = FirebaseTransport(config, tokens(), driver, scope)
+            transport.ack("fb:owner:main", 5)
+
+            val received = mutableListOf<ImEnvelope>()
+            scope.launch { transport.incoming.collect { received += it } }
+
+            transport.connect()
+            assertTrue(transport.state.value is ImTransportState.Reconnecting)
+
+            advanceTimeBy(2_500L)
+            runCurrent()
+
+            assertEquals(listOf("srv_after_reconnect"), received.map { it.clientMessageId })
+            transport.close()
+            scope.cancel()
         }
 
     @Test
@@ -95,25 +150,47 @@ class FirebaseTransportTest {
         }
 
     @Test
-    fun `control channel correlates nonce and op`() =
+    fun `control channel correlates nonce, filters unaccepted frames, and never deletes read-only handshake_res`() =
         runTest {
             val driver = FakeFirebaseDriver()
             val channel = FirebaseControlChannel(config, driver, pollIntervalMillis = 1L)
-            val request = ImControlFrame.Builder(ImControlOp.DeviceRegister, "dev_a", "n1").setTs(1L).build()
+            val request = ImControlFrame.Builder(ImControlOp.DeviceRegister, "dev_a", "n1_urlSafe").setTs(1L).build()
 
             driver.readResponses +=
-                io.sanato.appkit.core.im.ImControlCodec.encode(
+                ImControlCodec.encode(
                     ImControlFrame
-                        .Builder(ImControlOp.DeviceRegistered, "dev_a", "n1")
+                        .Builder(ImControlOp.DeviceRegistered, "attacker", "n1_urlSafe")
+                        .setBody(mapOf("uid" to "fake", "serverKeyId" to "sik_1"))
+                        .setSignature("bad")
+                        .build(),
+                )
+            driver.readResponses +=
+                ImControlCodec.encode(
+                    ImControlFrame
+                        .Builder(ImControlOp.DeviceRegistered, "srv", "n1_urlSafe")
                         .setBody(mapOf("uid" to "u_owner", "serverKeyId" to "sik_1"))
+                        .setSignature("good")
                         .build(),
                 )
 
-            val response = channel.request(request, timeoutMillis = 100L)
+            val response = channel.request(request, timeoutMillis = 100L) { it.sig == "good" }
             assertTrue(response is AppResult.Success)
-            assertEquals(ImControlOp.DeviceRegistered, (response as AppResult.Success).data.op)
-            assertEquals(listOf("handshake_req/u_owner/n1"), driver.puts.map { it.first })
-            assertEquals(listOf("handshake_res/u_owner/n1"), driver.deletes)
+            assertEquals("u_owner", (response as AppResult.Success).data.body["uid"])
+            assertEquals(listOf("handshake_req/u_owner/n1_urlSafe"), driver.puts.map { it.first })
+            assertEquals("handshake_res is write:false in rtdb-rules", emptyList<String>(), driver.deletes)
+        }
+
+    @Test
+    fun `control channel rejects nonces with RTDB-illegal slash character`() =
+        runTest {
+            val driver = FakeFirebaseDriver()
+            val channel = FirebaseControlChannel(config, driver, pollIntervalMillis = 1L)
+            val bad = ImControlFrame.Builder(ImControlOp.SessionRequest, "dev_a", "ab/cd==").build()
+
+            val result = channel.request(bad, timeoutMillis = 10L)
+            assertTrue(result is AppResult.Failure)
+            assertEquals("INVALID_RTDB_KEY", ((result as AppResult.Failure).error as ImError.Protocol).code)
+            assertEquals(0, driver.puts.size)
         }
 
     @Test
@@ -141,9 +218,12 @@ class FirebaseTransportTest {
 
     private fun tokens(): FirebaseIdTokenProvider = FirebaseIdTokenProvider { AppResult.Success("id-token") }
 
-    private fun c2sEnvelope(cmid: String): ImEnvelope =
+    private fun c2sEnvelope(
+        cmid: String,
+        sealed: ByteArray = byteArrayOf(1, 2, 3),
+    ): ImEnvelope =
         ImEnvelope
-            .Builder("fb:owner:main", cmid, byteArrayOf(1, 2, 3))
+            .Builder("fb:owner:main", cmid, sealed)
             .setDirection(EnvelopeDirection.C2S)
             .setFrom("owner", "dev_a")
             .setOrigin(ImOrigin.Client)
@@ -169,8 +249,10 @@ class FirebaseTransportTest {
 
 internal class FakeFirebaseDriver : FirebaseRelayDriver {
     val puts = mutableListOf<Pair<String, String>>()
+    val putResults = ArrayDeque<AppResult<Unit>>()
     val deletes = mutableListOf<String>()
     val readResponses = ArrayDeque<String?>()
+    var observeFactory: ((String, String?) -> Flow<FirebaseNode>)? = null
     private val stream = MutableSharedFlow<FirebaseNode>(extraBufferCapacity = 64)
 
     override suspend fun put(
@@ -178,7 +260,7 @@ internal class FakeFirebaseDriver : FirebaseRelayDriver {
         json: String,
     ): AppResult<Unit> {
         puts += relativePath to json
-        return AppResult.Success(Unit)
+        return putResults.removeFirstOrNull() ?: AppResult.Success(Unit)
     }
 
     override suspend fun read(relativePath: String): AppResult<String?> =
@@ -189,7 +271,12 @@ internal class FakeFirebaseDriver : FirebaseRelayDriver {
         return AppResult.Success(Unit)
     }
 
-    override fun observe(relativePath: String): Flow<FirebaseNode> = stream
+    override fun observe(relativePath: String): Flow<FirebaseNode> = observe(relativePath, null)
+
+    override fun observe(
+        relativePath: String,
+        startAfterKey: String?,
+    ): Flow<FirebaseNode> = observeFactory?.invoke(relativePath, startAfterKey) ?: stream
 
     override suspend fun close() = Unit
 

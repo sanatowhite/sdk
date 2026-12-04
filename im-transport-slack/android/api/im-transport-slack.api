@@ -57,6 +57,7 @@ public final class io.sanato.appkit.im.transport.slack.SlackControlChannel imple
   public io.sanato.appkit.im.transport.slack.SlackControlChannel(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackApi);
   public io.sanato.appkit.im.transport.slack.SlackControlChannel(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackCredentialProvider);
   public java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
+  public java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.jvm.functions.Function1<? super io.sanato.appkit.core.im.ImControlFrame, java.lang.Boolean>, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
 }
 
 
@@ -151,7 +152,7 @@ public final class io.sanato.appkit.im.transport.slack.SlackMessage$Builder {
 Compiled from "SlackTransport.kt"
 public final class io.sanato.appkit.im.transport.slack.SlackTransport implements io.sanato.appkit.core.im.ImTransport {
   public static final java.lang.String MESSAGE_EVENT_TYPE;
-  public static final long NEW_MESSAGE_DELAY_MILLIS;
+  public static final int MAX_UNCERTAIN_CMIDS;
   public io.sanato.appkit.im.transport.slack.SlackTransport(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackCredentialProvider, io.sanato.appkit.im.transport.slack.SlackApi, kotlinx.coroutines.CoroutineScope);
   public io.sanato.appkit.im.transport.slack.SlackTransport(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackCredentialProvider, io.sanato.appkit.im.transport.slack.SlackApi, kotlinx.coroutines.CoroutineScope, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.im.ImTransportState> getState();
@@ -206,6 +207,7 @@ public final class io.sanato.appkit.im.transport.slack.SlackTransportKt {
 Compiled from "SlackWebApi.kt"
 public final class io.sanato.appkit.im.transport.slack.SlackWebApi implements io.sanato.appkit.im.transport.slack.SlackApi {
   public static final java.lang.String DEFAULT_BASE_URL;
+  public static final int MAX_HISTORY_PAGES;
   public io.sanato.appkit.im.transport.slack.SlackWebApi(okhttp3.OkHttpClient, java.lang.String, io.sanato.appkit.im.transport.slack.SlackCredentialProvider);
   public io.sanato.appkit.im.transport.slack.SlackWebApi(okhttp3.OkHttpClient, java.lang.String, io.sanato.appkit.im.transport.slack.SlackCredentialProvider, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public java.lang.Object postMessage(java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.String>>);

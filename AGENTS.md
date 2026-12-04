@@ -8,7 +8,7 @@ This file provides guidance to AI coding agents (OpenCode) when working with cod
 
 Two things live in one repo, on purpose, and must stay decoupled:
 
-1. **The SDK: 38 published modules** — `:updatechecker` plus 37 `core-*`/`feature-*`/`im-*`/`-hilt` companion/vendor-backed/`:downloadkit`/`:safemodekit`/`:sdk-bom` modules, all published to JitPack under `com.github.sanatowhite.sdk:<module>:<version>` (see ADR 0008). Real, independently-versioned AARs a consumer `implementation(...)`s — never source they copy and edit. `:updatechecker` in particular keeps zero third-party deps beyond `core-ktx`/`coroutines-android`, zero internal module deps, additive-only public API.
+1. **The SDK: 39 published modules** — `:updatechecker` plus 38 `core-*`/`feature-*`/`im-*`/`-hilt` companion/vendor-backed/`:downloadkit`/`:safemodekit`/`:sdk-bom` modules, all published to JitPack under `com.github.sanatowhite.sdk:<module>:<version>` (see ADR 0008). Real, independently-versioned AARs a consumer `implementation(...)`s — never source they copy and edit. `:updatechecker` in particular keeps zero third-party deps beyond `core-ktx`/`coroutines-android`, zero internal module deps, additive-only public API.
 2. **`:logkit`** — a second standalone Android library (multi-threaded, order-preserving, encrypted-and-compressed rolling log SDK; see "The five `:logkit` rules" below). Modeled on `:updatechecker`'s rules but **not currently published** — not part of the `sdkModules` set above (it's young enough that its crypto/format hasn't earned an additive-only-forever freeze yet). If it ever needs to publish, it just joins `sdkModules` like everything else — ADR 0008 retired the old subtree-mirror escape hatch along with the single-artifact coordinate it was protecting.
 3. **`:app` + `:benchmark` + `:baselineprofile`** — a fork-able Android app template: Compose + Hilt + Navigation, performance monitoring, wired up entirely from the published SDK modules above (plus `:logkit`) via `project(...)` dependencies (see `docs/adr/` for why `project()` and not the Maven coordinates, even though `:app` lives in the same repo). Someone forks this repo, runs `tools/bootstrap.sh` (a thin forwarder at the repo root; the real script is `tools/bootstrap.sh`), and gets a runnable app.
 
@@ -117,7 +117,7 @@ SDK levels live in `gradle/libs.versions.toml` only: `compileSdk = 37` plus **tw
 
 ### Module graph (enforced by `verifyModuleGraph`, not just convention)
 
-Four tiers, 38 modules (see ADR 0008 for why the shape is what it is; ADR 0012 for the
+Four tiers, 39 modules (see ADR 0008 for why the shape is what it is; ADR 0012 for the
 `:core-auth`/`:auth-firebase`/`:auth-net-hilt`/`:feature-auth` addition; ADR 0013 for
 the `:downloadkit`/`:downloadkit-hilt` addition; ADR 0015 for `:safemodekit`; `:core-files` and
 `:core-flags` are the assembly-layer pair — a local file repository and a feature-flag/remote-config
@@ -148,6 +148,7 @@ Tier 3 (Hilt assembly — the only tier allowed to glue across Tier-1 boundaries
   :auth-net-hilt       → :core-auth, :core-net, :core-common   (the second cross-Tier-1 bridge — HTTP Authenticator/Interceptor + WebSocket token provider, one module for both)
   :auth-firebase       → :core-auth   (vendor-backed per ADR 0011 — the only AuthRepository/AuthTokenProvider implementation)
   :im-transport-slack  → :core-im, :core-net   (Slack as a plaintext-free pipe: chat.postMessage + conversations.history polling + control channel)
+  :im-transport-feishu → :core-im, :core-net   (Feishu self-built app bot: im/v1/messages send + history polling with second-granularity start_time + uuid idempotency)
   :im-transport-firebase → :core-im, :core-net (RTDB over REST + SSE — zero Firebase SDK; c2s/s2c/cursors + handshake_req/res)
   :im-hilt             → :core-im, :core-im-crypto, :core-net, :core-common   (default bindings; deliberately knows no transport and no :core-auth)
 
@@ -268,12 +269,12 @@ Two of these plugins are pure additive mix-ins for publishing, not full library-
 
 ### Compatibility guarantees, and where they stop
 
-`apiCheckAll` covers **31 of the 38** published/relevant modules. The gap is deliberate and
+`apiCheckAll` covers **32 of the 39** published/relevant modules. The gap is deliberate and
 documented, not an oversight, but it is a real risk that should be named rather than implied:
 
 | Module | Snapshot | Why / what it costs |
 |---|---|---|
-| 31 modules | yes | `:<module>:apiCheck` fails on any removal or signature change. |
+| 32 modules | yes | `:<module>:apiCheck` fails on any removal or signature change. |
 | `:core-ui`, `:feature-settings`, `:feature-feedback`, `:feature-licenses`, `:feature-update`, `:feature-auth` | **no** | javap cannot see Compose stability/recomposition contracts, so a javap snapshot would be a half-truth that also breaks on every Compose bump. Cost: **these six published AARs can lose or change a public symbol without any gate firing.** If that becomes unacceptable, the answer is a Compose-aware checker (metalava), not a javap snapshot bolted onto them. |
 | `:logkit` | yes (hand-rolled) | Duplicated from `:updatechecker`'s javap approach on purpose — applying `sanato.api.check` would violate its "no convention plugin" rule. Caveat: **javap cannot see Kotlin `internal`**, so a public→internal narrowing is invisible to the snapshot. `safemodekit`'s visibility is guarded by a `kotlin-reflect` test for the same reason; `:logkit` has no equivalent guard. |
 | `:sdk-bom` | n/a | Constraint-only, no code. |

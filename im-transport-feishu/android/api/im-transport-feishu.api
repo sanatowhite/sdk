@@ -1,0 +1,207 @@
+Compiled from "FeishuApi.kt"
+public interface io.sanato.appkit.im.transport.feishu.FeishuApi {
+  public static final io.sanato.appkit.im.transport.feishu.FeishuApi$Companion Companion;
+  public static final int MAX_TEXT_LENGTH;
+  public static final int MAX_PAGE_SIZE;
+  public static final int MAX_UUID_LENGTH;
+  public abstract java.lang.Object sendText(java.lang.String, java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.String>>);
+  public static java.lang.Object sendText$default(io.sanato.appkit.im.transport.feishu.FeishuApi, java.lang.String, java.lang.String, java.lang.String, kotlin.coroutines.Continuation, int, java.lang.Object);
+  public abstract java.lang.Object history(java.lang.String, java.lang.Long, int, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends java.util.List<io.sanato.appkit.im.transport.feishu.FeishuMessage>>>);
+  public static java.lang.Object history$default(io.sanato.appkit.im.transport.feishu.FeishuApi, java.lang.String, java.lang.Long, int, kotlin.coroutines.Continuation, int, java.lang.Object);
+  public abstract java.lang.Object botInfo(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.im.transport.feishu.FeishuBot>>);
+}
+
+
+Compiled from "FeishuApi.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuApi$Companion {
+  public static final int MAX_TEXT_LENGTH;
+  public static final int MAX_PAGE_SIZE;
+  public static final int MAX_UUID_LENGTH;
+}
+
+
+Compiled from "FeishuApi.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuApiKt {
+  public static final io.sanato.appkit.core.im.ImError feishuError(int, java.lang.String, java.lang.String);
+}
+
+
+Compiled from "FeishuApi.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuBot {
+  public final java.lang.String getAppName();
+  public final java.lang.String getOpenId();
+  public final java.lang.String getTenantKey();
+  public io.sanato.appkit.im.transport.feishu.FeishuBot(java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FeishuApi.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuBot$Builder {
+  public io.sanato.appkit.im.transport.feishu.FeishuBot$Builder();
+  public final io.sanato.appkit.im.transport.feishu.FeishuBot$Builder setAppName(java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuBot$Builder setOpenId(java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuBot$Builder setTenantKey(java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuBot build();
+}
+
+
+Compiled from "FeishuControlChannel.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuControlChannel implements io.sanato.appkit.core.im.ImControlChannel {
+  public static final int CONTROL_HISTORY_LIMIT;
+  public io.sanato.appkit.im.transport.feishu.FeishuControlChannel(io.sanato.appkit.im.transport.feishu.FeishuTransportConfig, io.sanato.appkit.im.transport.feishu.FeishuApi);
+  public io.sanato.appkit.im.transport.feishu.FeishuControlChannel(io.sanato.appkit.im.transport.feishu.FeishuTransportConfig, io.sanato.appkit.im.transport.feishu.FeishuCredentialProvider);
+  public java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
+  public java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.jvm.functions.Function1<? super io.sanato.appkit.core.im.ImControlFrame, java.lang.Boolean>, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
+}
+
+
+Compiled from "FeishuControlChannel.kt"
+final class io.sanato.appkit.im.transport.feishu.FeishuControlChannel$Companion {
+  public io.sanato.appkit.im.transport.feishu.FeishuControlChannel$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FeishuCredentials.kt"
+public interface io.sanato.appkit.im.transport.feishu.FeishuCredentialProvider {
+  public abstract java.lang.Object credentials(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends io.sanato.appkit.im.transport.feishu.FeishuCredentials>>);
+}
+
+
+Compiled from "FeishuCredentials.kt"
+public interface io.sanato.appkit.im.transport.feishu.FeishuCredentials {
+  public static final io.sanato.appkit.im.transport.feishu.FeishuCredentials$Companion Companion;
+}
+
+
+Compiled from "FeishuCredentials.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuCredentials$AccessToken implements io.sanato.appkit.im.transport.feishu.FeishuCredentials {
+  public io.sanato.appkit.im.transport.feishu.FeishuCredentials$AccessToken(java.lang.String, long, java.lang.String);
+  public io.sanato.appkit.im.transport.feishu.FeishuCredentials$AccessToken(java.lang.String, long, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getAccessToken();
+  public final long getExpiresAtMillis();
+  public final java.lang.String getTenantKey();
+  public java.lang.String toString();
+}
+
+
+Compiled from "FeishuCredentials.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuCredentials$Companion {
+  public final java.lang.String redact$im_transport_feishu(java.lang.String);
+}
+
+
+Compiled from "FeishuCredentials.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuCredentials$TenantApp implements io.sanato.appkit.im.transport.feishu.FeishuCredentials {
+  public io.sanato.appkit.im.transport.feishu.FeishuCredentials$TenantApp(java.lang.String, java.lang.String, java.lang.String);
+  public io.sanato.appkit.im.transport.feishu.FeishuCredentials$TenantApp(java.lang.String, java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getAppId();
+  public final java.lang.String getAppSecret();
+  public final java.lang.String getTenantKey();
+  public java.lang.String toString();
+}
+
+
+Compiled from "FeishuApi.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuMessage {
+  public final java.lang.String getMessageId();
+  public final java.lang.String getText();
+  public final java.lang.String getMsgType();
+  public final long getCreateTimeMillis();
+  public final java.lang.String getSenderId();
+  public final java.lang.String getSenderType();
+  public final boolean getDeleted();
+  public java.lang.String toString();
+  public io.sanato.appkit.im.transport.feishu.FeishuMessage(java.lang.String, java.lang.String, java.lang.String, long, java.lang.String, java.lang.String, boolean, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FeishuApi.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuMessage$Builder {
+  public io.sanato.appkit.im.transport.feishu.FeishuMessage$Builder(java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuMessage$Builder setText(java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuMessage$Builder setMsgType(java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuMessage$Builder setCreateTimeMillis(long);
+  public final io.sanato.appkit.im.transport.feishu.FeishuMessage$Builder setSender(java.lang.String, java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuMessage$Builder setDeleted(boolean);
+  public final io.sanato.appkit.im.transport.feishu.FeishuMessage build();
+}
+
+
+Compiled from "FeishuOpenApi.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuOpenApi implements io.sanato.appkit.im.transport.feishu.FeishuApi {
+  public static final java.lang.String DEFAULT_BASE_URL;
+  public static final int MAX_HISTORY_PAGES;
+  public static final long DEFAULT_TOKEN_TTL_SECONDS;
+  public static final long REFRESH_BEFORE_MILLIS;
+  public static final long CLOCK_SKEW_MILLIS;
+  public io.sanato.appkit.im.transport.feishu.FeishuOpenApi(io.sanato.appkit.im.transport.feishu.FeishuCredentialProvider, okhttp3.OkHttpClient, java.lang.String, kotlin.jvm.functions.Function0<java.lang.Long>);
+  public io.sanato.appkit.im.transport.feishu.FeishuOpenApi(io.sanato.appkit.im.transport.feishu.FeishuCredentialProvider, okhttp3.OkHttpClient, java.lang.String, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.Object sendText(java.lang.String, java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.String>>);
+  public java.lang.Object history(java.lang.String, java.lang.Long, int, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends java.util.List<io.sanato.appkit.im.transport.feishu.FeishuMessage>>>);
+  public java.lang.Object botInfo(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.im.transport.feishu.FeishuBot>>);
+}
+
+
+Compiled from "FeishuOpenApi.kt"
+final class io.sanato.appkit.im.transport.feishu.FeishuOpenApi$Companion {
+  public final okhttp3.MediaType getJSON_MEDIA_TYPE();
+  public io.sanato.appkit.im.transport.feishu.FeishuOpenApi$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FeishuTransport.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuTransport implements io.sanato.appkit.core.im.ImTransport {
+  public static final int MAX_UNCERTAIN_CMIDS;
+  public static final long LOOKBACK_SECONDS;
+  public io.sanato.appkit.im.transport.feishu.FeishuTransport(io.sanato.appkit.im.transport.feishu.FeishuTransportConfig, io.sanato.appkit.im.transport.feishu.FeishuCredentialProvider, io.sanato.appkit.im.transport.feishu.FeishuApi, kotlinx.coroutines.CoroutineScope, kotlin.jvm.functions.Function0<java.lang.Long>);
+  public io.sanato.appkit.im.transport.feishu.FeishuTransport(io.sanato.appkit.im.transport.feishu.FeishuTransportConfig, io.sanato.appkit.im.transport.feishu.FeishuCredentialProvider, io.sanato.appkit.im.transport.feishu.FeishuApi, kotlinx.coroutines.CoroutineScope, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.im.ImTransportState> getState();
+  public kotlinx.coroutines.flow.Flow<io.sanato.appkit.core.im.ImEnvelope> getIncoming();
+  public java.lang.Object send(io.sanato.appkit.core.im.ImEnvelope, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object connect(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object close(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public final void resetCursor();
+  public java.lang.Object ack(java.lang.String, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+}
+
+
+Compiled from "FeishuTransport.kt"
+final class io.sanato.appkit.im.transport.feishu.FeishuTransport$Companion {
+  public io.sanato.appkit.im.transport.feishu.FeishuTransport$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FeishuTransportConfig.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuTransportConfig {
+  public final java.lang.String getMessageChatId();
+  public final java.lang.String getControlChatId();
+  public final java.lang.String getSelfDeviceId();
+  public final long getPollIntervalMillis();
+  public final long getMaxPollBackoffMillis();
+  public final int getHistoryLimit();
+  public final int getMaxTextLength();
+  public final long getControlPollIntervalMillis();
+  public java.lang.String toString();
+  public io.sanato.appkit.im.transport.feishu.FeishuTransportConfig(java.lang.String, java.lang.String, java.lang.String, long, long, int, int, long, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FeishuTransportConfig.kt"
+public final class io.sanato.appkit.im.transport.feishu.FeishuTransportConfig$Builder {
+  public io.sanato.appkit.im.transport.feishu.FeishuTransportConfig$Builder(java.lang.String, java.lang.String, java.lang.String);
+  public final io.sanato.appkit.im.transport.feishu.FeishuTransportConfig$Builder setPollIntervalMillis(long);
+  public final io.sanato.appkit.im.transport.feishu.FeishuTransportConfig$Builder setMaxPollBackoffMillis(long);
+  public final io.sanato.appkit.im.transport.feishu.FeishuTransportConfig$Builder setHistoryLimit(int);
+  public final io.sanato.appkit.im.transport.feishu.FeishuTransportConfig$Builder setMaxTextLength(int);
+  public final io.sanato.appkit.im.transport.feishu.FeishuTransportConfig$Builder setControlPollIntervalMillis(long);
+  public final io.sanato.appkit.im.transport.feishu.FeishuTransportConfig build();
+}
+
+
+Compiled from "FeishuCredentials.kt"
+public final class io.sanato.appkit.im.transport.feishu.StaticFeishuCredentialProvider implements io.sanato.appkit.im.transport.feishu.FeishuCredentialProvider {
+  public io.sanato.appkit.im.transport.feishu.StaticFeishuCredentialProvider(io.sanato.appkit.im.transport.feishu.FeishuCredentials);
+  public java.lang.Object credentials(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends io.sanato.appkit.im.transport.feishu.FeishuCredentials>>);
+}
+
+

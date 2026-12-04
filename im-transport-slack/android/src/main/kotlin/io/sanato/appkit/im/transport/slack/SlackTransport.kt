@@ -64,6 +64,14 @@ public class SlackTransport(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>?): Boolean = size > 2048
         }
 
+    /**
+     * `clientMessageId`s whose previous `chat.postMessage` failed ambiguously
+     * (e.g. network timeout). Before retrying one, we check `conversations.history`
+     * with `include_all_metadata=true` so we never post a duplicate message
+     * (docs/im-server-interaction.md §4.3).
+     */
+    private val uncertainCmids = LinkedHashSet<String>()
+
     override val state: StateFlow<ImTransportState> = stateFlow.asStateFlow()
 
     override val incoming: Flow<ImEnvelope> = incomingFlow.asSharedFlow()
@@ -78,6 +86,15 @@ public class SlackTransport(
         if (text.length > config.maxTextLength) {
             return AppResult.Failure(ImError.ContentTooLarge(config.maxTextLength.toLong(), text.length.toLong()))
         }
+        val needsDedupeLookup = synchronized(uncertainCmids) { uncertainCmids.contains(envelope.clientMessageId) }
+        if (needsDedupeLookup) {
+            val alreadyPostedTs = findPostedByCmid(envelope.clientMessageId)
+            if (alreadyPostedTs != null) {
+                synchronized(seenTs) { seenTs[alreadyPostedTs] = Unit }
+                synchronized(uncertainCmids) { uncertainCmids.remove(envelope.clientMessageId) }
+                return AppResult.Success(Unit)
+            }
+        }
         val metadata =
             buildMap {
                 put("cmid", envelope.clientMessageId)
@@ -89,13 +106,36 @@ public class SlackTransport(
             is AppResult.Success -> {
                 // Our own message may be visible to the next poll; remember its ts.
                 synchronized(seenTs) { seenTs[result.data] = Unit }
+                synchronized(uncertainCmids) { uncertainCmids.remove(envelope.clientMessageId) }
                 AppResult.Success(Unit)
             }
 
             is AppResult.Failure -> {
-                AppResult.Failure(result.error.asImError())
+                val error = result.error.asImError()
+                if (error is ImError.Network || error is ImError.Unknown) {
+                    synchronized(uncertainCmids) {
+                        if (uncertainCmids.size >= MAX_UNCERTAIN_CMIDS) {
+                            uncertainCmids.iterator().let {
+                                it.next()
+                                it.remove()
+                            }
+                        }
+                        uncertainCmids.add(envelope.clientMessageId)
+                    }
+                }
+                AppResult.Failure(error)
             }
         }
+    }
+
+    private suspend fun findPostedByCmid(cmid: String): String? {
+        val page = api.history(config.messageChannelId, lastTs, config.historyLimit)
+        if (page !is AppResult.Success) return null
+        return page.data
+            .firstOrNull { message ->
+                message.metadata["cmid"] == cmid ||
+                    message.text?.let(ImEnvelopeCodec::decode)?.clientMessageId == cmid
+            }?.ts
     }
 
     override suspend fun connect() {
@@ -135,16 +175,20 @@ public class SlackTransport(
             when (val page = api.history(config.messageChannelId, lastTs, config.historyLimit)) {
                 is AppResult.Success -> {
                     attempt = 0
+                    if (stateFlow.value != ImTransportState.Connected) {
+                        stateFlow.value = ImTransportState.Connected
+                    }
                     val messages = page.data.sortedBy { it.ts.asSlackTs() }
                     var delivered = 0
                     messages.forEach { message ->
                         if (advance(message.ts)) delivered += emitIfOurs(message)
                     }
                     emptyPolls = if (delivered == 0) emptyPolls + 1 else 0
-                    // Idle backoff: 5 s fresh, 15 s after ~6 empty polls, 30 s cap.
+                    // Never burst below pollIntervalMillis: Slack throttles
+                    // conversations.history aggressively for non-Marketplace apps.
                     val wait =
                         when {
-                            delivered > 0 -> NEW_MESSAGE_DELAY_MILLIS
+                            delivered > 0 -> config.pollIntervalMillis
                             emptyPolls < 6 -> config.pollIntervalMillis
                             else -> (config.pollIntervalMillis * 3).coerceAtMost(config.maxPollBackoffMillis)
                         }
@@ -200,7 +244,7 @@ public class SlackTransport(
 
     private companion object {
         const val MESSAGE_EVENT_TYPE = "im_sdk_msg"
-        const val NEW_MESSAGE_DELAY_MILLIS = 250L
+        const val MAX_UNCERTAIN_CMIDS = 256
     }
 }
 

@@ -6,9 +6,9 @@
 > **布局：功能模块优先。** 每个能力一个顶层目录，模块自己的约束在模块根，平台在下面：
 > `<module>/android/` 与 `<module>/ios/`（例如 `core-net/android/` + `core-net/ios/`）。
 > Gradle 根和 Swift 包的根都是仓库根——`gradlew` 与 `Package.swift` 就在这一层。
-> 42 个模块目录中 24 个同时有 `android/` 和 `ios/`；剩下 18 个（`app`、`benchmark`、`baselineprofile`、
+> 43 个模块目录中 24 个同时有 `android/` 和 `ios/`；剩下 19 个（`app`、`benchmark`、`baselineprofile`、
 > `*-hilt` 系列、`sdk-bom`、`debug-tools`、`telemetry-firebase`、`auth-firebase`、`backupkit-drive`，
-> 以及 IM 的五个 `:core-im*`/`:im-transport-*`/`:im-hilt`）只有 Android。
+> 以及 IM 的六个 `:core-im*`/`:im-transport-*`/`:im-hilt`）只有 Android。
 
 **Android 半边**：A fork-able Android app template: Compose + Hilt + Navigation, in-app update checking, performance monitoring (startup/jank/crash/ANR/memory/network), and a standard set of pages (settings, about, consent, feedback) — with a CI release pipeline already wired up. Fork it, run one script, get a runnable app.
 
@@ -88,6 +88,7 @@ dependencies {
 | [`:core-im-crypto`](core-im-crypto/android/README.md) | IM 的加密带：`IME1` 信封容器（AES-256-GCM 正文 + 双向 `DSK` 包裹 `CEK`）、HKDF-SHA256、P-256 签名/验签/ECDH、握手 transcript 规范化、`ImDeviceKeyStore` 接缝 + committed golden vectors。 | 零内部依赖、零三方运行时依赖（只用 JDK `javax.crypto`/`java.security`）——所以它能在纯 JVM 网关里复用，也能被 iOS 按 fixtures 逐字节对齐。不含 `IMA1` 附件帧（Phase 3）。 |
 | [`:core-im`](core-im/android/README.md) | 与承载无关的客户端契约 + 引擎：Builder 模型、`ImError`、四个接缝（`ImTransport`/`ImStore`/`ImSealer`/`ImSessionProvider`）、wire envelope codec、`ImHandshake`（DIK + enrollment code，无 App Auth）、`ImSessionCoordinator`、`DefaultImClient`（串行 outbox + `clientMessageId` 幂等 + 去重 + 只 ack 连续 `syncSeq`）。 | depends on `:core-common` + `:core-im-crypto`。不认识任何 transport、不做网络 I/O；`events` 只发瞬态信号，正文走 store。默认 `InMemoryImStore` 不持久化（重启重拉）。 |
 | [`:im-transport-slack`](im-transport-slack/android/README.md) | Slack 当纯管道：`chat.postMessage` 上行 + `conversations.history` 轮询下行 + 专用控制频道做 enrollment/握手；metadata 幂等（Slack 忽略 `client_msg_id`）。 | depends on `:core-im`（`api`）/`:core-net`（`implementation`）。`xoxb-` 进 APK 只允许单人私有 workspace 自用，**严禁对外分发**；轮询 ≥5s，编辑检测是已知缺口。 |
+| [`:im-transport-feishu`](im-transport-feishu/android/README.md) | 飞书（Lark）自建应用 bot 当纯管道：`POST /im/v1/messages` 上行 + `GET /im/v1/messages`（`start_time` 秒级 + `message_id` 去重）轮询下行 + 专用会话做 enrollment/握手；`uuid` 幂等、`tenant_access_token` 2h 缓存提前 5 分钟刷新。 | depends on `:core-im`（`api`）/`:core-net`（`implementation`）。`app_secret` 进 APK 只允许单人私有租户自用，**严禁对外分发**；轮询 ≥1s（生产 5s+），编辑检测是已知缺口。国内可直连，但 `.feishu.cn` 与海外 `open.larksuite.com` 的 base URL 不同（v1 固定前者）。 |
 | [`:im-transport-firebase`](im-transport-firebase/android/README.md) | Firebase RTDB 当无域名中转：`c2s`/`s2c`/`cursors` 路径 + `handshake_req/res` 控制节点 + 可部署的 Security Rules。用 **纯 REST + SSE**，零 Firebase SDK。 | depends on `:core-im`（`api`）/`:core-net`（`implementation`）。每个设备只持自己的 Firebase ID Token，Service Account 只在服务端；**Firebase 官方不支持中国大陆**，只用于海外。 |
 | [`:im-hilt`](im-hilt/android/README.md) | IM 引擎的 Hilt 装配：`ImStore`/`ImSealer`/`ImLogger`/`ImClient`/`ImSessionCoordinator` 默认绑定、`@ImScope`、`ImError.toAppError()`。 | 刻意不认识任何 transport、不依赖 `:core-auth`——宿主一行 `@Binds` 选承载，`SessionScopedStore` 的绑定留在 `:app`。默认 `InMemoryImStore`。 |
 | [`:core-flags`](core-flags/android/README.md) | Feature flags / remote config — `Flag<T>` declarations + a `Flags` facade with `LocalOverride (debug) > Remote > Cache > Default`, type-mismatch fall-through with diagnostics, and a failed refresh that never blanks the current values. | Only depends on `:core-common`. The host supplies both the remote `FlagSource` and the `FlagCache` (an `ObjectStore` adapter), so it never depends on `:core-files` and a vendor SDK (Remote Config, GrowthBook) never enters the SDK. |
@@ -125,7 +126,7 @@ dependencies {
 ├── backupkit/ backupkit-drive/   -- 独立备份/恢复 SDK（SBK1 格式 + 编排 + SAF）+ Google Drive 后端
 ├── downloadkit/ downloadkit-hilt/-- 可续传下载 SDK（依赖 :core-net，见 ADR 0013）+ Hilt 接线
 ├── core-im-crypto/ core-im/     -- IM 加密带（Tier 0，零依赖）+ 契约/引擎（Tier 1）
-├── im-transport-slack/ im-transport-firebase/ -- 两条无域名承载（Tier 3，见 im-sdk-architecture.md §7.3/§7.6）
+├── im-transport-slack/ im-transport-feishu/ im-transport-firebase/ -- 三条无域名承载（Tier 3，见 im-sdk-architecture.md §7.3/§7.5/§7.6）
 ├── im-hilt/                     -- IM 的 Hilt 装配（Tier 3；不认识 transport）
 ├── safemodekit/ permissionkit/ integritykit/   -- 三个零内部依赖的 Tier 0 SDK
 ├── logkit/                       -- 第二个独立 SDK（加密滚动日志）+ android/tools/logkit-decrypt/ + fixtures/

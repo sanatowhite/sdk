@@ -40,9 +40,13 @@ public class Ime1Header private constructor(
     public val nonceLength: Int,
     public val wrappedKeyLength: Int,
     public val payloadLength: Int,
-    public val contentNonce: ByteArray,
-    public val wrappedKey: ByteArray,
+    private val rawContentNonce: ByteArray,
+    private val rawWrappedKey: ByteArray,
 ) {
+    public val contentNonce: ByteArray get() = rawContentNonce.copyOf()
+
+    public val wrappedKey: ByteArray get() = rawWrappedKey.copyOf()
+
     /** `flags` bit3: 0 = client device, 1 = server / external-channel relay. */
     public val origin: Boolean get() = flags and FLAG_ORIGIN != 0
 
@@ -68,8 +72,8 @@ public class Ime1Header private constructor(
             nonceLength = nonceLength,
             wrappedKeyLength = wrappedKeyLength,
             payloadLength = payloadLength,
-            contentNonce = contentNonce,
-            wrappedKey = wrappedKey,
+            rawContentNonce = rawContentNonce,
+            rawWrappedKey = rawWrappedKey,
         )
 
     /**
@@ -95,6 +99,7 @@ public class Ime1Header private constructor(
         public const val FLAG_ATTACHMENT: Int = 1 shl 1
         public const val FLAG_EDIT: Int = 1 shl 2
         public const val FLAG_ORIGIN: Int = 1 shl 3
+        private const val RESERVED_FLAGS_MASK: Int = 0xF0
 
         public fun parse(bytes: ByteArray): Ime1Header {
             if (bytes.size < MIN_PREFIX_LENGTH) {
@@ -128,6 +133,9 @@ public class Ime1Header private constructor(
             if (flags and FLAG_COMPRESSED != 0) {
                 throw ImCryptoError.UnsupportedFeature("compression")
             }
+            if (flags and RESERVED_FLAGS_MASK != 0) {
+                throw ImCryptoError.UnsupportedFeature("reserved-flags=$flags")
+            }
             val dskId = readU32(bytes, 12)
             val nonceLength = bytes[16].toInt() and 0xFF
             val wrappedKeyLength = bytes[17].toInt() and 0xFF
@@ -150,7 +158,16 @@ public class Ime1Header private constructor(
             if (payloadLength < 0) throw ImCryptoError.HeaderCorrupted("negative payloadLength")
             val declaredTotal = headerLength.toLong() + payloadLength.toLong() + CONTENT_TAG_LENGTH
             if (bytes.size.toLong() < declaredTotal) {
-                throw ImCryptoError.Truncated("ciphertext", declaredTotal.toInt(), bytes.size)
+                throw ImCryptoError.Truncated(
+                    "ciphertext",
+                    declaredTotal.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    bytes.size,
+                )
+            }
+            if (bytes.size.toLong() > declaredTotal) {
+                throw ImCryptoError.HeaderCorrupted(
+                    "trailing bytes: expected $declaredTotal, actual ${bytes.size}",
+                )
             }
             val contentNonce = bytes.copyOfRange(MIN_PREFIX_LENGTH, MIN_PREFIX_LENGTH + nonceLength)
             val wrappedKey =
@@ -170,8 +187,8 @@ public class Ime1Header private constructor(
                 nonceLength = nonceLength,
                 wrappedKeyLength = wrappedKeyLength,
                 payloadLength = payloadLength,
-                contentNonce = contentNonce,
-                wrappedKey = wrappedKey,
+                rawContentNonce = contentNonce,
+                rawWrappedKey = wrappedKey,
             )
         }
 

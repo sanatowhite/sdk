@@ -5,7 +5,7 @@
 **与具体 IM 平台无关的客户端契约 + 引擎**：会话/消息模型、`ImTransport` / `ImStore` / `ImSealer` / `ImSessionProvider` 四个接缝、outbox（乐观发送 + `clientMessageId` 幂等重试）、inbox 去重、`syncSeq` 缺口水位、能力矩阵、错误层级。
 
 发布坐标 `com.github.sanatowhite.sdk:core-im:<version>`。依赖 `:core-common`（`AppResult`/`Flow`）和 `:core-im-crypto`（默认 `IME1` 实现）。
-**不认识任何 transport**（Slack/Firebase/Relay 都在 `:im-transport-*`），也不认识 Slack 的任何概念。
+**不认识任何 transport**（Slack/Feishu/Firebase/Relay 都在 `:im-transport-*`），也不认识 Slack/飞书的任何概念。
 
 **不是**：
 
@@ -74,7 +74,7 @@ client.send(
 
 | 接缝 | 谁实现 | 什么时候换 |
 |---|---|---|
-| `ImTransport` | `:im-transport-slack` / `:im-transport-firebase` / 以后的 relay | 换承载不改上层 |
+| `ImTransport` | `:im-transport-slack` / `:im-transport-feishu` / `:im-transport-firebase` / 以后的 relay | 换承载不改上层 |
 | `ImStore` | `InMemoryImStore`（v1）/ 宿主的 `LSK` 加密库 | 要离线可读时 |
 | `ImSealer` | `Ime1Sealer`（默认） | 基本不要换；`IME1` 是跨端格式契约 |
 | `ImSessionProvider` | `MutableImSessionProvider` + `ImHandshake` | 接账号体系时（用 `:core-auth` 的 uid 替换 `owner`） |
@@ -87,7 +87,7 @@ client.send(
 
 ## 能力矩阵与校验
 
-`ImCapabilities` 是公开模型（普通 `class` + Builder），v1 只有两个工厂：`slackTransport()`（≤3,500 字符、无附件、无已读）
+`ImCapabilities` 是公开模型（普通 `class` + Builder），v1 有三个工厂：`slackTransport()`（≤3,500 字符、无附件、无已读）、`feishuBot()`（≤30,000 字符、无附件、无已读）
 和 `firebaseRtdb()`。`ImClient.send()` 会在入队前用 `maxTextLength` / `supportsAttachments` 拦截，返回
 `ImError.ContentTooLarge` / `ImError.UnsupportedContent`。**不要**在 UI 里再写一遍 vendor 上限。
 

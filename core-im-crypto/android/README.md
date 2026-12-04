@@ -89,10 +89,20 @@ lp(ByteArray) = u32_be(size)           || bytes
 
 - 正文 AAD：`"IME1-AAD\0"` + 算法头 + 路由字段（见 §5.5）。
 - `AAD_wrap`：`"IME1-WRAP\0"` + 算法头 + `dskId` + `direction` + `targetDeviceId` + `sessionId` + `conversationId` + `clientMessageId`。
-- 握手 transcript（服务端签名覆盖的字节）：
-  `"IM-SESSION-V1-SERVER\0"` + `sessionId` + `u32(dskId)` + `deviceId` + `serverKeyId` + `keyAgreement`
-  + `clientEphPub` + `serverEphPub` + `wrappedMasterSecret` + `clientNonce` + `serverNonce`
-  + `u64(serverTimestamp)` + `u64(expiresAt)`。**字符串字段用 UTF-8，二进制字段用原始字节。**
+- 握手 transcript（服务端签名覆盖的字节，**协议 V2：首个字段是 `hostId`**）：
+  `"IM-SESSION-V2-SERVER\0"` + `hostId` + `sessionId` + `u32(dskId)` + `deviceId` + `serverKeyId`
+  + `keyAgreement` + `clientEphPub` + `serverEphPub` + `wrappedMasterSecret` + `clientNonce`
+  + `serverNonce` + `u64(serverTimestamp)` + `u64(expiresAt)`。
+  **字符串字段用 UTF-8，`sha256(body)` 用原始字节；`clientEphPub`/`clientNonce`/`serverEphPub`/
+  `wrappedMasterSecret`/`serverNonce` 是「线上 Base64 字符串本身」，不要解码再编码。**
+- 设备握手请求（`session.request`，DIK 签）：
+  `"IM-SESSION-V2\0"` + `hostId` + `deviceId` + `keyAgreement` + `clientEphPub` + `clientNonce`
+  + `serverKeyId` + `u64(clientTimestamp)`。
+- 非会话请求 / 响应（relay transport，DIK/SIK 签）：
+  `"IM-REQ-V2\0"` + `hostId` + `deviceId` + `method` + `path` + `sha256(body)` + `u64(ts)` + `u64(seq)` + `nonce`；
+  `"IM-RESP-V2\0"` + `hostId` + `deviceId` + `nonce` + `method` + `path` + `u32(status)` + `sha256(body)`。
+- `hostId = upper-hex(SHA-256(SIK SPKI DER)[:8])`，由客户端从**pin 住的 SIK 公钥**算出，不是单独配置项。
+  `enroll` / `device.registered` 仍是 V1（发生在 host-bound 会话之前）。
 
 服务端（任何语言）必须复现这些前缀与字段顺序。改任何一处都要重新生成 fixtures 并同步 iOS / 服务端测试。
 

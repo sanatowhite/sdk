@@ -52,15 +52,15 @@ val control = FirebaseControlChannel(config, driver)
 
 | 路径 | 谁写 | 内容 |
 |---|---|---|
-| `/handshake_req/{uid}/{nonce}` | app | `im.control.v1` 明文签名帧（`device.register` / `session.request`） |
-| `/handshake_res/{uid}/{nonce}` | server | SIK 签名的响应帧；app 读完即删 |
-| `/c2s/{uid}/{cmid}` | app | `IME1` 信封 JSON；**key 是 `cmid`，所以重试天然幂等** |
-| `/s2c/{uid}/{deviceId}/{syncSeq}` | server | 服务端用该设备当前 `DSK_s2c` 实时包裹后的信封 |
-| `/cursors/{uid}/{deviceId}` | app | `{lastAckedSyncSeq}`，只允许单调递增 |
+| `/handshake_req/{uid}/{nonce}` | app | `im.control.v1` 明文签名帧（`device.register` / `session.request`，`nonce` 为 URL-safe Base64 无 padding） |
+| `/handshake_res/{uid}/{nonce}` | server | SIK 签名的响应帧（Rules 设 `.write: false`，由服务端 TTL/GC 清理，客户端只读不删） |
+| `/c2s/{uid}/{cmid}` | app | `IME1` 信封 JSON（`sealed` ≤ 65,536 字符）；**key 是 `cmid`，`!data.exists()` 下重试返回 `PERMISSION_DENIED` 视为已接受** |
+| `/s2c/{uid}/{deviceId}/{paddedSyncSeq}` | server | 服务端用该设备当前 `DSK_s2c` 实时包裹后的信封（12 位补零 key，app 用 `orderBy="$key"&startAfter` 增量监听） |
+| `/cursors/{uid}/{deviceId}` | app | 纯数字 `lastAckedSyncSeq`（只允许单调递增） |
 
 - **服务端只监听 `/c2s`**，绝不监听含 `s2c` 的父节点（否则会把全库流量拉爆）。
-- 消费完 `c2s` 后由服务端删除；`s2c` 由服务端按 cursor GC。
-- `uid` 不参与 AAD 的 `conversationId`：1:1 用 `fb:<min(uidA,uidB)>:<max>`，AAD 里不要放会随重装变化的 `deviceId`。
+- 消费完 `c2s` 并确认 `/s2c` 写入成功后再由服务端删除；`s2c` 由服务端按 cursor GC。
+- `uid` 不参与 AAD 的 `conversationId`：v1 单用户 1:1 统一用 `fb:<userId>:main`（多会话/群聊由服务端下发 `fb:<convId>`），AAD 里不要放会随重装变化的 `deviceId`。
 
 ## Security Rules
 
@@ -71,7 +71,7 @@ val control = FirebaseControlChannel(config, driver)
   "rules": {
     "handshake_req": { "$uid": { "$nonce": { ".write": "auth != null && auth.uid === $uid && !data.exists()", ".read": false } } },
     "handshake_res": { "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": false } },
-    "c2s": { "$uid": { "$cmid": { ".write": "auth != null && auth.uid === $uid && !data.exists()", ".read": false } } },
+    "c2s": { "$uid": { "$cmid": { ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.child('sealed').isString() && newData.child('sealed').val().length <= 65536", ".read": false } } },
     "s2c": { "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": false } },
     "cursors": { "$uid": { "$deviceId": {
       ".read": "auth != null && auth.uid === $uid",
@@ -81,8 +81,7 @@ val control = FirebaseControlChannel(config, driver)
 }
 ```
 
-`cursors` 的 `newData.val() >= data.val()` 是必须的：没有它，一个被攻破的设备可以把游标推到未来，
-让服务端 GC 掉还没读的 `s2c`（自伤型 DoS）。
+`cursors` 的 `newData.isNumber() && (!data.exists() || newData.val() >= data.val())` 保证游标只能单调前进、不被倒退（防止客户端反复重拉旧历史）。
 
 **Rules 是代码，必须跑 Emulator 测试**（`@firebase/rules-unit-testing`）：跨 `uid` 读写拒绝、
 `sealed > 64 KiB` 拒绝（如启用大小限制）、重复 `cmid` 行为、`cursors` 单调性。不要靠人读 JSON。
@@ -96,7 +95,7 @@ val control = FirebaseControlChannel(config, driver)
 | 服务端 | ✅ Admin SDK 纯出站监听，Service Account 只在服务端 vault |
 | 驱动位置 | 建库时选定（如 `asia-southeast1`），**之后不可改** |
 
-国内零付费请走 `:im-transport-slack`（若 Slack 可访问）或自建 relay + 免费隧道。
+国内零付费请走 `:im-transport-slack`（若 Slack 可访问）、`:im-transport-feishu`（飞书自建应用 bot，国内可直连）或自建 relay + 免费隧道。
 
 ## AI 接入指南（可直接执行）
 
@@ -127,7 +126,7 @@ val control = FirebaseControlChannel(config, driver)
 
 ## 已知限制 / 不要做的事
 
-- **REST 写不强制 `!data.exists()`**：幂等靠"路径 key = `cmid`" + 服务端去重；Rules 只保护跨 uid。
-- **SSE 断线由 driver 重连 + 服务端按 cursor 补发**，客户端不自己维护 `startAfter` 分页。
-- **附件/大消息**：v1 不支持；> 64 KiB 的内容走 `IMA1` + Firebase Storage（Phase 3）。
+- **`!data.exists()` 幂等语义**：`c2s` 重复写返回 `PERMISSION_DENIED` 时，`FirebaseTransport.send()` 视为中转站已接受，不标 `Failed` 也不换 `cmid`。
+- **SSE 增量断线重连**：`FirebaseTransport` 通过 `orderBy="$key"&startAfter="<12位补零 lastAckedSyncSeq>"` 增量监听，并在 `auth_revoked` / 网络断开后指数退避重连。
+- **附件/大消息**：v1 不支持；> 64 KiB（`sealed` > 65,536 字符）的内容走 `IMA1` + Firebase Storage（Phase 3）。
 - **没有 Firestore 实现**：`FirebaseRelayDriver` 留了接缝，但 gRPC 监听在 REST 下不可行。

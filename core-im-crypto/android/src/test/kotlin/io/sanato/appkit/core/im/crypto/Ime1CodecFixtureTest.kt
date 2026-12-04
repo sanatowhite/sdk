@@ -131,6 +131,47 @@ class Ime1CodecFixtureTest {
         assertFailsWith<ImCryptoError.HeaderCorrupted> { codec.parseHeader(bytes) }
     }
 
+    @Test
+    fun `trailing garbage bytes after tag are rejected`() {
+        val fixture = Fixtures.json("ime1-text.json")
+        val bytes = fixture.getString("sealed").hexToBytes() + byteArrayOf(0x00)
+        assertFailsWith<ImCryptoError.HeaderCorrupted> { codec.parseHeader(bytes) }
+    }
+
+    @Test
+    fun `reserved flags bits 4 to 7 are rejected`() {
+        val fixture = Fixtures.json("ime1-text.json")
+        val bytes = fixture.getString("sealed").hexToBytes()
+        bytes[11] = (bytes[11].toInt() or 0x10).toByte()
+        assertFailsWith<ImCryptoError.UnsupportedFeature> { codec.parseHeader(bytes) }
+    }
+
+    @Test
+    fun `extended header within 4096 bytes still opens cleanly`() {
+        val fixture = Fixtures.json("ime1-text.json")
+        val bytes = fixture.getString("sealed").hexToBytes()
+        val extra = ByteArray(8) { 0x5A }
+        val extendedHeaderLen = Ime1Header.HEADER_LENGTH + extra.size
+        val extended =
+            bytes.copyOfRange(0, Ime1Header.HEADER_LENGTH) +
+                extra +
+                bytes.copyOfRange(Ime1Header.HEADER_LENGTH, bytes.size)
+        extended[8] = (extendedHeaderLen ushr 8 and 0xFF).toByte()
+        extended[9] = (extendedHeaderLen and 0xFF).toByte()
+
+        val tightCodec = Ime1Codec(maxEnvelopeBytes = fixture.getString("plaintextUtf8").toByteArray().size)
+        val opened =
+            tightCodec.open(
+                sealed = extended,
+                routing = fixture.routing(),
+                dsk = fixture.dsk(),
+                direction = fixture.direction(),
+                sessionId = fixture.getString("sessionId"),
+                targetDeviceId = fixture.getString("targetDeviceId"),
+            )
+        assertArrayEquals(fixture.getString("plaintextUtf8").toByteArray(), opened)
+    }
+
     private fun assertRoundTrip(name: String) {
         val fixture = Fixtures.json(name)
         val plaintext = fixture.getString("plaintextUtf8").toByteArray(Charsets.UTF_8)

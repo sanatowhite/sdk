@@ -131,8 +131,9 @@ public class ImCapabilities private constructor(
          * Bootstrap default for the **personal Slack pipeline** mode
          * (docs/im-sdk-architecture.md §8.6 E): editing/deleting own bot
          * messages works, threads/reactions exist on Slack but are Phase 3,
-         * there is no bot read receipt, and 3,500 chars is the safe ceiling
-         * (Slack truncates/splits above ~4,000).
+         * there is no bot read receipt, and 2,200 UTF-8 bytes of plaintext
+         * keeps the outer envelope JSON + Base64(`IME1`) safely under Slack's
+         * 3,500-char ceiling (Slack truncates/splits above ~4,000).
          */
         public fun slackTransport(): ImCapabilities =
             Builder()
@@ -147,11 +148,40 @@ public class ImCapabilities private constructor(
                 .setSupportsMentions(false)
                 .setSupportsQuotedReply(false)
                 .setRequiresTemplateOutsideWindow(false)
-                .setMaxTextLength(3500)
+                .setMaxTextLength(2200)
                 .setMaxAttachmentBytes(0L)
                 .build()
 
-        /** Bootstrap default for the Firebase RTDB transport (millisecond realtime, no vendor cap beyond 64 KiB frames). */
+        /**
+         * Bootstrap default for the **personal Feishu (Lark) bot pipeline** mode
+         * (docs/im-sdk-architecture.md §7.5): a self-built app bot can edit and
+         * recall its own messages, but v1 only polls *new* messages, so edit
+         * detection / read receipts / reactions stay off. 20,000 UTF-8 plaintext
+         * bytes keeps the outer envelope JSON + Base64(`IME1`) safely under the
+         * transport's 30,000-char content band.
+         */
+        public fun feishuBot(): ImCapabilities =
+            Builder()
+                .setSupportsEdit(true)
+                .setSupportsDeleteForEveryone(true)
+                .setSupportsThreads(false)
+                .setSupportsReactions(false)
+                .setSupportsReadReceipts(false)
+                .setSupportsTypingIndicator(false)
+                .setSupportsAttachments(false)
+                .setSupportsMarkdown(false)
+                .setSupportsMentions(false)
+                .setSupportsQuotedReply(false)
+                .setRequiresTemplateOutsideWindow(false)
+                .setMaxTextLength(20_000)
+                .setMaxAttachmentBytes(0L)
+                .build()
+
+        /**
+         * Bootstrap default for the Firebase RTDB transport (millisecond
+         * realtime; 45,000 UTF-8 plaintext bytes keeps Base64(`IME1`) under
+         * the 65,536-char Security Rules cap).
+         */
         public fun firebaseRtdb(): ImCapabilities =
             Builder()
                 .setSupportsEdit(true)
@@ -165,7 +195,7 @@ public class ImCapabilities private constructor(
                 .setSupportsMentions(false)
                 .setSupportsQuotedReply(true)
                 .setRequiresTemplateOutsideWindow(false)
-                .setMaxTextLength(60_000)
+                .setMaxTextLength(45_000)
                 .setMaxAttachmentBytes(0L)
                 .build()
     }

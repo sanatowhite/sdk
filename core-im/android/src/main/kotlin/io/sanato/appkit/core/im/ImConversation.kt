@@ -7,7 +7,7 @@ package io.sanato.appkit.core.im
  * computable by both sides without any server round-trip
  * (docs/im-sdk-architecture.md §7.2):
  * - Slack transport: `slack:<teamId>:<channelId>` (no thread in v1).
- * - Firebase transport: `fb:<convId>`, `convId = min(uidA,uidB):max(uidA,uidB)` for 1:1.
+ * - Firebase transport: `fb:<userId>:main` for v1 single-user 1:1 (or server-issued `fb:<convId>`).
  *
  * Never put a per-device `uid` or a `deviceId` in here — a reinstall would
  * change it and the two sides' AAD would stop matching.
@@ -74,6 +74,10 @@ public class ImConversation private constructor(
         if (other !is ImConversation) return false
         return id == other.id &&
             channelId == other.channelId &&
+            kind == other.kind &&
+            title == other.title &&
+            participantIds == other.participantIds &&
+            lastMessage == other.lastMessage &&
             lastSeq == other.lastSeq &&
             unreadCount == other.unreadCount &&
             updatedAtMillis == other.updatedAtMillis
@@ -82,6 +86,8 @@ public class ImConversation private constructor(
     override fun hashCode(): Int {
         var result = id.hashCode()
         result = 31 * result + channelId.hashCode()
+        result = 31 * result + (title?.hashCode() ?: 0)
+        result = 31 * result + (lastMessage?.hashCode() ?: 0)
         result = 31 * result + lastSeq.hashCode()
         result = 31 * result + unreadCount
         return result

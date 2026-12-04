@@ -1,8 +1,16 @@
 Compiled from "FirebaseControlChannel.kt"
 public final class io.sanato.appkit.im.transport.firebase.FirebaseControlChannel implements io.sanato.appkit.core.im.ImControlChannel {
+  public static final java.lang.String ILLEGAL_RTDB_KEY_CHARS;
   public io.sanato.appkit.im.transport.firebase.FirebaseControlChannel(io.sanato.appkit.im.transport.firebase.FirebaseTransportConfig, io.sanato.appkit.im.transport.firebase.FirebaseRelayDriver, long);
   public io.sanato.appkit.im.transport.firebase.FirebaseControlChannel(io.sanato.appkit.im.transport.firebase.FirebaseTransportConfig, io.sanato.appkit.im.transport.firebase.FirebaseRelayDriver, long, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
+  public java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.jvm.functions.Function1<? super io.sanato.appkit.core.im.ImControlFrame, java.lang.Boolean>, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
+}
+
+
+Compiled from "FirebaseControlChannel.kt"
+final class io.sanato.appkit.im.transport.firebase.FirebaseControlChannel$Companion {
+  public io.sanato.appkit.im.transport.firebase.FirebaseControlChannel$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 
@@ -34,12 +42,16 @@ public interface io.sanato.appkit.im.transport.firebase.FirebaseRelayDriver {
   public abstract java.lang.Object read(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.String>>);
   public abstract java.lang.Object delete(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
   public abstract kotlinx.coroutines.flow.Flow<io.sanato.appkit.im.transport.firebase.FirebaseNode> observe(java.lang.String);
+  public default kotlinx.coroutines.flow.Flow<io.sanato.appkit.im.transport.firebase.FirebaseNode> observe(java.lang.String, java.lang.String);
   public abstract java.lang.Object close(kotlin.coroutines.Continuation<? super kotlin.Unit>);
 }
 
 
 Compiled from "FirebaseTransport.kt"
 public final class io.sanato.appkit.im.transport.firebase.FirebaseTransport implements io.sanato.appkit.core.im.ImTransport {
+  public static final io.sanato.appkit.im.transport.firebase.FirebaseTransport$Companion Companion;
+  public static final int MAX_SEALED_BASE64_CHARS;
+  public static final int SYNC_SEQ_KEY_WIDTH;
   public io.sanato.appkit.im.transport.firebase.FirebaseTransport(io.sanato.appkit.im.transport.firebase.FirebaseTransportConfig, io.sanato.appkit.im.transport.firebase.FirebaseIdTokenProvider, io.sanato.appkit.im.transport.firebase.FirebaseRelayDriver, kotlinx.coroutines.CoroutineScope);
   public io.sanato.appkit.im.transport.firebase.FirebaseTransport(io.sanato.appkit.im.transport.firebase.FirebaseTransportConfig, io.sanato.appkit.im.transport.firebase.FirebaseIdTokenProvider, io.sanato.appkit.im.transport.firebase.FirebaseRelayDriver, kotlinx.coroutines.CoroutineScope, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.im.ImTransportState> getState();
@@ -48,6 +60,12 @@ public final class io.sanato.appkit.im.transport.firebase.FirebaseTransport impl
   public java.lang.Object ack(java.lang.String, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
   public java.lang.Object connect(kotlin.coroutines.Continuation<? super kotlin.Unit>);
   public java.lang.Object close(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "FirebaseTransport.kt"
+public final class io.sanato.appkit.im.transport.firebase.FirebaseTransport$Companion {
+  public io.sanato.appkit.im.transport.firebase.FirebaseTransport$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 
@@ -75,12 +93,24 @@ public final class io.sanato.appkit.im.transport.firebase.FirebaseTransportConfi
 
 Compiled from "FirebaseRelayDriver.kt"
 public final class io.sanato.appkit.im.transport.firebase.RtdbRestDriver implements io.sanato.appkit.im.transport.firebase.FirebaseRelayDriver {
+  public static final io.sanato.appkit.im.transport.firebase.RtdbRestDriver$Companion Companion;
+  public static final java.lang.String PERMISSION_DENIED_CODE;
   public io.sanato.appkit.im.transport.firebase.RtdbRestDriver(io.sanato.appkit.im.transport.firebase.FirebaseTransportConfig, io.sanato.appkit.im.transport.firebase.FirebaseIdTokenProvider);
   public java.lang.Object put(java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
   public java.lang.Object read(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.String>>);
   public java.lang.Object delete(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
   public kotlinx.coroutines.flow.Flow<io.sanato.appkit.im.transport.firebase.FirebaseNode> observe(java.lang.String);
+  public kotlinx.coroutines.flow.Flow<io.sanato.appkit.im.transport.firebase.FirebaseNode> observe(java.lang.String, java.lang.String);
   public java.lang.Object close(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public final java.util.List<io.sanato.appkit.im.transport.firebase.FirebaseNode> parseNodes$im_transport_firebase(java.lang.String, java.lang.String, java.lang.String);
+  public io.sanato.appkit.im.transport.firebase.RtdbRestDriver(io.sanato.appkit.im.transport.firebase.FirebaseTransportConfig, io.sanato.appkit.im.transport.firebase.FirebaseIdTokenProvider, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "FirebaseRelayDriver.kt"
+public final class io.sanato.appkit.im.transport.firebase.RtdbRestDriver$Companion {
+  public final io.sanato.appkit.im.transport.firebase.RtdbRestDriver forTesting(io.sanato.appkit.im.transport.firebase.FirebaseTransportConfig, io.sanato.appkit.im.transport.firebase.FirebaseIdTokenProvider, java.lang.String);
+  public io.sanato.appkit.im.transport.firebase.RtdbRestDriver$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 
 

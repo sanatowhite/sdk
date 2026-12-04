@@ -1,0 +1,13 @@
+{
+  "name": "transcript-request-v2",
+  "note": "request signature transcript (V2, host-bound)",
+  "host_id": "8F3A2B1C4D5E6F70",
+  "device_id": "dev_a",
+  "method": "POST",
+  "path": "/im/v1/messages",
+  "body_b64": "eyJ2IjoxLCJkaXIiOiJjMnMiLCJjaWQiOiJydDp1c3JfYTp1c3JfYiIsImNtaWQiOiJjbGlfMDAwMSIsImtpbmQiOiJ0ZXh0Iiwic2VhbGVkIjoiU1UxRk1RIn0=",
+  "nonce": "bm9uY2UtMDE2LWJ5dGVz",
+  "timestamp": 1733310000123,
+  "seq": 42,
+  "transcript_hex": "494d2d5245512d5632000000001038463341324231433444354536463730000000056465765f6100000004504f53540000000f2f696d2f76312f6d6573736167657300000020d208b91f2d40ebe73a4f18bf5ff4d14bbe2143e040acb2cb2a43ad60b23b4f58000001939153abfb000000000000002a00000014626d3975593255744d4445324c574a356447567a"
+}

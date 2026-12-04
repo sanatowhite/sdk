@@ -127,6 +127,7 @@
 | `:core-im-crypto` | `IME1` 容器（seal/open/parseHeader）、`Ime1Lp`、HKDF-SHA256、DSK 派生、三种 transcript、P-256 验签、`ImDeviceKeyStore` 接缝 + 软件实现、`fixtures/*.json` 金向量 | `:core-im-crypto:test`（18） |
 | `:core-im` | 模型（`class` + `Builder`）、`ImError`、`ImTransport`/`ImStore`/`ImSealer`/`ImSessionProvider` 接缝、`ImEnvelope` + wire codec、`ImHandshake`、`ImSessionCoordinator`、`DefaultImClient`（outbox/dedupe/连续水位） | `:core-im:test`（11） |
 | `:im-transport-slack` | `SlackTransport`（`chat.postMessage` + `conversations.history` 轮询）、`SlackControlChannel`（nonce 关联）、`SlackWebApi`（OkHttp）、凭据脱敏 | `:im-transport-slack:test`（8） |
+| `:im-transport-feishu` | `FeishuTransport`（`im/v1/messages` 发送 + `start_time` 轮询 + `uuid` 幂等）、`FeishuControlChannel`（nonce 关联）、`FeishuOpenApi`（tenant token 缓存/单次刷新、分页、错误映射）、凭据脱敏 | `:im-transport-feishu:test`（15） |
 | `:im-transport-firebase` | `RtdbRestDriver`（REST + SSE）、`FirebaseTransport`（`c2s`/`s2c`/`cursors`）、`FirebaseControlChannel`、`rtdb-rules.json` | `:im-transport-firebase:test`（6） |
 | `:im-hilt` | `ImModule` 默认绑定、`ImScope`、`ImError.toAppError()` | 编译期由 demo/宿主覆盖 |
 
@@ -141,7 +142,7 @@
 - **Root Signed Keyset 轮换**（§5.8.3）——v1 用宿主预置的 `ImServerTrust` 固定 SIK 公钥。
 
 > 验收口径：`./gradlew testDebugUnitTest apiCheckAll verifyModuleGraph verifySdkModuleList verifySdkBomConstraints spotlessCheck` 全绿；
-> 传输层对 Slack/Firebase 的**真实网络**闭环需要服务端接入后再验（见 §11.2 的 MockWebServer 清单）。
+> 传输层对 Slack/Feishu/Firebase 的**真实网络**闭环需要服务端接入后再验（见 §11.2 的 MockWebServer 清单）。
 
 ---
 
@@ -363,14 +364,15 @@
 | `:core-im` | 1 | `:core-common` | transport 无关契约 + 引擎：模型、`ImClient`、`ImStore`、`ImTransport`、`ImSealer`、能力矩阵、错误层级、outbox/dedupe/sync。 |
 | `:im-transport-firebase` | 3 | `:core-im`, `:core-common` | **Firebase RTDB / Firestore 作为无域名生产中转管道**（vendor-backed，遵循 ADR 0011：Firebase SDK 全部 `implementation` 且不进公开签名；复用现有 `:auth-firebase` 登录态）。 |
 | `:im-transport-slack` | 3 | `:core-im`, `:core-net` | **Slack 作为承载管道（个人私有 Workspace 自用/原型）**：`SlackOAuth` + `SlackCredentialProvider`（B2/B1/B3）、`chat.postMessage`、`conversations.history` 轮询；只搬 `ImEnvelope`，不碰明文。 |
+| `:im-transport-feishu` | 3 | `:core-im`, `:core-net` | **飞书自建应用 bot 作为承载管道（国内零付费）**：`FeishuCredentialProvider`（`app_id`/`app_secret` → 2h `tenant_access_token`）、`im/v1/messages` 发送与轮询、`uuid` 幂等；只搬 `ImEnvelope`，不碰明文。 |
 | `:im-transport-relay` | 3 | `:core-im`, `:core-net` | **我们的后端作为承载管道**：REST + WSS；复用 `HttpClientFactory`/`WebSocketFactory`/`safeApiCall`。有域名/托管后替换。 |
 | `:im-hilt` | 3 | `:core-im`, `:core-im-crypto`, `:core-net`, `:core-common` | 绑定 `ImClient`/`ImStore`/`ImSealer`/`ImTokenProvider`；**不依赖任何 transport**，宿主用一行 `@Binds` 选 `FirebaseTransport`、`SlackTransport` 或 `RelayTransport`。 |
 | `:feature-im` | 2 | `:core-im`, `:core-ui`, `:core-common`, `:core-common-hilt` | Compose 聊天页（会话列表 / 消息流 / 输入框 / 附件 / 能力门控）。Compose-heavy，不套 `apiCheck`。 |
 | `:im-store-sqlite`（可选，Phase 3） | 3 | `:core-im`, `:core-im-crypto` | 持久化加密 `ImStore`（`android.database.sqlite` + Keystore `LSK` 列级加密，不引 Room——ADR 0007）。 |
 
-> 模块计数：33 → 40（含 `:im-transport-firebase`，不含可选的 `:im-store-sqlite`）。iOS 24 → 30 个 library target（含可选的 `AppKitIMStore` 则 31）。
+> 模块计数：33 → 41（含 `:im-transport-feishu`/`:im-transport-firebase`，不含可选的 `:im-store-sqlite`）。iOS 24 → 30 个 library target（含可选的 `AppKitIMStore` 则 31）。
 >
-> **实际落地（2026-12-04，§0.4）**：Android 已加 5 个（`:core-im-crypto`/`:core-im`/`:im-transport-slack`/`:im-transport-firebase`/`:im-hilt`）→ **33 → 38**；`:im-transport-relay` 与 `:im-store-sqlite` 仍在 Phase 3/4，加齐才是 40。iOS 一个都还没加（见 `docs/ios-architecture.md` 的 IM 覆盖缺口）。
+> **实际落地（2026-12-04，§0.4）**：Android 已加 6 个（`:core-im-crypto`/`:core-im`/`:im-transport-slack`/`:im-transport-feishu`/`:im-transport-firebase`/`:im-hilt`）→ **33 → 39**；`:im-transport-relay` 与 `:im-store-sqlite` 仍在 Phase 3/4，加齐才是 41。iOS 一个都还没加（见 `docs/ios-architecture.md` 的 IM 覆盖缺口）。
 >
 > ADR 0009 / 0011 的落点：`:core-im` 的公开签名里有 `Flow`/`AppResult`，所以 `kotlinx-coroutines-core` 和
 > `:core-common` 是 `api`；`:core-im-crypto` 的公开签名只出现 `ByteArray` 与自有类型，
@@ -384,6 +386,7 @@
 :core-im                → :core-common, :core-im-crypto              # Tier 1（加密带在它下面，见 §2 分层图）
 :im-transport-firebase  → :core-im, :core-net                      # Tier 3 承载（RTDB REST+SSE，零 Firebase SDK，见 §7.6.5）
 :im-transport-slack     → :core-im, :core-net                      # Tier 3 承载（个人自用/原型）
+:im-transport-feishu    → :core-im, :core-net                      # Tier 3 承载（飞书自建应用 bot，国内可直连，见 §7.5）
 :im-transport-relay     → :core-im, :core-net                      # Tier 3 承载（自有网关）
 :im-hilt                → :core-im, :core-im-crypto, :core-net,
                           :core-common                             # Tier 3 装配（core-net 只为 ImError.toAppError）
@@ -392,7 +395,7 @@
 :im-store-sqlite        → :core-im, :core-im-crypto                # Tier 3（可选）
 ```
 
-`apiCheck` 覆盖 `:core-im-crypto`、`:core-im`、`:im-transport-firebase`、`:im-transport-slack`、`:im-transport-relay`、`:im-hilt`、`:im-store-sqlite`；`:feature-im` 排除（Compose 编译器会改 `@Composable` 的合成参数，`javap` 快照是噪音——ADR 0009）。四个手写清单要同步改：`settings.gradle.kts` 的 `include`、根 `build.gradle.kts` 的 `sdkModules` 和 `allowedProjectDeps`、`tools/bootstrap.sh` 的 `PUBLISHED_MODULES`、`sdk-bom` 的约束列表。
+`apiCheck` 覆盖 `:core-im-crypto`、`:core-im`、`:im-transport-firebase`、`:im-transport-slack`、`:im-transport-feishu`、`:im-transport-relay`、`:im-hilt`、`:im-store-sqlite`；`:feature-im` 排除（Compose 编译器会改 `@Composable` 的合成参数，`javap` 快照是噪音——ADR 0009）。四个手写清单要同步改：`settings.gradle.kts` 的 `include`、根 `build.gradle.kts` 的 `sdkModules` 和 `allowedProjectDeps`、`tools/bootstrap.sh` 的 `PUBLISHED_MODULES`、`sdk-bom` 的约束列表。
 
 ### 3.3 为什么不拆更多模块
 
@@ -779,7 +782,7 @@ C→S  POST /im/v1/sessions
      # 服务端必须先校验 |now - clientTimestamp| <= 300s，再用 Redis SET NX EX 600
      # 对 im:hs:{deviceId}:{clientNonce} 去重防重放，再验 dikSignature：
      dikSignature = Sign_DIK(
-       "IM-SESSION-V1\0" || lp(deviceId) || lp(keyAgreement)
+       "IM-SESSION-V2\0" || lp(hostId) || lp(deviceId) || lp(keyAgreement)
        || lp(clientEphPub) || lp(clientNonce)
        || lp(serverKeyId) || u64(clientTimestamp)
      )
@@ -800,7 +803,7 @@ S→C  200
 
      # serverSignature 必须完整覆盖协商算法、dskId、expiresAt 与密钥材料（防止降级、篡改期限与 RSA 密钥注入）
      serverSignature = Sign_SIK(
-       "IM-SESSION-V1-SERVER\0" || lp(sessionId) || u32(dskId) || lp(deviceId)
+       "IM-SESSION-V2-SERVER\0" || lp(hostId) || lp(sessionId) || u32(dskId) || lp(deviceId)
        || lp(serverKeyId) || lp(keyAgreement)
        || lp(clientEphPub) || lp(serverEphPub) || lp(wrappedMasterSecret)
        || lp(clientNonce) || lp(serverNonce)
@@ -1082,6 +1085,8 @@ L2 的"无感知轮换"靠的是**服务端能重包 CEK**。L3 里服务端拿�
 | `ime1-truncated.json` | 截断 header/ciphertext/tag → 必须 `Truncated` |
 | `ime1-unknown-alg.json` | 未知 `contentCipher`/`kdf` → 必须 `UnsupportedAlgorithm` |
 | `hkdf-dsk.json` | 固定 `Z`/salt/info → 期望 DSK（RFC 5869 测试向量风格） |
+| `transcript-session-v2.json` | V2 会话握手 transcript：`hostId` + 全部协商字段（Base64 线上字符串）→ 期望字节 |
+| `transcript-request-v2.json` | V2 非会话请求 transcript：`hostId`/method/path/`sha256(body)`/ts/seq/nonce → 期望字节 |
 | `media-chunk.json` | 固定 FK/分块/帧 → 期望密文与帧边界 |
 
 Android 的 `:core-im-crypto` 测试、iOS 的 `AppKitIMCryptoTests`、服务端的协议测试**都读同一份**。任何一端改了写出逻辑而没重新生成 fixtures，另外两端的测试立刻红——这就是机制，不是约定。fixtures 里只用测试密钥，`.gitleaks.toml` 按 ADR 0018 的 `^…$` 锚定到具体文件，**不要**加路径级 allowlist。
@@ -1665,7 +1670,10 @@ slack:
 - 媒体下载：`GET /{media-id}` 拿临时 URL，再带 token 下载；URL 会过期，不要缓存。
 - 身份：`wa_id` 是手机号；显示名来自 `contacts[].profile.name`；我们侧建影子用户。
 
-### 7.5 飞书（Phase 4）
+### 7.5 飞书（Android 客户端已落地，服务端适配器仍是 Phase 4）
+
+> **已落地（Android）**：`:im-transport-feishu`（`FeishuTransport` + `FeishuControlChannel` + `FeishuOpenApi`）。
+> 服务端侧（长连接 / Webhook 事件订阅、`im/v1/messages` 轮询、重封回写）按本节契约独立实现，不在本仓库。
 
 - 接入：自建应用（`app_id`/`app_secret`）换 `tenant_access_token`（2h TTL，提前刷新）；事件订阅优先推荐 **官方长连接（WebSocket）模式**（服务端纯出站，无需公网域名，生产可用）；亦支持公网 Webhook。
 - 入站：`im.message.receive_v1`、`im.message.recalled_v1`、`im.message.reaction.created_v1`、`im.chat.member.user.added_v1` 等。`event_id` 去重。

@@ -61,6 +61,7 @@ public object ImModule {
         context: ImClientContext,
         @ImScope scope: CoroutineScope,
         logger: ImLogger,
+        coordinator: ImSessionCoordinator,
     ): ImClient =
         DefaultImClient(
             context = context,
@@ -70,6 +71,7 @@ public object ImModule {
             sessions = sessions,
             scope = scope,
             logger = logger,
+            coordinator = coordinator,
         )
 
     /**

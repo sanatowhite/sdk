@@ -2,7 +2,7 @@ package io.sanato.appkit.core.im
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -24,8 +24,8 @@ import kotlinx.coroutines.sync.withLock
  * two rapid account switches cannot interleave.
  *
  * ⚠️ [scope] must be the **IM-only** app scope (the `@ImScope` binding), never the
- * host's global scope: `cancelChildren()` is intentionally blunt, and on a global
- * scope it would cancel unrelated app work.
+ * host's global scope: cancelling its children is intentionally blunt, and on a
+ * global scope it would cancel unrelated app work.
  *
  * The host registers it as a `:core-auth` `SessionScopedStore` in `:app`; this
  * module deliberately does not depend on `:core-auth` (§9.2 — avoiding the
@@ -38,6 +38,19 @@ public class ImSessionCoordinator(
     private val scope: CoroutineScope,
     private val logger: ImLogger = ImLogger.None,
 ) {
+    private var onDestroyLocalKey: (suspend () -> Unit)? = null
+
+    public constructor(
+        transport: ImTransport,
+        store: ImStore,
+        sessions: ImSessionProvider,
+        scope: CoroutineScope,
+        logger: ImLogger = ImLogger.None,
+        onDestroyLocalKey: (suspend () -> Unit)?,
+    ) : this(transport, store, sessions, scope, logger) {
+        this.onDestroyLocalKey = onDestroyLocalKey
+    }
+
     private val mutex = Mutex()
 
     @Volatile
@@ -49,10 +62,18 @@ public class ImSessionCoordinator(
             epoch++
             try {
                 transport.close()
-                scope.coroutineContext[Job]?.cancelChildren()
+                // Wait for every engine child to finish so no in-flight handler
+                // can write to the store after store.clear() below.
+                val children =
+                    scope.coroutineContext[Job]
+                        ?.children
+                        ?.toList()
+                        .orEmpty()
+                children.forEach { it.cancelAndJoin() }
             } finally {
                 // Even if teardown throws, the local secret material must go.
                 sessions.invalidate()
+                onDestroyLocalKey?.invoke()
                 store.clear()
             }
             logger.info("im_session_drained", mapOf("epoch" to epoch.toString()))

@@ -1,0 +1,40 @@
+{
+  "rules": {
+    "handshake_req": {
+      "$uid": {
+        "$nonce": {
+          ".write": "auth != null && auth.uid === $uid && !data.exists()",
+          ".read": false
+        }
+      }
+    },
+    "handshake_res": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "c2s": {
+      "$uid": {
+        "$cmid": {
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.child('sealed').isString() && newData.child('sealed').val().length <= 65536",
+          ".read": false
+        }
+      }
+    },
+    "s2c": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "cursors": {
+      "$uid": {
+        "$deviceId": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && newData.isNumber() && (!data.exists() || newData.val() >= data.val())"
+        }
+      }
+    }
+  }
+}

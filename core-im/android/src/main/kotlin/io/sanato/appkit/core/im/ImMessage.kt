@@ -131,10 +131,15 @@ public class ImMessage private constructor(
             seq == other.seq &&
             sender == other.sender &&
             direction == other.direction &&
+            content == other.content &&
             status == other.status &&
             sentAtMillis == other.sentAtMillis &&
             editedAtMillis == other.editedAtMillis &&
-            deletedAtMillis == other.deletedAtMillis
+            deletedAtMillis == other.deletedAtMillis &&
+            replyTo == other.replyTo &&
+            threadId == other.threadId &&
+            editVersion == other.editVersion &&
+            attachmentManifestHash == other.attachmentManifestHash
     }
 
     override fun hashCode(): Int {
@@ -142,8 +147,10 @@ public class ImMessage private constructor(
         result = 31 * result + clientMessageId.hashCode()
         result = 31 * result + conversationId.hashCode()
         result = 31 * result + seq.hashCode()
+        result = 31 * result + content.hashCode()
         result = 31 * result + status.hashCode()
         result = 31 * result + sentAtMillis.hashCode()
+        result = 31 * result + editVersion
         return result
     }
 
@@ -170,6 +177,23 @@ public class ImMessagePreview private constructor(
         private val sentAtMillis: Long,
     ) {
         public fun build(): ImMessagePreview = ImMessagePreview(messageId, senderUserId, preview, sentAtMillis)
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ImMessagePreview) return false
+        return messageId == other.messageId &&
+            senderUserId == other.senderUserId &&
+            preview == other.preview &&
+            sentAtMillis == other.sentAtMillis
+    }
+
+    override fun hashCode(): Int {
+        var result = messageId.hashCode()
+        result = 31 * result + senderUserId.hashCode()
+        result = 31 * result + preview.hashCode()
+        result = 31 * result + sentAtMillis.hashCode()
+        return result
     }
 
     override fun toString(): String = "ImMessagePreview($messageId, $preview)"
