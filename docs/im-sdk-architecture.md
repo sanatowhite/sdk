@@ -370,6 +370,8 @@
 
 > 模块计数：33 → 40（含 `:im-transport-firebase`，不含可选的 `:im-store-sqlite`）。iOS 24 → 30 个 library target（含可选的 `AppKitIMStore` 则 31）。
 >
+> **实际落地（2026-12-04，§0.4）**：Android 已加 5 个（`:core-im-crypto`/`:core-im`/`:im-transport-slack`/`:im-transport-firebase`/`:im-hilt`）→ **33 → 38**；`:im-transport-relay` 与 `:im-store-sqlite` 仍在 Phase 3/4，加齐才是 40。iOS 一个都还没加（见 `docs/ios-architecture.md` 的 IM 覆盖缺口）。
+>
 > ADR 0009 / 0011 的落点：`:core-im` 的公开签名里有 `Flow`/`AppResult`，所以 `kotlinx-coroutines-core` 和
 > `:core-common` 是 `api`；`:core-im-crypto` 的公开签名只出现 `ByteArray` 与自有类型，
 > `SecretKey`/`Cipher`/`GCMParameterSpec` 全部留在 `implementation` 内部；`:im-transport-*` 对 `:core-net` 及
@@ -2144,6 +2146,8 @@ authRepository.authState
 
 `:core-auth` 的 `drainSession(stores)` 会在状态翻成 `SignedOut` **之前**触发清理，配合 `sessionEpoch` 与 `Mutex`，彻底保证用户 B 读不到用户 A 的任何残留。
 
+> **已落地**：`core-im/android/src/main/kotlin/io/sanato/appkit/core/im/ImSessionCoordinator.kt` 就是这个顺序的实现（`epoch++ → transport.close() + cancelChildren → sessions.invalidate() → store.clear()`，全程 `Mutex` 串行）。宿主在 `:app` 里把它包成 `SessionScopedStore { coordinator.drainAndClear() }`。⚠️ 传入的 `scope` 必须是 **IM 专用**作用域（`@ImScope`），不能是全局 app scope——`cancelChildren()` 是刻意粗暴的。
+
 ### 9.3 `:core-files`
 
 附件缓存可以复用 `:core-files` 的原子写/路径安全/目录迁移；但 transport 模块依赖它会多一条跨 Tier-1 边。v1 用宿主注入的 `ImBlobStore`；如果宿主已有 `:core-files`，写一个 20 行的适配器即可（不新增 SDK 模块）。Phase 3 再评估是否让 `:im-store-sqlite` 或 transport 直接依赖 `:core-files`。
@@ -2163,7 +2167,7 @@ authRepository.authState
 
 ### 9.6 Hilt / 组合根
 
-`:im-hilt` 的 `ImModule` 提供：
+`:im-hilt` 的 `ImModule` 提供（已落地：`im-hilt/android/src/main/kotlin/io/sanato/appkit/im/hilt/ImModule.kt`；宿主必须提供 `ImTransport`/`ImClientContext`/`ImSessionProvider`/`@ImScope CoroutineScope`，详见 `im-hilt/android/README.md`）：
 
 ```kotlin
 @Provides @Singleton fun imClient(...): ImClient

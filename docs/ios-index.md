@@ -108,6 +108,21 @@ gate 直接红；反过来，一个模块目录里躺着 README 却没有对应 
 而文档留下了）。这条规则的理由和
 "每个模块至少一个测试"一样——没有文档的模块，下一个 AI 只能靠猜。
 
+## IM 模块（Android 已落地，iOS 是显式覆盖缺口）
+
+Android 侧 `:core-im-crypto` / `:core-im` / `:im-transport-slack` / `:im-transport-firebase` / `:im-hilt`
+已经落地（`docs/im-sdk-architecture.md` §0.4）。iOS 侧**没有** `AppKitIM*` target，所以本索引的"模块索引"
+里也不会有它们——这是缺口，不是遗漏。原因与落地时的接缝约束写在
+[`ios-architecture.md`](ios-architecture.md) 的「IM 模块」一节；简版：
+
+- `Package.swift` 仍 `dependencies: []`（ADR 0017）。Firebase iOS SDK 会破坏它，所以 `AppKitIMTransportFirebase`
+  只能走 **RTDB REST + SSE**（和 Android 的实现同一条路），这条是可行的，只是还没做。
+- `:core-im` 的公开 API 只出现 `ByteArray` 与自有类型，四个接缝能一对一映射成 Swift protocol。
+- 落地时必须读 `core-im-crypto/fixtures/*.json`（三端同一份），并给每个新 target 补
+  `<module>/ios/README.md`——`tools/check-module-graph.swift` 会红。
+
+在 IM 的 Android 端到端闭环（需要服务端）验证之前不要补 iOS：那等于同时铺开两个未验证的实现。
+
 ## 写文档的规矩（改这些文档时）
 
 1. **不重复**：[`ios-architecture.md`](ios-architecture.md) 讲架构动机，[`ios-agents.md`](ios-agents.md) 讲铁律，模块文档只讲"这个 target 的契约"。

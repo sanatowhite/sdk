@@ -6,8 +6,9 @@
 > **布局：功能模块优先。** 每个能力一个顶层目录，模块自己的约束在模块根，平台在下面：
 > `<module>/android/` 与 `<module>/ios/`（例如 `core-net/android/` + `core-net/ios/`）。
 > Gradle 根和 Swift 包的根都是仓库根——`gradlew` 与 `Package.swift` 就在这一层。
-> 37 个模块目录中 24 个同时有 `android/` 和 `ios/`；剩下 13 个（`app`、`benchmark`、`baselineprofile`、
-> `*-hilt` 系列、`sdk-bom`、`debug-tools`、`telemetry-firebase`、`auth-firebase`、`backupkit-drive`）只有 Android。
+> 42 个模块目录中 24 个同时有 `android/` 和 `ios/`；剩下 18 个（`app`、`benchmark`、`baselineprofile`、
+> `*-hilt` 系列、`sdk-bom`、`debug-tools`、`telemetry-firebase`、`auth-firebase`、`backupkit-drive`，
+> 以及 IM 的五个 `:core-im*`/`:im-transport-*`/`:im-hilt`）只有 Android。
 
 **Android 半边**：A fork-able Android app template: Compose + Hilt + Navigation, in-app update checking, performance monitoring (startup/jank/crash/ANR/memory/network), and a standard set of pages (settings, about, consent, feedback) — with a CI release pipeline already wired up. Fork it, run one script, get a runnable app.
 
@@ -84,6 +85,11 @@ dependencies {
 | [`:core-files`](core-files/android/README.md) | Atomic local file repository — `FileStore` (temp+rename writes, path-traversal-proof keys, size caps), a versioned `ObjectStore<T>` JSON envelope that refuses a *newer* schema, and `DirectoryMigrator` for ordered, retry-on-next-launch storage migrations. | Only depends on `:core-common`. No encryption (that's `:logkit`) and no caching layer — it is the "where do my bytes live" module every forked app was writing by hand. |
 | [`:permissionkit`](permissionkit/android/README.md) | Permission facade — a pure decision state machine (`NotDetermined/Denied/DeniedPermanently/Restricted/Limited/Unsupported` → `Request/ShowRationaleThenRequest/OpenSettings/DoNothing`) plus a coordinator that **never calls `request()` when the decision is `OpenSettings`**, and AndroidX gateways for camera/microphone/photos/notifications. | Zero internal dependencies (Tier 0), AndroidX only. The decision logic is pure Kotlin, so it is unit-tested without a device — that is the point, because "permanently denied treated as askable again" is the bug this module exists to prevent. |
 | [`:core-i18n`](core-i18n/android/README.md) | In-app language: BCP-47 parsing + fallback chain (override > system > default, never returning an unsupported tag), RTL detection, and formatting that takes an explicit locale instead of the process default. | Only depends on `:core-common`. The host supplies the persistence (`LanguageStore`) and the applier; the module knows nothing about Activities or Compose. |
+| [`:core-im-crypto`](core-im-crypto/android/README.md) | IM 的加密带：`IME1` 信封容器（AES-256-GCM 正文 + 双向 `DSK` 包裹 `CEK`）、HKDF-SHA256、P-256 签名/验签/ECDH、握手 transcript 规范化、`ImDeviceKeyStore` 接缝 + committed golden vectors。 | 零内部依赖、零三方运行时依赖（只用 JDK `javax.crypto`/`java.security`）——所以它能在纯 JVM 网关里复用，也能被 iOS 按 fixtures 逐字节对齐。不含 `IMA1` 附件帧（Phase 3）。 |
+| [`:core-im`](core-im/android/README.md) | 与承载无关的客户端契约 + 引擎：Builder 模型、`ImError`、四个接缝（`ImTransport`/`ImStore`/`ImSealer`/`ImSessionProvider`）、wire envelope codec、`ImHandshake`（DIK + enrollment code，无 App Auth）、`ImSessionCoordinator`、`DefaultImClient`（串行 outbox + `clientMessageId` 幂等 + 去重 + 只 ack 连续 `syncSeq`）。 | depends on `:core-common` + `:core-im-crypto`。不认识任何 transport、不做网络 I/O；`events` 只发瞬态信号，正文走 store。默认 `InMemoryImStore` 不持久化（重启重拉）。 |
+| [`:im-transport-slack`](im-transport-slack/android/README.md) | Slack 当纯管道：`chat.postMessage` 上行 + `conversations.history` 轮询下行 + 专用控制频道做 enrollment/握手；metadata 幂等（Slack 忽略 `client_msg_id`）。 | depends on `:core-im`（`api`）/`:core-net`（`implementation`）。`xoxb-` 进 APK 只允许单人私有 workspace 自用，**严禁对外分发**；轮询 ≥5s，编辑检测是已知缺口。 |
+| [`:im-transport-firebase`](im-transport-firebase/android/README.md) | Firebase RTDB 当无域名中转：`c2s`/`s2c`/`cursors` 路径 + `handshake_req/res` 控制节点 + 可部署的 Security Rules。用 **纯 REST + SSE**，零 Firebase SDK。 | depends on `:core-im`（`api`）/`:core-net`（`implementation`）。每个设备只持自己的 Firebase ID Token，Service Account 只在服务端；**Firebase 官方不支持中国大陆**，只用于海外。 |
+| [`:im-hilt`](im-hilt/android/README.md) | IM 引擎的 Hilt 装配：`ImStore`/`ImSealer`/`ImLogger`/`ImClient`/`ImSessionCoordinator` 默认绑定、`@ImScope`、`ImError.toAppError()`。 | 刻意不认识任何 transport、不依赖 `:core-auth`——宿主一行 `@Binds` 选承载，`SessionScopedStore` 的绑定留在 `:app`。默认 `InMemoryImStore`。 |
 | [`:core-flags`](core-flags/android/README.md) | Feature flags / remote config — `Flag<T>` declarations + a `Flags` facade with `LocalOverride (debug) > Remote > Cache > Default`, type-mismatch fall-through with diagnostics, and a failed refresh that never blanks the current values. | Only depends on `:core-common`. The host supplies both the remote `FlagSource` and the `FlagCache` (an `ObjectStore` adapter), so it never depends on `:core-files` and a vendor SDK (Remote Config, GrowthBook) never enters the SDK. |
 | **`-hilt` companion modules** | [`core-common-hilt`](core-common-hilt/android/README.md), [`core-init-hilt`](core-init-hilt/android/README.md), [`core-data-hilt`](core-data-hilt/android/README.md), [`core-telemetry-hilt`](core-telemetry-hilt/android/README.md), [`net-telemetry-hilt`](net-telemetry-hilt/android/README.md), [`auth-net-hilt`](auth-net-hilt/android/README.md) | Default Hilt wiring for the capability modules above, as **separate artifacts** — take a capability module without any DI framework lock-in, or add its `-hilt` companion for working Hilt bindings out of the box. `auth-net-hilt` is the second cross-Tier-1 bridge (after `net-telemetry-hilt`): authenticated `OkHttpClient` + WebSocket token provider, bridging `:core-auth` and `:core-net`. See "DI boundary" in `CLAUDE.md` for why this split exists. |
 | [`:telemetry-firebase`](telemetry-firebase/android/README.md) | Firebase Analytics/Crashlytics implementation of `Telemetry`. `:app`'s default backend. | `:app` ships with a real, working `google-services.json` for a shared demo project by default (see `TEMPLATE.md`) — swap in your own before shipping anything real. |
@@ -118,6 +124,9 @@ dependencies {
 ├── updatechecker/                -- 独立更新检查 SDK，零内部依赖
 ├── backupkit/ backupkit-drive/   -- 独立备份/恢复 SDK（SBK1 格式 + 编排 + SAF）+ Google Drive 后端
 ├── downloadkit/ downloadkit-hilt/-- 可续传下载 SDK（依赖 :core-net，见 ADR 0013）+ Hilt 接线
+├── core-im-crypto/ core-im/     -- IM 加密带（Tier 0，零依赖）+ 契约/引擎（Tier 1）
+├── im-transport-slack/ im-transport-firebase/ -- 两条无域名承载（Tier 3，见 im-sdk-architecture.md §7.3/§7.6）
+├── im-hilt/                     -- IM 的 Hilt 装配（Tier 3；不认识 transport）
 ├── safemodekit/ permissionkit/ integritykit/   -- 三个零内部依赖的 Tier 0 SDK
 ├── logkit/                       -- 第二个独立 SDK（加密滚动日志）+ android/tools/logkit-decrypt/ + fixtures/
 ├── telemetry-firebase/ auth-firebase/ debug-tools/

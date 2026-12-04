@@ -238,3 +238,33 @@ from outside, and why a row could not simply be "trust the unit tests".
 10. **Debug drawer placement** — `:debug-tools`' floating handle is drawn on top of whatever is under
     it, so it is mounted on the `Diagnostics` tab only. Over the matrix table it would cover the
     summary line in the one artifact the spec reads from a screenshot.
+
+## IM（尚未进 demo —— 显式缺口，不是遗漏）
+
+`:core-im-crypto` / `:core-im` / `:im-transport-slack` / `:im-transport-firebase` / `:im-hilt` 的
+Android 实现已经落地（`docs/im-sdk-architecture.md` §0.4），但**两个 demo 都还没有 IM 行**，原因写在这里以免
+下一轮把它当成"忘了"：
+
+1. **需要真凭据才能跑出 `PASS`。** `im-transport-slack` 要一个真实私有 workspace 的消息频道 + 控制频道
+   （`xoxb-` 只能从 `local.properties` 注入 debug/personal 变体）；`im-transport-firebase` 要一个真实
+   Firebase 项目 + RTDB Security Rules + 服务端 Admin SDK。demo 的既有约定是"零外部凭据也能跑"，IM 是第一个
+   打破它的能力，所以不能靠 `SKIPPED` 长期糊过去——要么接受两行常驻 `SKIPPED`（`skipped: needs live slack
+   workspace` / `skipped: needs live firebase project`），要么给 demo 加一个本地 fake transport 行。
+2. **`:feature-im` 页面还没做**（Phase 3 前的最后一个 v1 项，见 §0.3/§12）。行里要展示的正是那个页面：
+   会话列表、文本气泡、输入框、`Sending/Sent/Failed` 状态与重试。页面不在，行就只能是"发送已入队"级别的断言，
+   证明不了任何 UI 契约。
+3. **`compare-demo-matrix.sh` 的约束**：它按 row id 比较 iOS ↔ Android。iOS 侧没有任何 IM target，所以
+   Android 单方面加行会让两边行集合不一致、脚本直接红——这正是它该红的地方：**iOS 缺口是真实的**，不能靠
+   只在 Android 加行来掩盖。
+
+**落地时的行（建议，届时两边都为 Android-only）**：
+
+| Row id | 断言 |
+|---|---|
+| `im-crypto` | 固定 DIK/DSK/CEK/nonce/明文 → 与 `core-im-crypto/fixtures/ime1-text.json` 字节级一致；篡改 AAD 必须解密失败 |
+| `im-engine` | Fake transport：`send()` 返回 `Sending`，投递后变 `Sent`；重复 `syncSeq` 只落一条；缺口不 ack |
+| `im-slack` | 真实 workspace：app 发 → 服务端回 → app 读完整闭环；429 按 `Retry-After` 退避；轮询间隔 ≥5 s 可见 |
+| `im-firebase` | 真实项目：`c2s` 写入即服务端消费；`s2c` SSE 毫秒级到达；跨 `uid` 读写被 Rules 拒绝（Emulator 断言） |
+| `im-ui`（随 `:feature-im`） | 空会话 / 加载 / 发送中 / 失败 / 重试 五张截图，能力矩阵关闭编辑/反应时按钮不出现 |
+
+在 1 与 2 解决之前，这两行保持"不进矩阵"比加一个假绿的 `SKIPPED` 更诚实。

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Two things live in one repo, on purpose, and must stay decoupled:
 
-1. **The SDK: 33 published modules** — `:updatechecker` plus 32 `core-*`/`feature-*`/`-hilt` companion/vendor-backed/`:downloadkit`/`:safemodekit`/`:sdk-bom` modules, all published to JitPack under `com.github.sanatowhite.sdk:<module>:<version>` (see ADR 0008). Real, independently-versioned AARs a consumer `implementation(...)`s — never source they copy and edit. `:updatechecker` in particular keeps zero third-party deps beyond `core-ktx`/`coroutines-android`, zero internal module deps, additive-only public API.
+1. **The SDK: 38 published modules** — `:updatechecker` plus 37 `core-*`/`feature-*`/`im-*`/`-hilt` companion/vendor-backed/`:downloadkit`/`:safemodekit`/`:sdk-bom` modules, all published to JitPack under `com.github.sanatowhite.sdk:<module>:<version>` (see ADR 0008). Real, independently-versioned AARs a consumer `implementation(...)`s — never source they copy and edit. `:updatechecker` in particular keeps zero third-party deps beyond `core-ktx`/`coroutines-android`, zero internal module deps, additive-only public API.
 2. **`:logkit`** — a second standalone Android library (multi-threaded, order-preserving, encrypted-and-compressed rolling log SDK; see "The five `:logkit` rules" below). Modeled on `:updatechecker`'s rules but **not currently published** — not part of the `sdkModules` set above (it's young enough that its crypto/format hasn't earned an additive-only-forever freeze yet). If it ever needs to publish, it just joins `sdkModules` like everything else — ADR 0008 retired the old subtree-mirror escape hatch along with the single-artifact coordinate it was protecting.
 3. **`:app` + `:benchmark` + `:baselineprofile`** — a fork-able Android app template: Compose + Hilt + Navigation, performance monitoring, wired up entirely from the published SDK modules above (plus `:logkit`) via `project(...)` dependencies (see `docs/adr/` for why `project()` and not the Maven coordinates, even though `:app` lives in the same repo). Someone forks this repo, runs `tools/bootstrap.sh` (a thin forwarder at the repo root; the real script is `tools/bootstrap.sh`), and gets a runnable app.
 
@@ -124,7 +124,7 @@ SDK levels live in `android/gradle/libs.versions.toml` only: `compileSdk = 37` p
 
 ### Module graph (enforced by `verifyModuleGraph`, not just convention)
 
-Four tiers, 33 modules (see ADR 0008 for why the shape is what it is; ADR 0012 for the
+Four tiers, 38 modules (see ADR 0008 for why the shape is what it is; ADR 0012 for the
 `:core-auth`/`:auth-firebase`/`:auth-net-hilt`/`:feature-auth` addition; ADR 0013 for
 the `:downloadkit`/`:downloadkit-hilt` addition; ADR 0015 for `:safemodekit`):
 
@@ -137,6 +137,8 @@ Tier 1 (capability, zero Hilt, zero glue between each other):
   :core-data      → :core-common
   :core-telemetry → :core-common, :core-init
   :core-auth      → :core-common   (provider-agnostic; its one implementation is :auth-firebase, a leaf — no :core-auth-hilt, see core-auth/README.md)
+  :core-im-crypto → (nothing)      (Tier 0: IME1 container, HKDF, AES-GCM, P-256 sign/verify/ECDH; JDK crypto only, committed golden vectors)
+  :core-im        → :core-common, :core-im-crypto   (transport-agnostic contracts + engine: models, outbox, dedupe, contiguous syncSeq watermark)
 
 Tier 3 (Hilt assembly — the only tier allowed to glue across Tier-1 boundaries):
   :core-common-hilt    → :core-common
@@ -147,6 +149,9 @@ Tier 3 (Hilt assembly — the only tier allowed to glue across Tier-1 boundaries
   :telemetry-firebase  → :core-telemetry
   :auth-net-hilt       → :core-auth, :core-net, :core-common   (the second cross-Tier-1 bridge — HTTP Authenticator/Interceptor + WebSocket token provider, one module for both)
   :auth-firebase       → :core-auth   (vendor-backed per ADR 0011 — the only AuthRepository/AuthTokenProvider implementation)
+  :im-transport-slack  → :core-im, :core-net   (Slack as a plaintext-free pipe: chat.postMessage + conversations.history polling + control channel)
+  :im-transport-firebase → :core-im, :core-net (RTDB over REST + SSE — zero Firebase SDK; c2s/s2c/cursors + handshake_req/res)
+  :im-hilt             → :core-im, :core-im-crypto, :core-net, :core-common   (default bindings; deliberately knows no transport and no :core-auth)
 
 Tier 2 (standard pages — apply Hilt directly themselves, unlike Tier 1):
   :feature-settings → :core-common, :core-ui, :core-data, :core-data-hilt, :core-common-hilt
