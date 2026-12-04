@@ -1,0 +1,229 @@
+Compiled from "SlackTransport.kt"
+public final class io.sanato.appkit.im.transport.slack.ComparableSlackTs implements java.lang.Comparable<io.sanato.appkit.im.transport.slack.ComparableSlackTs> {
+  public io.sanato.appkit.im.transport.slack.ComparableSlackTs(java.lang.String, java.lang.String);
+  public int compareTo(io.sanato.appkit.im.transport.slack.ComparableSlackTs);
+  public java.lang.String toString();
+  public int compareTo(java.lang.Object);
+}
+
+
+Compiled from "SlackApi.kt"
+public interface io.sanato.appkit.im.transport.slack.SlackApi {
+  public static final io.sanato.appkit.im.transport.slack.SlackApi$Companion Companion;
+  public static final int MAX_TEXT_LENGTH;
+  public abstract java.lang.Object postMessage(java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.String>>);
+  public static java.lang.Object postMessage$default(io.sanato.appkit.im.transport.slack.SlackApi, java.lang.String, java.lang.String, java.lang.String, java.util.Map, java.lang.String, kotlin.coroutines.Continuation, int, java.lang.Object);
+  public abstract java.lang.Object history(java.lang.String, java.lang.String, int, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends java.util.List<io.sanato.appkit.im.transport.slack.SlackMessage>>>);
+  public static java.lang.Object history$default(io.sanato.appkit.im.transport.slack.SlackApi, java.lang.String, java.lang.String, int, kotlin.coroutines.Continuation, int, java.lang.Object);
+  public abstract java.lang.Object authTest(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.im.transport.slack.SlackAuth>>);
+}
+
+
+Compiled from "SlackApi.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackApi$Companion {
+  public static final int MAX_TEXT_LENGTH;
+}
+
+
+Compiled from "SlackApi.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackApiKt {
+  public static final io.sanato.appkit.core.im.ImError slackError(java.lang.String, java.lang.String);
+}
+
+
+Compiled from "SlackApi.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackAuth {
+  public final java.lang.String getTeamId();
+  public final java.lang.String getTeamName();
+  public final java.lang.String getUserId();
+  public final java.lang.String getBotId();
+  public io.sanato.appkit.im.transport.slack.SlackAuth(java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "SlackApi.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackAuth$Builder {
+  public io.sanato.appkit.im.transport.slack.SlackAuth$Builder(java.lang.String, java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackAuth$Builder setTeamName(java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackAuth$Builder setBotId(java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackAuth build();
+}
+
+
+Compiled from "SlackControlChannel.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackControlChannel implements io.sanato.appkit.core.im.ImControlChannel {
+  public static final java.lang.String CONTROL_EVENT_TYPE;
+  public static final int CONTROL_HISTORY_LIMIT;
+  public io.sanato.appkit.im.transport.slack.SlackControlChannel(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackApi);
+  public io.sanato.appkit.im.transport.slack.SlackControlChannel(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackCredentialProvider);
+  public java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
+}
+
+
+Compiled from "SlackControlChannel.kt"
+final class io.sanato.appkit.im.transport.slack.SlackControlChannel$Companion {
+  public io.sanato.appkit.im.transport.slack.SlackControlChannel$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "SlackCredentials.kt"
+public interface io.sanato.appkit.im.transport.slack.SlackCredentialProvider {
+  public abstract java.lang.Object credentials(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends io.sanato.appkit.im.transport.slack.SlackCredentials>>);
+}
+
+
+Compiled from "SlackCredentials.kt"
+public interface io.sanato.appkit.im.transport.slack.SlackCredentials {
+  public static final io.sanato.appkit.im.transport.slack.SlackCredentials$Companion Companion;
+  public default java.lang.String getBearerToken();
+}
+
+
+Compiled from "SlackCredentials.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackCredentials$BotToken implements io.sanato.appkit.im.transport.slack.SlackCredentials {
+  public io.sanato.appkit.im.transport.slack.SlackCredentials$BotToken(java.lang.String, java.lang.String, java.lang.String, java.util.Set<java.lang.String>);
+  public io.sanato.appkit.im.transport.slack.SlackCredentials$BotToken(java.lang.String, java.lang.String, java.lang.String, java.util.Set, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getAccessToken();
+  public final java.lang.String getTeamId();
+  public final java.lang.String getBotUserId();
+  public final java.util.Set<java.lang.String> getScopes();
+  public java.lang.String toString();
+  public java.lang.String getBearerToken();
+}
+
+
+Compiled from "SlackCredentials.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackCredentials$Companion {
+  public final java.lang.String redact$im_transport_slack(java.lang.String);
+}
+
+
+Compiled from "SlackCredentials.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackCredentials$IncomingWebhook implements io.sanato.appkit.im.transport.slack.SlackCredentials {
+  public io.sanato.appkit.im.transport.slack.SlackCredentials$IncomingWebhook(java.lang.String, java.lang.String);
+  public final java.lang.String getUrl();
+  public final java.lang.String getChannelId();
+  public java.lang.String toString();
+  public java.lang.String getBearerToken();
+}
+
+
+Compiled from "SlackCredentials.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackCredentials$UserToken implements io.sanato.appkit.im.transport.slack.SlackCredentials {
+  public io.sanato.appkit.im.transport.slack.SlackCredentials$UserToken(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Set<java.lang.String>, java.lang.Long);
+  public io.sanato.appkit.im.transport.slack.SlackCredentials$UserToken(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Set, java.lang.Long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getAccessToken();
+  public final java.lang.String getRefreshToken();
+  public final java.lang.String getTeamId();
+  public final java.lang.String getUserId();
+  public final java.util.Set<java.lang.String> getScopes();
+  public final java.lang.Long getExpiresAtMillis();
+  public java.lang.String toString();
+  public java.lang.String getBearerToken();
+}
+
+
+Compiled from "SlackApi.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackMessage {
+  public final java.lang.String getTs();
+  public final java.lang.String getText();
+  public final java.lang.String getSubtype();
+  public final java.lang.String getBotId();
+  public final java.util.Map<java.lang.String, java.lang.String> getMetadata();
+  public final boolean getHasFiles();
+  public java.lang.String toString();
+  public io.sanato.appkit.im.transport.slack.SlackMessage(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.util.Map, boolean, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "SlackApi.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackMessage$Builder {
+  public io.sanato.appkit.im.transport.slack.SlackMessage$Builder(java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackMessage$Builder setText(java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackMessage$Builder setSubtype(java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackMessage$Builder setBotId(java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackMessage$Builder setMetadata(java.util.Map<java.lang.String, java.lang.String>);
+  public final io.sanato.appkit.im.transport.slack.SlackMessage$Builder setHasFiles(boolean);
+  public final io.sanato.appkit.im.transport.slack.SlackMessage build();
+}
+
+
+Compiled from "SlackTransport.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackTransport implements io.sanato.appkit.core.im.ImTransport {
+  public static final java.lang.String MESSAGE_EVENT_TYPE;
+  public static final long NEW_MESSAGE_DELAY_MILLIS;
+  public io.sanato.appkit.im.transport.slack.SlackTransport(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackCredentialProvider, io.sanato.appkit.im.transport.slack.SlackApi, kotlinx.coroutines.CoroutineScope);
+  public io.sanato.appkit.im.transport.slack.SlackTransport(io.sanato.appkit.im.transport.slack.SlackTransportConfig, io.sanato.appkit.im.transport.slack.SlackCredentialProvider, io.sanato.appkit.im.transport.slack.SlackApi, kotlinx.coroutines.CoroutineScope, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.im.ImTransportState> getState();
+  public kotlinx.coroutines.flow.Flow<io.sanato.appkit.core.im.ImEnvelope> getIncoming();
+  public java.lang.Object send(io.sanato.appkit.core.im.ImEnvelope, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object connect(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object close(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public final void resetCursor();
+  public java.lang.Object ack(java.lang.String, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+}
+
+
+Compiled from "SlackTransport.kt"
+final class io.sanato.appkit.im.transport.slack.SlackTransport$Companion {
+  public io.sanato.appkit.im.transport.slack.SlackTransport$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "SlackTransportConfig.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackTransportConfig {
+  public final java.lang.String getMessageChannelId();
+  public final java.lang.String getControlChannelId();
+  public final java.lang.String getSelfDeviceId();
+  public final long getPollIntervalMillis();
+  public final long getMaxPollBackoffMillis();
+  public final int getHistoryLimit();
+  public final int getMaxTextLength();
+  public final long getControlPollIntervalMillis();
+  public java.lang.String toString();
+  public io.sanato.appkit.im.transport.slack.SlackTransportConfig(java.lang.String, java.lang.String, java.lang.String, long, long, int, int, long, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "SlackTransportConfig.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackTransportConfig$Builder {
+  public io.sanato.appkit.im.transport.slack.SlackTransportConfig$Builder(java.lang.String, java.lang.String, java.lang.String);
+  public final io.sanato.appkit.im.transport.slack.SlackTransportConfig$Builder setPollIntervalMillis(long);
+  public final io.sanato.appkit.im.transport.slack.SlackTransportConfig$Builder setMaxPollBackoffMillis(long);
+  public final io.sanato.appkit.im.transport.slack.SlackTransportConfig$Builder setHistoryLimit(int);
+  public final io.sanato.appkit.im.transport.slack.SlackTransportConfig$Builder setMaxTextLength(int);
+  public final io.sanato.appkit.im.transport.slack.SlackTransportConfig$Builder setControlPollIntervalMillis(long);
+  public final io.sanato.appkit.im.transport.slack.SlackTransportConfig build();
+}
+
+
+Compiled from "SlackTransport.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackTransportKt {
+  public static final io.sanato.appkit.im.transport.slack.ComparableSlackTs asSlackTs(java.lang.String);
+}
+
+
+Compiled from "SlackWebApi.kt"
+public final class io.sanato.appkit.im.transport.slack.SlackWebApi implements io.sanato.appkit.im.transport.slack.SlackApi {
+  public static final java.lang.String DEFAULT_BASE_URL;
+  public io.sanato.appkit.im.transport.slack.SlackWebApi(okhttp3.OkHttpClient, java.lang.String, io.sanato.appkit.im.transport.slack.SlackCredentialProvider);
+  public io.sanato.appkit.im.transport.slack.SlackWebApi(okhttp3.OkHttpClient, java.lang.String, io.sanato.appkit.im.transport.slack.SlackCredentialProvider, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.Object postMessage(java.lang.String, java.lang.String, java.lang.String, java.util.Map<java.lang.String, java.lang.String>, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<java.lang.String>>);
+  public java.lang.Object history(java.lang.String, java.lang.String, int, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends java.util.List<io.sanato.appkit.im.transport.slack.SlackMessage>>>);
+  public java.lang.Object authTest(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.im.transport.slack.SlackAuth>>);
+}
+
+
+Compiled from "SlackWebApi.kt"
+final class io.sanato.appkit.im.transport.slack.SlackWebApi$Companion {
+  public io.sanato.appkit.im.transport.slack.SlackWebApi$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "SlackCredentials.kt"
+public final class io.sanato.appkit.im.transport.slack.StaticSlackCredentialProvider implements io.sanato.appkit.im.transport.slack.SlackCredentialProvider {
+  public io.sanato.appkit.im.transport.slack.StaticSlackCredentialProvider(io.sanato.appkit.im.transport.slack.SlackCredentials);
+  public java.lang.Object credentials(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<? extends io.sanato.appkit.im.transport.slack.SlackCredentials>>);
+}
+
+

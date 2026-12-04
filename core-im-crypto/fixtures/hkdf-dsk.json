@@ -1,0 +1,20 @@
+{
+  "rfc5869": [{
+    "okm": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+    "salt": "000102030405060708090a0b0c",
+    "length": 42,
+    "ikm": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "case": "A.1",
+    "info": "f0f1f2f3f4f5f6f7f8f9"
+  }],
+  "name": "hkdf-dsk",
+  "dsk": {
+    "dskId": 42,
+    "transcript": "000306090c0f1215181b1e2124272a2d303336393c3f4245484b4e5154575a5d606366696c6f7275787b7e8184878a8d909396999c9fa2a5a8abaeb1b4b7babdc0c3c6c9cccfd2d5d8dbdee1e4",
+    "c2s": "55aabcb989b194c13498dc5596c828cd6b39ffb48d11a0fc020b5c3ef085dcfb",
+    "s2c": "7bd6a6d9ec56d38d3ba5a131f75f76212542ed7418b0dcf72b8dc4272c81ed89",
+    "masterSecret": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "sessionId": "sess_01JABCDEFGHJKMNPQRSTVWXYZ3",
+    "deviceId": "dev_01JABCDEFGHJKMNPQRSTVWXYZ2"
+  }
+}

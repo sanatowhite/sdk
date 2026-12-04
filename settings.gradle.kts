@@ -114,6 +114,13 @@ val publishableModules =
         "downloadkit",
         "downloadkit-hilt",
         "safemodekit",
+        // IM：契约/引擎（Tier 1）+ 信封加密带（Tier 0）+ 两条无域名承载（Tier 3）
+        // + Hilt 装配（Tier 3）。见 docs/im-sdk-architecture.md §3。
+        "core-im-crypto",
+        "core-im",
+        "im-transport-slack",
+        "im-transport-firebase",
+        "im-hilt",
         "sdk-bom",
     )
 

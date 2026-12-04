@@ -62,6 +62,12 @@ dependencies {
             "safemodekit",
             "permissionkit",
             "integritykit",
+            // IM：契约/引擎 + 信封加密带 + 两条无域名承载 + Hilt 装配
+            "core-im-crypto",
+            "core-im",
+            "im-transport-slack",
+            "im-transport-firebase",
+            "im-hilt",
         ).forEach { module -> api("$group:$module:$version") }
     }
 }

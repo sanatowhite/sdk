@@ -1,0 +1,1267 @@
+Compiled from "DefaultImClient.kt"
+public final class io.sanato.appkit.core.im.DefaultImClient implements io.sanato.appkit.core.im.ImClient {
+  public static final int OUTBOX_BATCH;
+  public static final int MESSAGE_CACHE_LIMIT;
+  public static final java.lang.String SERVER_USER_ID;
+  public static final java.lang.String DELETE_EVENT;
+  public io.sanato.appkit.core.im.DefaultImClient(io.sanato.appkit.core.im.ImClientContext, io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSealer, io.sanato.appkit.core.im.ImSessionProvider, kotlinx.coroutines.CoroutineScope, kotlinx.coroutines.CoroutineDispatcher, kotlin.jvm.functions.Function0<java.lang.Long>, io.sanato.appkit.core.im.ImLogger, io.sanato.appkit.core.im.ImRetryPolicy);
+  public io.sanato.appkit.core.im.DefaultImClient(io.sanato.appkit.core.im.ImClientContext, io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSealer, io.sanato.appkit.core.im.ImSessionProvider, kotlinx.coroutines.CoroutineScope, kotlinx.coroutines.CoroutineDispatcher, kotlin.jvm.functions.Function0, io.sanato.appkit.core.im.ImLogger, io.sanato.appkit.core.im.ImRetryPolicy, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.im.ImConnectionState> getConnection();
+  public kotlinx.coroutines.flow.SharedFlow<io.sanato.appkit.core.im.ImEvent> getEvents();
+  public kotlinx.coroutines.flow.StateFlow<java.util.List<io.sanato.appkit.core.im.ImChannel>> getChannels();
+  public kotlinx.coroutines.flow.Flow<java.util.List<io.sanato.appkit.core.im.ImConversation>> conversations(io.sanato.appkit.core.im.ImConversationQuery);
+  public kotlinx.coroutines.flow.Flow<java.util.List<io.sanato.appkit.core.im.ImMessage>> messages(java.lang.String, int);
+  public java.lang.Object history(java.lang.String, io.sanato.appkit.core.im.ImCursor, int, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImPage<io.sanato.appkit.core.im.ImMessage>>>);
+  public java.lang.Object send(io.sanato.appkit.core.im.ImDraft, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImMessage>>);
+  public java.lang.Object retry(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImMessage>>);
+  public java.lang.Object markRead(java.lang.String, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object setTyping(java.lang.String, boolean, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object update(java.lang.String, io.sanato.appkit.core.im.ImContent, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImMessage>>);
+  public java.lang.Object delete(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object connect(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public java.lang.Object resync(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public void close();
+}
+
+
+Compiled from "DefaultImClient.kt"
+final class io.sanato.appkit.core.im.DefaultImClient$Companion {
+  public io.sanato.appkit.core.im.DefaultImClient$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImEnvelope.kt"
+public final class io.sanato.appkit.core.im.EnvelopeDirection extends java.lang.Enum<io.sanato.appkit.core.im.EnvelopeDirection> {
+  public static final io.sanato.appkit.core.im.EnvelopeDirection$Companion Companion;
+  public static final io.sanato.appkit.core.im.EnvelopeDirection C2S;
+  public static final io.sanato.appkit.core.im.EnvelopeDirection S2C;
+  public final java.lang.String getWireValue();
+  public static io.sanato.appkit.core.im.EnvelopeDirection[] values();
+  public static io.sanato.appkit.core.im.EnvelopeDirection valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.EnvelopeDirection> getEntries();
+}
+
+
+Compiled from "ImEnvelope.kt"
+public final class io.sanato.appkit.core.im.EnvelopeDirection$Companion {
+  public final io.sanato.appkit.core.im.EnvelopeDirection fromWire(java.lang.String);
+  public io.sanato.appkit.core.im.EnvelopeDirection$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImEnvelopeCodec.kt"
+public final class io.sanato.appkit.core.im.ImBase64 {
+  public static final io.sanato.appkit.core.im.ImBase64 INSTANCE;
+  public final java.lang.String encode(byte[]);
+  public final byte[] decode(java.lang.String);
+}
+
+
+Compiled from "ImCapabilities.kt"
+public final class io.sanato.appkit.core.im.ImCapabilities {
+  public static final io.sanato.appkit.core.im.ImCapabilities$Companion Companion;
+  public final boolean getSupportsEdit();
+  public final boolean getSupportsDeleteForEveryone();
+  public final boolean getSupportsThreads();
+  public final boolean getSupportsReactions();
+  public final boolean getSupportsReadReceipts();
+  public final boolean getSupportsTypingIndicator();
+  public final boolean getSupportsAttachments();
+  public final boolean getSupportsMarkdown();
+  public final boolean getSupportsMentions();
+  public final boolean getSupportsQuotedReply();
+  public final boolean getRequiresTemplateOutsideWindow();
+  public final int getMaxTextLength();
+  public final long getMaxAttachmentBytes();
+  public final java.util.Set<java.lang.String> getAllowedMimeTypes();
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImCapabilities(boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, int, long, java.util.Set, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImCapabilities.kt"
+public final class io.sanato.appkit.core.im.ImCapabilities$Builder {
+  public io.sanato.appkit.core.im.ImCapabilities$Builder();
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsEdit(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsDeleteForEveryone(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsThreads(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsReactions(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsReadReceipts(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsTypingIndicator(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsAttachments(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsMarkdown(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsMentions(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setSupportsQuotedReply(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setRequiresTemplateOutsideWindow(boolean);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setMaxTextLength(int);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setMaxAttachmentBytes(long);
+  public final io.sanato.appkit.core.im.ImCapabilities$Builder setAllowedMimeTypes(java.util.Set<java.lang.String>);
+  public final io.sanato.appkit.core.im.ImCapabilities build();
+}
+
+
+Compiled from "ImCapabilities.kt"
+public final class io.sanato.appkit.core.im.ImCapabilities$Companion {
+  public final io.sanato.appkit.core.im.ImCapabilities slackTransport();
+  public final io.sanato.appkit.core.im.ImCapabilities firebaseRtdb();
+  public io.sanato.appkit.core.im.ImCapabilities$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImChannel {
+  public final java.lang.String getId();
+  public final java.lang.String getProvider();
+  public final java.lang.String getDisplayName();
+  public final io.sanato.appkit.core.im.ImCapabilities getCapabilities();
+  public final io.sanato.appkit.core.im.ImChannelHealth getHealth();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImChannel(java.lang.String, java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImCapabilities, io.sanato.appkit.core.im.ImChannelHealth, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImChannel$Builder {
+  public io.sanato.appkit.core.im.ImChannel$Builder(java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImCapabilities);
+  public final io.sanato.appkit.core.im.ImChannel$Builder setDisplayName(java.lang.String);
+  public final io.sanato.appkit.core.im.ImChannel$Builder setHealth(io.sanato.appkit.core.im.ImChannelHealth);
+  public final io.sanato.appkit.core.im.ImChannel build();
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImChannelHealth extends java.lang.Enum<io.sanato.appkit.core.im.ImChannelHealth> {
+  public static final io.sanato.appkit.core.im.ImChannelHealth Ok;
+  public static final io.sanato.appkit.core.im.ImChannelHealth Degraded;
+  public static final io.sanato.appkit.core.im.ImChannelHealth Unavailable;
+  public static final io.sanato.appkit.core.im.ImChannelHealth Unknown;
+  public static io.sanato.appkit.core.im.ImChannelHealth[] values();
+  public static io.sanato.appkit.core.im.ImChannelHealth valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.ImChannelHealth> getEntries();
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImChannelRef {
+  public final java.lang.String getChannelId();
+  public final java.lang.String getExternalConversationId();
+  public final java.lang.String getExternalMessageId();
+  public final java.lang.String getExternalThreadId();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImChannelRef(java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImChannelRef$Builder {
+  public io.sanato.appkit.core.im.ImChannelRef$Builder(java.lang.String, java.lang.String);
+  public final io.sanato.appkit.core.im.ImChannelRef$Builder setExternalMessageId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImChannelRef$Builder setExternalThreadId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImChannelRef build();
+}
+
+
+Compiled from "ImClient.kt"
+public interface io.sanato.appkit.core.im.ImClient {
+  public abstract kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.im.ImConnectionState> getConnection();
+  public abstract kotlinx.coroutines.flow.SharedFlow<io.sanato.appkit.core.im.ImEvent> getEvents();
+  public abstract kotlinx.coroutines.flow.StateFlow<java.util.List<io.sanato.appkit.core.im.ImChannel>> getChannels();
+  public abstract kotlinx.coroutines.flow.Flow<java.util.List<io.sanato.appkit.core.im.ImConversation>> conversations(io.sanato.appkit.core.im.ImConversationQuery);
+  public static kotlinx.coroutines.flow.Flow conversations$default(io.sanato.appkit.core.im.ImClient, io.sanato.appkit.core.im.ImConversationQuery, int, java.lang.Object);
+  public abstract kotlinx.coroutines.flow.Flow<java.util.List<io.sanato.appkit.core.im.ImMessage>> messages(java.lang.String, int);
+  public static kotlinx.coroutines.flow.Flow messages$default(io.sanato.appkit.core.im.ImClient, java.lang.String, int, int, java.lang.Object);
+  public abstract java.lang.Object history(java.lang.String, io.sanato.appkit.core.im.ImCursor, int, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImPage<io.sanato.appkit.core.im.ImMessage>>>);
+  public static java.lang.Object history$default(io.sanato.appkit.core.im.ImClient, java.lang.String, io.sanato.appkit.core.im.ImCursor, int, kotlin.coroutines.Continuation, int, java.lang.Object);
+  public abstract java.lang.Object send(io.sanato.appkit.core.im.ImDraft, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImMessage>>);
+  public abstract java.lang.Object retry(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImMessage>>);
+  public abstract java.lang.Object markRead(java.lang.String, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public abstract java.lang.Object setTyping(java.lang.String, boolean, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object update(java.lang.String, io.sanato.appkit.core.im.ImContent, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImMessage>>);
+  public abstract java.lang.Object delete(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public abstract java.lang.Object connect(kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public abstract java.lang.Object resync(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract void close();
+}
+
+
+Compiled from "ImClient.kt"
+public final class io.sanato.appkit.core.im.ImClientContext {
+  public final java.lang.String getDeviceId();
+  public final java.lang.String getUserId();
+  public final io.sanato.appkit.core.im.ImChannel getChannel();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImClientContext(java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImChannel, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImClient.kt"
+public final class io.sanato.appkit.core.im.ImClientContext$Builder {
+  public io.sanato.appkit.core.im.ImClientContext$Builder(java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImChannel);
+  public final io.sanato.appkit.core.im.ImClientContext build();
+}
+
+
+Compiled from "ImTransport.kt"
+public interface io.sanato.appkit.core.im.ImConnectionState {
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImConnectionState$Connected implements io.sanato.appkit.core.im.ImConnectionState {
+  public io.sanato.appkit.core.im.ImConnectionState$Connected(java.lang.String);
+  public final java.lang.String getSessionId();
+  public final java.lang.String component1();
+  public final io.sanato.appkit.core.im.ImConnectionState$Connected copy(java.lang.String);
+  public static io.sanato.appkit.core.im.ImConnectionState$Connected copy$default(io.sanato.appkit.core.im.ImConnectionState$Connected, java.lang.String, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImConnectionState$Connecting implements io.sanato.appkit.core.im.ImConnectionState {
+  public static final io.sanato.appkit.core.im.ImConnectionState$Connecting INSTANCE;
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImConnectionState$Failed implements io.sanato.appkit.core.im.ImConnectionState {
+  public io.sanato.appkit.core.im.ImConnectionState$Failed(io.sanato.appkit.core.im.ImError);
+  public final io.sanato.appkit.core.im.ImError getError();
+  public final io.sanato.appkit.core.im.ImError component1();
+  public final io.sanato.appkit.core.im.ImConnectionState$Failed copy(io.sanato.appkit.core.im.ImError);
+  public static io.sanato.appkit.core.im.ImConnectionState$Failed copy$default(io.sanato.appkit.core.im.ImConnectionState$Failed, io.sanato.appkit.core.im.ImError, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImConnectionState$Reconnecting implements io.sanato.appkit.core.im.ImConnectionState {
+  public io.sanato.appkit.core.im.ImConnectionState$Reconnecting(int, long);
+  public final int getAttempt();
+  public final long getDelayMillis();
+  public final int component1();
+  public final long component2();
+  public final io.sanato.appkit.core.im.ImConnectionState$Reconnecting copy(int, long);
+  public static io.sanato.appkit.core.im.ImConnectionState$Reconnecting copy$default(io.sanato.appkit.core.im.ImConnectionState$Reconnecting, int, long, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImContent.kt"
+public interface io.sanato.appkit.core.im.ImContent {
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$Card implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$Card(java.lang.String);
+  public final java.lang.String getJson();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$File implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$File(java.lang.String, java.lang.String, long, java.lang.String);
+  public final java.lang.String getName();
+  public final java.lang.String getMimeType();
+  public final long getSizeBytes();
+  public final java.lang.String getAttachmentId();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$Location implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$Location(double, double, java.lang.String);
+  public io.sanato.appkit.core.im.ImContent$Location(double, double, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final double getLatitude();
+  public final double getLongitude();
+  public final java.lang.String getLabel();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$Markdown implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$Markdown(java.lang.String);
+  public final java.lang.String getMarkdown();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$Media implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$Media(java.util.List<io.sanato.appkit.core.im.ImMediaItem>, java.lang.String);
+  public io.sanato.appkit.core.im.ImContent$Media(java.util.List, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.util.List<io.sanato.appkit.core.im.ImMediaItem> getItems();
+  public final java.lang.String getCaption();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$Receipt implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$Receipt(java.lang.String, long, io.sanato.appkit.core.im.ImDeliveryStatus);
+  public final java.lang.String getMessageId();
+  public final long getUpToSeq();
+  public final io.sanato.appkit.core.im.ImDeliveryStatus getStatus();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$System implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$System(java.lang.String, java.lang.String);
+  public io.sanato.appkit.core.im.ImContent$System(java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getCode();
+  public final java.lang.String getText();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$Text implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$Text(java.lang.String);
+  public final java.lang.String getText();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContent$Unsupported implements io.sanato.appkit.core.im.ImContent {
+  public io.sanato.appkit.core.im.ImContent$Unsupported(java.lang.String, java.lang.String);
+  public final java.lang.String getChannelType();
+  public final java.lang.String getRawJson();
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContentCodec {
+  public static final io.sanato.appkit.core.im.ImContentCodec INSTANCE;
+  public final kotlin.Pair<io.sanato.appkit.core.im.crypto.Ime1ContentType, byte[]> encode(io.sanato.appkit.core.im.ImContent);
+  public final io.sanato.appkit.core.im.ImContent decode(io.sanato.appkit.core.im.crypto.Ime1ContentType, byte[]);
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImContentKt {
+  public static final java.lang.String preview(io.sanato.appkit.core.im.ImContent);
+}
+
+
+Compiled from "ImControl.kt"
+public interface io.sanato.appkit.core.im.ImControlChannel {
+  public static final io.sanato.appkit.core.im.ImControlChannel$Companion Companion;
+  public static final long DEFAULT_TIMEOUT_MILLIS;
+  public abstract java.lang.Object request(io.sanato.appkit.core.im.ImControlFrame, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImControlFrame>>);
+  public static java.lang.Object request$default(io.sanato.appkit.core.im.ImControlChannel, io.sanato.appkit.core.im.ImControlFrame, long, kotlin.coroutines.Continuation, int, java.lang.Object);
+}
+
+
+Compiled from "ImControl.kt"
+public final class io.sanato.appkit.core.im.ImControlChannel$Companion {
+  public static final long DEFAULT_TIMEOUT_MILLIS;
+}
+
+
+Compiled from "ImControl.kt"
+public final class io.sanato.appkit.core.im.ImControlCodec {
+  public static final io.sanato.appkit.core.im.ImControlCodec INSTANCE;
+  public static final java.lang.String TYPE;
+  public final java.lang.String encode(io.sanato.appkit.core.im.ImControlFrame);
+  public final io.sanato.appkit.core.im.ImControlFrame decode(java.lang.String);
+}
+
+
+Compiled from "ImControl.kt"
+public final class io.sanato.appkit.core.im.ImControlFrame {
+  public final io.sanato.appkit.core.im.ImControlOp getOp();
+  public final java.lang.String getDeviceId();
+  public final java.lang.String getTargetDeviceId();
+  public final java.lang.String getNonce();
+  public final long getTs();
+  public final java.util.Map<java.lang.String, java.lang.String> getBody();
+  public final java.lang.String getSig();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImControlFrame(io.sanato.appkit.core.im.ImControlOp, java.lang.String, java.lang.String, java.lang.String, long, java.util.Map, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImControl.kt"
+public final class io.sanato.appkit.core.im.ImControlFrame$Builder {
+  public io.sanato.appkit.core.im.ImControlFrame$Builder(io.sanato.appkit.core.im.ImControlOp, java.lang.String, java.lang.String);
+  public final io.sanato.appkit.core.im.ImControlFrame$Builder setTargetDeviceId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImControlFrame$Builder setTs(long);
+  public final io.sanato.appkit.core.im.ImControlFrame$Builder setBody(java.util.Map<java.lang.String, java.lang.String>);
+  public final io.sanato.appkit.core.im.ImControlFrame$Builder addBody(java.lang.String, java.lang.String);
+  public final io.sanato.appkit.core.im.ImControlFrame$Builder setSignature(java.lang.String);
+  public final io.sanato.appkit.core.im.ImControlFrame build();
+}
+
+
+Compiled from "ImControl.kt"
+public final class io.sanato.appkit.core.im.ImControlOp extends java.lang.Enum<io.sanato.appkit.core.im.ImControlOp> {
+  public static final io.sanato.appkit.core.im.ImControlOp$Companion Companion;
+  public static final io.sanato.appkit.core.im.ImControlOp DeviceRegister;
+  public static final io.sanato.appkit.core.im.ImControlOp DeviceRegistered;
+  public static final io.sanato.appkit.core.im.ImControlOp SessionRequest;
+  public static final io.sanato.appkit.core.im.ImControlOp SessionResponse;
+  public static final io.sanato.appkit.core.im.ImControlOp SessionExpired;
+  public static final io.sanato.appkit.core.im.ImControlOp DeviceRotate;
+  public static final io.sanato.appkit.core.im.ImControlOp DeviceRevoke;
+  public static final io.sanato.appkit.core.im.ImControlOp SyncPull;
+  public static final io.sanato.appkit.core.im.ImControlOp SyncPage;
+  public final java.lang.String getWireValue();
+  public static io.sanato.appkit.core.im.ImControlOp[] values();
+  public static io.sanato.appkit.core.im.ImControlOp valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.ImControlOp> getEntries();
+}
+
+
+Compiled from "ImControl.kt"
+public final class io.sanato.appkit.core.im.ImControlOp$Companion {
+  public final io.sanato.appkit.core.im.ImControlOp fromWire(java.lang.String);
+  public io.sanato.appkit.core.im.ImControlOp$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImConversation.kt"
+public final class io.sanato.appkit.core.im.ImConversation {
+  public final java.lang.String getId();
+  public final java.lang.String getChannelId();
+  public final io.sanato.appkit.core.im.ImConversationKind getKind();
+  public final java.lang.String getTitle();
+  public final java.util.List<java.lang.String> getParticipantIds();
+  public final io.sanato.appkit.core.im.ImMessagePreview getLastMessage();
+  public final int getUnreadCount();
+  public final long getLastSeq();
+  public final io.sanato.appkit.core.im.ImCapabilities getCapabilities();
+  public final long getUpdatedAtMillis();
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImConversation(java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImConversationKind, java.lang.String, java.util.List, io.sanato.appkit.core.im.ImMessagePreview, int, long, io.sanato.appkit.core.im.ImCapabilities, long, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImConversation.kt"
+public final class io.sanato.appkit.core.im.ImConversation$Builder {
+  public io.sanato.appkit.core.im.ImConversation$Builder(java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImCapabilities);
+  public final io.sanato.appkit.core.im.ImConversation$Builder setKind(io.sanato.appkit.core.im.ImConversationKind);
+  public final io.sanato.appkit.core.im.ImConversation$Builder setTitle(java.lang.String);
+  public final io.sanato.appkit.core.im.ImConversation$Builder setParticipantIds(java.util.List<java.lang.String>);
+  public final io.sanato.appkit.core.im.ImConversation$Builder setLastMessage(io.sanato.appkit.core.im.ImMessagePreview);
+  public final io.sanato.appkit.core.im.ImConversation$Builder setUnreadCount(int);
+  public final io.sanato.appkit.core.im.ImConversation$Builder setLastSeq(long);
+  public final io.sanato.appkit.core.im.ImConversation$Builder setUpdatedAtMillis(long);
+  public final io.sanato.appkit.core.im.ImConversation build();
+}
+
+
+Compiled from "Enums.kt"
+public final class io.sanato.appkit.core.im.ImConversationKind extends java.lang.Enum<io.sanato.appkit.core.im.ImConversationKind> {
+  public static final io.sanato.appkit.core.im.ImConversationKind Direct;
+  public static final io.sanato.appkit.core.im.ImConversationKind Group;
+  public static final io.sanato.appkit.core.im.ImConversationKind Thread;
+  public static io.sanato.appkit.core.im.ImConversationKind[] values();
+  public static io.sanato.appkit.core.im.ImConversationKind valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.ImConversationKind> getEntries();
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImConversationQuery {
+  public static final io.sanato.appkit.core.im.ImConversationQuery$Companion Companion;
+  public final java.lang.String getChannelId();
+  public final int getLimit();
+  public io.sanato.appkit.core.im.ImConversationQuery(java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImConversationQuery$Builder {
+  public io.sanato.appkit.core.im.ImConversationQuery$Builder();
+  public final io.sanato.appkit.core.im.ImConversationQuery$Builder setChannelId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImConversationQuery$Builder setLimit(int);
+  public final io.sanato.appkit.core.im.ImConversationQuery build();
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImConversationQuery$Companion {
+  public final io.sanato.appkit.core.im.ImConversationQuery default();
+  public io.sanato.appkit.core.im.ImConversationQuery$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImCursor {
+  public static final io.sanato.appkit.core.im.ImCursor$Companion Companion;
+  public final java.lang.String getValue();
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImCursor(java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImCursor$Companion {
+  public final io.sanato.appkit.core.im.ImCursor of(java.lang.String);
+  public io.sanato.appkit.core.im.ImCursor$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Enums.kt"
+public final class io.sanato.appkit.core.im.ImDeliveryStatus extends java.lang.Enum<io.sanato.appkit.core.im.ImDeliveryStatus> {
+  public static final io.sanato.appkit.core.im.ImDeliveryStatus Draft;
+  public static final io.sanato.appkit.core.im.ImDeliveryStatus Sending;
+  public static final io.sanato.appkit.core.im.ImDeliveryStatus Sent;
+  public static final io.sanato.appkit.core.im.ImDeliveryStatus Delivered;
+  public static final io.sanato.appkit.core.im.ImDeliveryStatus Read;
+  public static final io.sanato.appkit.core.im.ImDeliveryStatus Failed;
+  public static io.sanato.appkit.core.im.ImDeliveryStatus[] values();
+  public static io.sanato.appkit.core.im.ImDeliveryStatus valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.ImDeliveryStatus> getEntries();
+}
+
+
+Compiled from "Enums.kt"
+public final class io.sanato.appkit.core.im.ImDirection extends java.lang.Enum<io.sanato.appkit.core.im.ImDirection> {
+  public static final io.sanato.appkit.core.im.ImDirection Incoming;
+  public static final io.sanato.appkit.core.im.ImDirection Outgoing;
+  public static io.sanato.appkit.core.im.ImDirection[] values();
+  public static io.sanato.appkit.core.im.ImDirection valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.ImDirection> getEntries();
+}
+
+
+Compiled from "ImDraft.kt"
+public final class io.sanato.appkit.core.im.ImDraft {
+  public final java.lang.String getClientMessageId();
+  public final java.lang.String getConversationId();
+  public final io.sanato.appkit.core.im.ImContent getContent();
+  public final long getSentAtMillis();
+  public final java.lang.String getReplyTo();
+  public final java.lang.String getThreadId();
+  public final java.lang.String getEditTargetMessageId();
+  public final int getEditVersion();
+  public final java.lang.String getAttachmentManifestHash();
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImDraft(java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImContent, long, java.lang.String, java.lang.String, java.lang.String, int, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImDraft.kt"
+public final class io.sanato.appkit.core.im.ImDraft$Builder {
+  public io.sanato.appkit.core.im.ImDraft$Builder(java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImContent, long);
+  public final io.sanato.appkit.core.im.ImDraft$Builder setReplyTo(java.lang.String);
+  public final io.sanato.appkit.core.im.ImDraft$Builder setThreadId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImDraft$Builder setEditTarget(java.lang.String, int);
+  public final io.sanato.appkit.core.im.ImDraft$Builder setAttachmentManifestHash(java.lang.String);
+  public final io.sanato.appkit.core.im.ImDraft build();
+}
+
+
+Compiled from "ImEnvelope.kt"
+public final class io.sanato.appkit.core.im.ImEnvelope {
+  public final int getVersion();
+  public final io.sanato.appkit.core.im.EnvelopeDirection getDirection();
+  public final java.lang.String getId();
+  public final java.lang.String getConversationId();
+  public final java.lang.String getClientMessageId();
+  public final java.lang.String getFromUserId();
+  public final java.lang.String getFromDeviceId();
+  public final java.lang.String getToDeviceId();
+  public final io.sanato.appkit.core.im.ImOrigin getOrigin();
+  public final long getSeq();
+  public final long getSyncSeq();
+  public final long getClientSentAtMillis();
+  public final long getServerTs();
+  public final java.lang.String getContentType();
+  public final java.lang.String getReplyTo();
+  public final java.lang.String getThreadId();
+  public final java.lang.String getEditTargetId();
+  public final int getEditVersion();
+  public final java.lang.String getAttachmentManifestHash();
+  public final byte[] getSealed();
+  public final io.sanato.appkit.core.im.crypto.Ime1Direction getWrapDirection();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImEnvelope(int, io.sanato.appkit.core.im.EnvelopeDirection, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImOrigin, long, long, long, long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.String, byte[], kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImEnvelope.kt"
+public final class io.sanato.appkit.core.im.ImEnvelope$Builder {
+  public io.sanato.appkit.core.im.ImEnvelope$Builder(java.lang.String, java.lang.String, byte[]);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setDirection(io.sanato.appkit.core.im.EnvelopeDirection);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setFrom(java.lang.String, java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setToDeviceId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setOrigin(io.sanato.appkit.core.im.ImOrigin);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setSeq(long);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setSyncSeq(long);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setClientSentAtMillis(long);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setServerTs(long);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setContentType(java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setReplyTo(java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setThreadId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setEditTargetId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setEditVersion(int);
+  public final io.sanato.appkit.core.im.ImEnvelope$Builder setAttachmentManifestHash(java.lang.String);
+  public final io.sanato.appkit.core.im.ImEnvelope build();
+}
+
+
+Compiled from "ImEnvelopeCodec.kt"
+public final class io.sanato.appkit.core.im.ImEnvelopeCodec {
+  public static final io.sanato.appkit.core.im.ImEnvelopeCodec INSTANCE;
+  public final java.lang.String encode(io.sanato.appkit.core.im.ImEnvelope);
+  public final io.sanato.appkit.core.im.ImEnvelope decode(java.lang.String);
+}
+
+
+Compiled from "ImError.kt"
+public abstract class io.sanato.appkit.core.im.ImError extends java.lang.Exception {
+  public io.sanato.appkit.core.im.ImError(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getCodeName();
+  public final boolean getRetryable();
+  public io.sanato.appkit.core.im.ImError(java.lang.String, java.lang.Throwable, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$ChannelUnavailable extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$ChannelUnavailable(java.lang.String, java.lang.String);
+  public final java.lang.String getChannelId();
+  public final java.lang.String getReason();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$Conflict extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$Conflict(java.lang.String);
+  public final java.lang.String getServerMessageId();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$ContentTooLarge extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$ContentTooLarge(long, long);
+  public final long getMaxBytes();
+  public final long getActualBytes();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$Crypto extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$Crypto(java.lang.String, java.lang.Throwable);
+  public io.sanato.appkit.core.im.ImError$Crypto(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getReason();
+  public java.lang.String toString();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$DeviceRevoked extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$DeviceRevoked(java.lang.String);
+  public final java.lang.String getDeviceId();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$Network extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$Network(java.lang.Throwable);
+  public io.sanato.appkit.core.im.ImError$Network(java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.im.ImError$Network();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$NotAuthenticated extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$NotAuthenticated(java.lang.Throwable);
+  public io.sanato.appkit.core.im.ImError$NotAuthenticated(java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.im.ImError$NotAuthenticated();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$NotFound extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$NotFound(java.lang.String);
+  public final java.lang.String getWhat();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$Protocol extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$Protocol(java.lang.String, java.lang.String);
+  public io.sanato.appkit.core.im.ImError$Protocol(java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getCode();
+  public final java.lang.String getDetail();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$RateLimited extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$RateLimited(long);
+  public final long getRetryAfterMillis();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$SessionExpired extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$SessionExpired(java.lang.String);
+  public final java.lang.String getSessionId();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$Unknown extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$Unknown(java.lang.Throwable);
+  public io.sanato.appkit.core.im.ImError$Unknown(java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.im.ImError$Unknown();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImError$UnsupportedContent extends io.sanato.appkit.core.im.ImError {
+  public io.sanato.appkit.core.im.ImError$UnsupportedContent(java.lang.String, java.lang.String);
+  public final java.lang.String getChannelId();
+  public final java.lang.String getContentType();
+}
+
+
+Compiled from "ImError.kt"
+public final class io.sanato.appkit.core.im.ImErrorKt {
+  public static final io.sanato.appkit.core.im.ImError asImError(java.lang.Throwable);
+}
+
+
+Compiled from "ImEvent.kt"
+public interface io.sanato.appkit.core.im.ImEvent {
+}
+
+
+Compiled from "ImEvent.kt"
+public final class io.sanato.appkit.core.im.ImEvent$ChannelStatus implements io.sanato.appkit.core.im.ImEvent {
+  public io.sanato.appkit.core.im.ImEvent$ChannelStatus(java.lang.String, java.lang.String, java.lang.Long);
+  public io.sanato.appkit.core.im.ImEvent$ChannelStatus(java.lang.String, java.lang.String, java.lang.Long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getChannelId();
+  public final java.lang.String getStatus();
+  public final java.lang.Long getRetryAfterMillis();
+}
+
+
+Compiled from "ImEvent.kt"
+public final class io.sanato.appkit.core.im.ImEvent$GapDetected implements io.sanato.appkit.core.im.ImEvent {
+  public io.sanato.appkit.core.im.ImEvent$GapDetected(java.lang.String, long, long);
+  public final java.lang.String getConversationId();
+  public final long getExpectedSyncSeq();
+  public final long getReceivedSyncSeq();
+}
+
+
+Compiled from "ImEvent.kt"
+public final class io.sanato.appkit.core.im.ImEvent$MessageDeleted implements io.sanato.appkit.core.im.ImEvent {
+  public io.sanato.appkit.core.im.ImEvent$MessageDeleted(java.lang.String, java.lang.String);
+  public final java.lang.String getConversationId();
+  public final java.lang.String getMessageId();
+}
+
+
+Compiled from "ImEvent.kt"
+public final class io.sanato.appkit.core.im.ImEvent$MessageReceived implements io.sanato.appkit.core.im.ImEvent {
+  public io.sanato.appkit.core.im.ImEvent$MessageReceived(io.sanato.appkit.core.im.ImMessage);
+  public final io.sanato.appkit.core.im.ImMessage getMessage();
+}
+
+
+Compiled from "ImEvent.kt"
+public final class io.sanato.appkit.core.im.ImEvent$MessageUpdated implements io.sanato.appkit.core.im.ImEvent {
+  public io.sanato.appkit.core.im.ImEvent$MessageUpdated(io.sanato.appkit.core.im.ImMessage);
+  public final io.sanato.appkit.core.im.ImMessage getMessage();
+}
+
+
+Compiled from "ImEvent.kt"
+public final class io.sanato.appkit.core.im.ImEvent$Typing implements io.sanato.appkit.core.im.ImEvent {
+  public io.sanato.appkit.core.im.ImEvent$Typing(java.lang.String, java.lang.String, boolean);
+  public final java.lang.String getConversationId();
+  public final java.lang.String getUserId();
+  public final boolean getTyping();
+}
+
+
+Compiled from "ImEvent.kt"
+public final class io.sanato.appkit.core.im.ImEvent$Warning implements io.sanato.appkit.core.im.ImEvent {
+  public io.sanato.appkit.core.im.ImEvent$Warning(io.sanato.appkit.core.im.ImError);
+  public final io.sanato.appkit.core.im.ImError getError();
+}
+
+
+Compiled from "ImHandshake.kt"
+public final class io.sanato.appkit.core.im.ImHandshake {
+  public static final int NONCE_LENGTH;
+  public static final java.lang.String KEY_AGREEMENT_ECDH;
+  public static final java.lang.String KEY_AGREEMENT_RSA;
+  public static final long MAX_CLOCK_SKEW_MILLIS;
+  public io.sanato.appkit.core.im.ImHandshake(io.sanato.appkit.core.im.ImControlChannel, io.sanato.appkit.core.im.crypto.ImDeviceKeyStore, io.sanato.appkit.core.im.ImServerTrust, kotlin.jvm.functions.Function0<java.lang.Long>, kotlin.jvm.functions.Function1<? super java.lang.Integer, byte[]>);
+  public io.sanato.appkit.core.im.ImHandshake(io.sanato.appkit.core.im.ImControlChannel, io.sanato.appkit.core.im.crypto.ImDeviceKeyStore, io.sanato.appkit.core.im.ImServerTrust, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.Object register(java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImSession>>);
+  public final java.lang.Object establish(java.lang.String, int, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImSession>>);
+  public static java.lang.Object establish$default(io.sanato.appkit.core.im.ImHandshake, java.lang.String, int, kotlin.coroutines.Continuation, int, java.lang.Object);
+}
+
+
+Compiled from "ImHandshake.kt"
+public final class io.sanato.appkit.core.im.ImHandshake$B64 {
+  public static final io.sanato.appkit.core.im.ImHandshake$B64 INSTANCE;
+  public final java.lang.String enc(byte[]);
+  public final byte[] dec(java.lang.String);
+}
+
+
+Compiled from "ImHandshake.kt"
+final class io.sanato.appkit.core.im.ImHandshake$Companion {
+  public io.sanato.appkit.core.im.ImHandshake$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImIds.kt"
+public final class io.sanato.appkit.core.im.ImIds {
+  public static final io.sanato.appkit.core.im.ImIds INSTANCE;
+  public final java.lang.String ulid(long);
+  public static java.lang.String ulid$default(io.sanato.appkit.core.im.ImIds, long, int, java.lang.Object);
+  public final java.lang.String clientMessageId(long);
+  public static java.lang.String clientMessageId$default(io.sanato.appkit.core.im.ImIds, long, int, java.lang.Object);
+  public final java.lang.String localMessageId(long);
+  public static java.lang.String localMessageId$default(io.sanato.appkit.core.im.ImIds, long, int, java.lang.Object);
+}
+
+
+Compiled from "ImLogger.kt"
+public interface io.sanato.appkit.core.im.ImLogger {
+  public abstract void info(java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
+  public static void info$default(io.sanato.appkit.core.im.ImLogger, java.lang.String, java.util.Map, int, java.lang.Object);
+  public abstract void warn(java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
+  public static void warn$default(io.sanato.appkit.core.im.ImLogger, java.lang.String, java.util.Map, int, java.lang.Object);
+  public abstract void error(java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
+  public static void error$default(io.sanato.appkit.core.im.ImLogger, java.lang.String, java.util.Map, int, java.lang.Object);
+}
+
+
+Compiled from "ImLogger.kt"
+public final class io.sanato.appkit.core.im.ImLogger$None implements io.sanato.appkit.core.im.ImLogger {
+  public static final io.sanato.appkit.core.im.ImLogger$None INSTANCE;
+  public void info(java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
+  public void warn(java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
+  public void error(java.lang.String, java.util.Map<java.lang.String, java.lang.String>);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImMediaItem {
+  public final java.lang.String getAttachmentId();
+  public final java.lang.String getName();
+  public final java.lang.String getMimeType();
+  public final long getSizeBytes();
+  public final java.lang.Integer getWidth();
+  public final java.lang.Integer getHeight();
+  public final java.lang.Long getDurationMillis();
+  public io.sanato.appkit.core.im.ImMediaItem(java.lang.String, java.lang.String, java.lang.String, long, java.lang.Integer, java.lang.Integer, java.lang.Long, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImContent.kt"
+public final class io.sanato.appkit.core.im.ImMediaItem$Builder {
+  public io.sanato.appkit.core.im.ImMediaItem$Builder(java.lang.String, java.lang.String, java.lang.String, long);
+  public final io.sanato.appkit.core.im.ImMediaItem$Builder setWidth(java.lang.Integer);
+  public final io.sanato.appkit.core.im.ImMediaItem$Builder setHeight(java.lang.Integer);
+  public final io.sanato.appkit.core.im.ImMediaItem$Builder setDurationMillis(java.lang.Long);
+  public final io.sanato.appkit.core.im.ImMediaItem build();
+}
+
+
+Compiled from "ImMessage.kt"
+public final class io.sanato.appkit.core.im.ImMessage {
+  public static final io.sanato.appkit.core.im.ImMessage$Companion Companion;
+  public static final long UNKNOWN_SEQ;
+  public final java.lang.String getId();
+  public final java.lang.String getClientMessageId();
+  public final java.lang.String getConversationId();
+  public final long getSeq();
+  public final io.sanato.appkit.core.im.ImSender getSender();
+  public final io.sanato.appkit.core.im.ImDirection getDirection();
+  public final io.sanato.appkit.core.im.ImContent getContent();
+  public final io.sanato.appkit.core.im.ImDeliveryStatus getStatus();
+  public final long getSentAtMillis();
+  public final java.lang.Long getEditedAtMillis();
+  public final java.lang.Long getDeletedAtMillis();
+  public final java.lang.String getReplyTo();
+  public final java.lang.String getThreadId();
+  public final io.sanato.appkit.core.im.ImChannelRef getChannelRef();
+  public final int getEditVersion();
+  public final java.lang.String getAttachmentManifestHash();
+  public final boolean isDeleted();
+  public final boolean isEdited();
+  public final io.sanato.appkit.core.im.ImMessage copy(io.sanato.appkit.core.im.ImDeliveryStatus, long, io.sanato.appkit.core.im.ImContent, java.lang.Long, java.lang.Long, java.lang.String, int, java.lang.String);
+  public static io.sanato.appkit.core.im.ImMessage copy$default(io.sanato.appkit.core.im.ImMessage, io.sanato.appkit.core.im.ImDeliveryStatus, long, io.sanato.appkit.core.im.ImContent, java.lang.Long, java.lang.Long, java.lang.String, int, java.lang.String, int, java.lang.Object);
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImMessage(java.lang.String, java.lang.String, java.lang.String, long, io.sanato.appkit.core.im.ImSender, io.sanato.appkit.core.im.ImDirection, io.sanato.appkit.core.im.ImContent, io.sanato.appkit.core.im.ImDeliveryStatus, long, java.lang.Long, java.lang.Long, java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImChannelRef, int, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImMessage.kt"
+public final class io.sanato.appkit.core.im.ImMessage$Builder {
+  public io.sanato.appkit.core.im.ImMessage$Builder(java.lang.String, java.lang.String, java.lang.String, io.sanato.appkit.core.im.ImSender, io.sanato.appkit.core.im.ImContent);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setSeq(long);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setDirection(io.sanato.appkit.core.im.ImDirection);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setStatus(io.sanato.appkit.core.im.ImDeliveryStatus);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setSentAtMillis(long);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setEditedAtMillis(java.lang.Long);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setDeletedAtMillis(java.lang.Long);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setReplyTo(java.lang.String);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setThreadId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setChannelRef(io.sanato.appkit.core.im.ImChannelRef);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setEditVersion(int);
+  public final io.sanato.appkit.core.im.ImMessage$Builder setAttachmentManifestHash(java.lang.String);
+  public final io.sanato.appkit.core.im.ImMessage build();
+}
+
+
+Compiled from "ImMessage.kt"
+public final class io.sanato.appkit.core.im.ImMessage$Companion {
+  public io.sanato.appkit.core.im.ImMessage$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImMessage.kt"
+public final class io.sanato.appkit.core.im.ImMessagePreview {
+  public final java.lang.String getMessageId();
+  public final java.lang.String getSenderUserId();
+  public final java.lang.String getPreview();
+  public final long getSentAtMillis();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImMessagePreview(java.lang.String, java.lang.String, java.lang.String, long, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImMessage.kt"
+public final class io.sanato.appkit.core.im.ImMessagePreview$Builder {
+  public io.sanato.appkit.core.im.ImMessagePreview$Builder(java.lang.String, java.lang.String, java.lang.String, long);
+  public final io.sanato.appkit.core.im.ImMessagePreview build();
+}
+
+
+Compiled from "Enums.kt"
+public final class io.sanato.appkit.core.im.ImOrigin extends java.lang.Enum<io.sanato.appkit.core.im.ImOrigin> {
+  public static final io.sanato.appkit.core.im.ImOrigin Client;
+  public static final io.sanato.appkit.core.im.ImOrigin Server;
+  public static io.sanato.appkit.core.im.ImOrigin[] values();
+  public static io.sanato.appkit.core.im.ImOrigin valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.ImOrigin> getEntries();
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImPage<T> {
+  public static final io.sanato.appkit.core.im.ImPage$Companion Companion;
+  public final java.util.List<T> getItems();
+  public final io.sanato.appkit.core.im.ImCursor getNext();
+  public final boolean getHasMore();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImPage(java.util.List, io.sanato.appkit.core.im.ImCursor, boolean, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImPaging.kt"
+public final class io.sanato.appkit.core.im.ImPage$Companion {
+  public final <T> io.sanato.appkit.core.im.ImPage<T> of(java.util.List<? extends T>, io.sanato.appkit.core.im.ImCursor);
+  public static io.sanato.appkit.core.im.ImPage of$default(io.sanato.appkit.core.im.ImPage$Companion, java.util.List, io.sanato.appkit.core.im.ImCursor, int, java.lang.Object);
+  public io.sanato.appkit.core.im.ImPage$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImRetryPolicy.kt"
+public final class io.sanato.appkit.core.im.ImRetryPolicy {
+  public static final io.sanato.appkit.core.im.ImRetryPolicy$Companion Companion;
+  public final int getMaxAttempts();
+  public final long getInitialDelayMillis();
+  public final long getMaxDelayMillis();
+  public final double getJitterRatio();
+  public final long getIdlePollMillis();
+  public final long delayFor(int);
+  public io.sanato.appkit.core.im.ImRetryPolicy(int, long, long, double, long, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImRetryPolicy.kt"
+public final class io.sanato.appkit.core.im.ImRetryPolicy$Builder {
+  public io.sanato.appkit.core.im.ImRetryPolicy$Builder();
+  public final io.sanato.appkit.core.im.ImRetryPolicy$Builder setMaxAttempts(int);
+  public final io.sanato.appkit.core.im.ImRetryPolicy$Builder setInitialDelayMillis(long);
+  public final io.sanato.appkit.core.im.ImRetryPolicy$Builder setMaxDelayMillis(long);
+  public final io.sanato.appkit.core.im.ImRetryPolicy$Builder setJitterRatio(double);
+  public final io.sanato.appkit.core.im.ImRetryPolicy$Builder setIdlePollMillis(long);
+  public final io.sanato.appkit.core.im.ImRetryPolicy build();
+}
+
+
+Compiled from "ImRetryPolicy.kt"
+public final class io.sanato.appkit.core.im.ImRetryPolicy$Companion {
+  public final io.sanato.appkit.core.im.ImRetryPolicy default();
+  public io.sanato.appkit.core.im.ImRetryPolicy$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImSealer.kt"
+public interface io.sanato.appkit.core.im.ImSealer {
+  public abstract byte[] seal(byte[], io.sanato.appkit.core.im.crypto.Ime1Routing, io.sanato.appkit.core.im.ImSession, io.sanato.appkit.core.im.crypto.Ime1Direction);
+  public abstract byte[] open(byte[], io.sanato.appkit.core.im.crypto.Ime1Routing, io.sanato.appkit.core.im.ImSession, io.sanato.appkit.core.im.crypto.Ime1Direction);
+}
+
+
+Compiled from "ImSender.kt"
+public final class io.sanato.appkit.core.im.ImSender {
+  public final java.lang.String getUserId();
+  public final java.lang.String getDeviceId();
+  public final java.lang.String getDisplayName();
+  public final java.lang.String getAvatarUrl();
+  public final boolean isExternal();
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImSender(java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImSender.kt"
+public final class io.sanato.appkit.core.im.ImSender$Builder {
+  public io.sanato.appkit.core.im.ImSender$Builder(java.lang.String);
+  public final io.sanato.appkit.core.im.ImSender$Builder setDeviceId(java.lang.String);
+  public final io.sanato.appkit.core.im.ImSender$Builder setDisplayName(java.lang.String);
+  public final io.sanato.appkit.core.im.ImSender$Builder setAvatarUrl(java.lang.String);
+  public final io.sanato.appkit.core.im.ImSender$Builder setExternal(boolean);
+  public final io.sanato.appkit.core.im.ImSender build();
+}
+
+
+Compiled from "ImSession.kt"
+public final class io.sanato.appkit.core.im.ImServerTrust {
+  public static final io.sanato.appkit.core.im.ImServerTrust$Companion Companion;
+  public final java.lang.String getCurrentKeyId();
+  public final byte[] publicKeyFor(java.lang.String);
+  public final boolean verify(java.lang.String, byte[], byte[]);
+  public java.lang.String toString();
+  public io.sanato.appkit.core.im.ImServerTrust(java.lang.String, java.util.Map, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImSession.kt"
+public final class io.sanato.appkit.core.im.ImServerTrust$Builder {
+  public io.sanato.appkit.core.im.ImServerTrust$Builder(java.lang.String, byte[]);
+  public final io.sanato.appkit.core.im.ImServerTrust$Builder addKey(java.lang.String, byte[]);
+  public final io.sanato.appkit.core.im.ImServerTrust build();
+}
+
+
+Compiled from "ImSession.kt"
+public final class io.sanato.appkit.core.im.ImServerTrust$Companion {
+  public final io.sanato.appkit.core.im.ImServerTrust pinned(java.lang.String, byte[]);
+  public io.sanato.appkit.core.im.ImServerTrust$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImSession.kt"
+public final class io.sanato.appkit.core.im.ImSession {
+  public static final io.sanato.appkit.core.im.ImSession$Companion Companion;
+  public static final long DEFAULT_SKEW_MILLIS;
+  public io.sanato.appkit.core.im.ImSession(java.lang.String, java.lang.String, int, java.lang.String, long, io.sanato.appkit.core.im.crypto.Ime1SessionKeys);
+  public final java.lang.String getDeviceId();
+  public final java.lang.String getSessionId();
+  public final int getDskId();
+  public final java.lang.String getServerKeyId();
+  public final long getExpiresAtMillis();
+  public final io.sanato.appkit.core.im.crypto.Ime1SessionKeys getKeys();
+  public final boolean isExpired(long, long);
+  public static boolean isExpired$default(io.sanato.appkit.core.im.ImSession, long, long, int, java.lang.Object);
+  public final void zeroize();
+  public java.lang.String toString();
+}
+
+
+Compiled from "ImSession.kt"
+public final class io.sanato.appkit.core.im.ImSession$Companion {
+  public io.sanato.appkit.core.im.ImSession$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImSessionCoordinator.kt"
+public final class io.sanato.appkit.core.im.ImSessionCoordinator {
+  public io.sanato.appkit.core.im.ImSessionCoordinator(io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSessionProvider, kotlinx.coroutines.CoroutineScope, io.sanato.appkit.core.im.ImLogger);
+  public io.sanato.appkit.core.im.ImSessionCoordinator(io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSessionProvider, kotlinx.coroutines.CoroutineScope, io.sanato.appkit.core.im.ImLogger, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final long getEpoch();
+  public final java.lang.Object drainAndClear(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "ImSessionProvider.kt"
+public interface io.sanato.appkit.core.im.ImSessionProvider {
+  public abstract java.lang.Object session(boolean, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImSession>>);
+  public static java.lang.Object session$default(io.sanato.appkit.core.im.ImSessionProvider, boolean, kotlin.coroutines.Continuation, int, java.lang.Object);
+  public abstract java.lang.Object invalidate(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "ImStore.kt"
+public interface io.sanato.appkit.core.im.ImStore {
+  public abstract java.lang.Object upsertConversations(java.util.List<io.sanato.appkit.core.im.ImConversation>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object conversations(kotlin.coroutines.Continuation<? super java.util.List<io.sanato.appkit.core.im.ImConversation>>);
+  public abstract java.lang.Object conversation(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.im.ImConversation>);
+  public abstract java.lang.Object upsertMessages(java.util.List<io.sanato.appkit.core.im.ImMessage>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object messages(java.lang.String, java.lang.Long, int, kotlin.coroutines.Continuation<? super java.util.List<io.sanato.appkit.core.im.ImMessage>>);
+  public abstract java.lang.Object messageByClientId(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.im.ImMessage>);
+  public abstract java.lang.Object messageById(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.im.ImMessage>);
+  public abstract java.lang.Object lastSyncSeq(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.Long>);
+  public abstract java.lang.Object contiguousSyncSeq(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.Long>);
+  public abstract java.lang.Object setContiguousSyncSeq(java.lang.String, long, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object enqueue(io.sanato.appkit.core.im.ImDraft, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object pendingOutbox(int, kotlin.coroutines.Continuation<? super java.util.List<io.sanato.appkit.core.im.ImDraft>>);
+  public abstract java.lang.Object markSending(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object markSent(java.lang.String, io.sanato.appkit.core.im.ImMessage, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object markFailed(java.lang.String, io.sanato.appkit.core.im.ImError, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object failedOutbox(kotlin.coroutines.Continuation<? super java.util.List<? extends kotlin.Pair<io.sanato.appkit.core.im.ImDraft, ? extends io.sanato.appkit.core.im.ImError>>>);
+  public abstract java.lang.Object removeDraft(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object clear(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "ImTransport.kt"
+public interface io.sanato.appkit.core.im.ImTransport {
+  public abstract kotlinx.coroutines.flow.StateFlow<io.sanato.appkit.core.im.ImTransportState> getState();
+  public abstract kotlinx.coroutines.flow.Flow<io.sanato.appkit.core.im.ImEnvelope> getIncoming();
+  public abstract java.lang.Object send(io.sanato.appkit.core.im.ImEnvelope, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public default java.lang.Object ack(java.lang.String, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public static java.lang.Object ack$suspendImpl(io.sanato.appkit.core.im.ImTransport, java.lang.String, long, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<kotlin.Unit>>);
+  public abstract java.lang.Object connect(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public abstract java.lang.Object close(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+
+Compiled from "ImTransport.kt"
+public interface io.sanato.appkit.core.im.ImTransportState {
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImTransportState$Connected implements io.sanato.appkit.core.im.ImTransportState {
+  public static final io.sanato.appkit.core.im.ImTransportState$Connected INSTANCE;
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImTransportState$Connecting implements io.sanato.appkit.core.im.ImTransportState {
+  public static final io.sanato.appkit.core.im.ImTransportState$Connecting INSTANCE;
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImTransportState$Failed implements io.sanato.appkit.core.im.ImTransportState {
+  public io.sanato.appkit.core.im.ImTransportState$Failed(io.sanato.appkit.core.im.ImError);
+  public final io.sanato.appkit.core.im.ImError getError();
+  public final io.sanato.appkit.core.im.ImError component1();
+  public final io.sanato.appkit.core.im.ImTransportState$Failed copy(io.sanato.appkit.core.im.ImError);
+  public static io.sanato.appkit.core.im.ImTransportState$Failed copy$default(io.sanato.appkit.core.im.ImTransportState$Failed, io.sanato.appkit.core.im.ImError, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImTransportState$Idle implements io.sanato.appkit.core.im.ImTransportState {
+  public static final io.sanato.appkit.core.im.ImTransportState$Idle INSTANCE;
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImTransport.kt"
+public final class io.sanato.appkit.core.im.ImTransportState$Reconnecting implements io.sanato.appkit.core.im.ImTransportState {
+  public io.sanato.appkit.core.im.ImTransportState$Reconnecting(int, long, java.lang.Throwable);
+  public final int getAttempt();
+  public final long getDelayMillis();
+  public final java.lang.Throwable getCause();
+  public final int component1();
+  public final long component2();
+  public final java.lang.Throwable component3();
+  public final io.sanato.appkit.core.im.ImTransportState$Reconnecting copy(int, long, java.lang.Throwable);
+  public static io.sanato.appkit.core.im.ImTransportState$Reconnecting copy$default(io.sanato.appkit.core.im.ImTransportState$Reconnecting, int, long, java.lang.Throwable, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+
+
+Compiled from "ImSealer.kt"
+public final class io.sanato.appkit.core.im.Ime1Sealer implements io.sanato.appkit.core.im.ImSealer {
+  public io.sanato.appkit.core.im.Ime1Sealer(io.sanato.appkit.core.im.crypto.Ime1Codec);
+  public io.sanato.appkit.core.im.Ime1Sealer(io.sanato.appkit.core.im.crypto.Ime1Codec, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public byte[] seal(byte[], io.sanato.appkit.core.im.crypto.Ime1Routing, io.sanato.appkit.core.im.ImSession, io.sanato.appkit.core.im.crypto.Ime1Direction);
+  public byte[] open(byte[], io.sanato.appkit.core.im.crypto.Ime1Routing, io.sanato.appkit.core.im.ImSession, io.sanato.appkit.core.im.crypto.Ime1Direction);
+  public io.sanato.appkit.core.im.Ime1Sealer();
+}
+
+
+Compiled from "InMemoryImStore.kt"
+public final class io.sanato.appkit.core.im.InMemoryImStore implements io.sanato.appkit.core.im.ImStore {
+  public io.sanato.appkit.core.im.InMemoryImStore();
+  public java.lang.Object upsertConversations(java.util.List<io.sanato.appkit.core.im.ImConversation>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object conversations(kotlin.coroutines.Continuation<? super java.util.List<io.sanato.appkit.core.im.ImConversation>>);
+  public java.lang.Object conversation(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.im.ImConversation>);
+  public java.lang.Object upsertMessages(java.util.List<io.sanato.appkit.core.im.ImMessage>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object messages(java.lang.String, java.lang.Long, int, kotlin.coroutines.Continuation<? super java.util.List<io.sanato.appkit.core.im.ImMessage>>);
+  public java.lang.Object messageByClientId(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.im.ImMessage>);
+  public java.lang.Object messageById(java.lang.String, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.im.ImMessage>);
+  public java.lang.Object lastSyncSeq(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.Long>);
+  public java.lang.Object contiguousSyncSeq(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.Long>);
+  public java.lang.Object setContiguousSyncSeq(java.lang.String, long, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object enqueue(io.sanato.appkit.core.im.ImDraft, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object pendingOutbox(int, kotlin.coroutines.Continuation<? super java.util.List<io.sanato.appkit.core.im.ImDraft>>);
+  public java.lang.Object markSending(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object markSent(java.lang.String, io.sanato.appkit.core.im.ImMessage, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object markFailed(java.lang.String, io.sanato.appkit.core.im.ImError, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object failedOutbox(kotlin.coroutines.Continuation<? super java.util.List<? extends kotlin.Pair<io.sanato.appkit.core.im.ImDraft, ? extends io.sanato.appkit.core.im.ImError>>>);
+  public java.lang.Object removeDraft(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public java.lang.Object clear(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public final java.lang.Object failedDraft(java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Pair<io.sanato.appkit.core.im.ImDraft, ? extends io.sanato.appkit.core.im.ImError>>);
+}
+
+
+Compiled from "ImSessionProvider.kt"
+public final class io.sanato.appkit.core.im.MutableImSessionProvider implements io.sanato.appkit.core.im.ImSessionProvider {
+  public io.sanato.appkit.core.im.MutableImSessionProvider(kotlin.jvm.functions.Function2<? super java.lang.Boolean, ? super kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImSession>>, ? extends java.lang.Object>, kotlin.jvm.functions.Function0<java.lang.Long>);
+  public io.sanato.appkit.core.im.MutableImSessionProvider(kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.Object session(boolean, kotlin.coroutines.Continuation<? super io.sanato.appkit.core.common.AppResult<io.sanato.appkit.core.im.ImSession>>);
+  public java.lang.Object invalidate(kotlin.coroutines.Continuation<? super kotlin.Unit>);
+}
+
+

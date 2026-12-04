@@ -1,0 +1,22 @@
+Compiled from "ImErrorMapping.kt"
+public final class io.sanato.appkit.im.hilt.ImErrorMappingKt {
+  public static final io.sanato.appkit.core.net.AppError toAppError(io.sanato.appkit.core.im.ImError);
+}
+
+
+Compiled from "ImModule.kt"
+public final class io.sanato.appkit.im.hilt.ImModule {
+  public static final io.sanato.appkit.im.hilt.ImModule INSTANCE;
+  public final io.sanato.appkit.core.im.ImStore provideImStore();
+  public final io.sanato.appkit.core.im.ImSealer provideImSealer();
+  public final io.sanato.appkit.core.im.ImLogger provideImLogger();
+  public final io.sanato.appkit.core.im.ImClient provideImClient(io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSealer, io.sanato.appkit.core.im.ImSessionProvider, io.sanato.appkit.core.im.ImClientContext, kotlinx.coroutines.CoroutineScope, io.sanato.appkit.core.im.ImLogger);
+  public final io.sanato.appkit.core.im.ImSessionCoordinator provideImSessionCoordinator(io.sanato.appkit.core.im.ImTransport, io.sanato.appkit.core.im.ImStore, io.sanato.appkit.core.im.ImSessionProvider, kotlinx.coroutines.CoroutineScope, io.sanato.appkit.core.im.ImLogger);
+}
+
+
+Compiled from "ImScope.kt"
+public interface io.sanato.appkit.im.hilt.ImScope extends java.lang.annotation.Annotation {
+}
+
+

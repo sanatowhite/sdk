@@ -60,4 +60,10 @@ dependencies {
     implementation("com.github.sanatowhite.sdk:core-net")
     implementation("com.github.sanatowhite.sdk:core-telemetry")
     implementation("com.github.sanatowhite.sdk:core-auth")
+    // IM：引擎 + 加密带 + 两条承载。全部 compose-free，且公开签名里不出现
+    // OkHttp/Firebase 类型——这个 app 故意不声明 okhttp，能编译就证明 ABI 没漏。
+    implementation("com.github.sanatowhite.sdk:core-im-crypto")
+    implementation("com.github.sanatowhite.sdk:core-im")
+    implementation("com.github.sanatowhite.sdk:im-transport-slack")
+    implementation("com.github.sanatowhite.sdk:im-transport-firebase")
 }

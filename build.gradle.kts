@@ -102,6 +102,13 @@ val sdkModules =
         ":downloadkit",
         ":downloadkit-hilt",
         ":safemodekit",
+        // IM：契约/引擎 + 信封加密带 + 两条无域名承载 + Hilt 装配。
+        // 见 docs/im-sdk-architecture.md §3 与 verifyModuleGraph 的依赖白名单。
+        ":core-im-crypto",
+        ":core-im",
+        ":im-transport-slack",
+        ":im-transport-firebase",
+        ":im-hilt",
         ":sdk-bom",
     )
 
@@ -289,6 +296,24 @@ tasks.register("verifyModuleGraph") {
                 // a precedent for every future *kit module to start pulling in :core-net.
                 ":downloadkit" to setOf(":core-net"),
                 ":downloadkit-hilt" to setOf(":downloadkit", ":core-net", ":core-common"),
+                // ── IM：同样的分层纪律 ──
+                // :core-im-crypto 是 Tier 0（零内部/零三方运行时依赖）：IME1 容器、
+                // HKDF、AES-GCM、DIK/SIK 签名与 ECDH 全部只用 JDK/CryptoKit 原语。
+                // ⚠️ 它【不】apply 任何 convention plugin 吗? 不——它是可发布的普通
+                // Android library，套 sanato.android.library.published + api.check；
+                // 零三方依赖靠 dependencies {} 为空来保证，不是靠不套插件。
+                ":core-im-crypto" to emptySet<String>(),
+                // :core-im 是 Tier 1：契约 + 引擎 + outbox/dedupe/sync。它依赖
+                // :core-im-crypto 拿默认的 IME1 sealer/握手实现（加密带在它下面，
+                // 见 docs/im-sdk-architecture.md §2 的分层图）；除这两个之外零粘合。
+                ":core-im" to setOf(":core-common", ":core-im-crypto"),
+                // Tier 3 承载：只搬 ImEnvelope，明文/crypto 都不碰。OkHttp 走
+                // implementation（公开构造器不出现 OkHttpClient/Retrofit 类型）。
+                ":im-transport-slack" to setOf(":core-im", ":core-net"),
+                ":im-transport-firebase" to setOf(":core-im", ":core-net"),
+                // Tier 3 装配：提供 ImClient/ImStore/ImSealer；刻意不认识任何 transport
+                // （宿主 @Binds 选），也刻意不依赖 :core-auth（避免三向桥，见 §9.2）。
+                ":im-hilt" to setOf(":core-im", ":core-im-crypto", ":core-net", ":core-common"),
                 // ── 其余 ──
                 ":debug-tools" to setOf(":core-telemetry"),
                 ":updatechecker" to emptySet<String>(),

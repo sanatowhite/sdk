@@ -1,0 +1,337 @@
+Compiled from "AesGcm.kt"
+public final class io.sanato.appkit.core.im.crypto.AesGcm {
+  public static final io.sanato.appkit.core.im.crypto.AesGcm INSTANCE;
+  public final byte[] seal(byte[], byte[], byte[], byte[]);
+  public final byte[] open(byte[], byte[], byte[], byte[], java.lang.String);
+}
+
+
+Compiled from "Hkdf.kt"
+public final class io.sanato.appkit.core.im.crypto.Hkdf {
+  public static final io.sanato.appkit.core.im.crypto.Hkdf INSTANCE;
+  public final byte[] deriveSha256(byte[], byte[], byte[], int);
+}
+
+
+Compiled from "ImCryptoError.kt"
+public abstract class io.sanato.appkit.core.im.crypto.ImCryptoError extends java.lang.Exception {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.sanato.appkit.core.im.crypto.ImCryptoError(java.lang.String, java.lang.Throwable, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$AadMismatch extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$AadMismatch(java.lang.String, java.lang.String, java.lang.String);
+  public final java.lang.String getField();
+  public final java.lang.String getOuter();
+  public final java.lang.String getSealed();
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$AuthenticationFailed extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$AuthenticationFailed(java.lang.String, java.lang.Throwable);
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$AuthenticationFailed(java.lang.String, java.lang.Throwable, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getPart();
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$ContentTooLarge extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$ContentTooLarge(int, int);
+  public final int getActualBytes();
+  public final int getMaxBytes();
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$HeaderCorrupted extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$HeaderCorrupted(java.lang.String);
+  public final java.lang.String getReason();
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$InvalidKey extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$InvalidKey(java.lang.String, int);
+  public final java.lang.String getField();
+  public final int getActualBytes();
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$Truncated extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$Truncated(java.lang.String, int, int);
+  public final java.lang.String getPart();
+  public final int getExpected();
+  public final int getActual();
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$UnsupportedAlgorithm extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$UnsupportedAlgorithm(java.lang.String, int);
+  public final java.lang.String getField();
+  public final int getValue();
+}
+
+
+Compiled from "ImCryptoError.kt"
+public final class io.sanato.appkit.core.im.crypto.ImCryptoError$UnsupportedFeature extends io.sanato.appkit.core.im.crypto.ImCryptoError {
+  public io.sanato.appkit.core.im.crypto.ImCryptoError$UnsupportedFeature(java.lang.String);
+  public final java.lang.String getFeature();
+}
+
+
+Compiled from "ImDeviceKeyStore.kt"
+public interface io.sanato.appkit.core.im.crypto.ImDeviceKeyStore {
+  public abstract byte[] publicKey();
+  public default byte[] rsaWrapPublicKey();
+  public abstract byte[] sign(byte[]);
+  public default byte[] keyAgreement(byte[]);
+  public default byte[] unwrapRsa(byte[]);
+}
+
+
+Compiled from "Ime1Codec.kt"
+public final class io.sanato.appkit.core.im.crypto.ImSecureRandom {
+  public static final io.sanato.appkit.core.im.crypto.ImSecureRandom INSTANCE;
+  public final byte[] bytes(int);
+}
+
+
+Compiled from "Ime1Aad.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Aad {
+  public static final io.sanato.appkit.core.im.crypto.Ime1Aad INSTANCE;
+  public final byte[] content(io.sanato.appkit.core.im.crypto.Ime1Routing, io.sanato.appkit.core.im.crypto.Ime1ContentType, int, int);
+  public static byte[] content$default(io.sanato.appkit.core.im.crypto.Ime1Aad, io.sanato.appkit.core.im.crypto.Ime1Routing, io.sanato.appkit.core.im.crypto.Ime1ContentType, int, int, int, java.lang.Object);
+  public final byte[] wrap(int, io.sanato.appkit.core.im.crypto.Ime1Direction, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int);
+  public static byte[] wrap$default(io.sanato.appkit.core.im.crypto.Ime1Aad, int, io.sanato.appkit.core.im.crypto.Ime1Direction, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, int, java.lang.Object);
+}
+
+
+Compiled from "Ime1Codec.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Codec {
+  public static final io.sanato.appkit.core.im.crypto.Ime1Codec$Companion Companion;
+  public static final int CEK_LENGTH;
+  public static final int DEFAULT_MAX_ENVELOPE_BYTES;
+  public io.sanato.appkit.core.im.crypto.Ime1Codec(kotlin.jvm.functions.Function1<? super java.lang.Integer, byte[]>, int);
+  public io.sanato.appkit.core.im.crypto.Ime1Codec(kotlin.jvm.functions.Function1, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final io.sanato.appkit.core.im.crypto.Ime1Header parseHeader(byte[]);
+  public final byte[] seal(byte[], io.sanato.appkit.core.im.crypto.Ime1Routing, byte[], io.sanato.appkit.core.im.crypto.Ime1Direction, java.lang.String, int, java.lang.String);
+  public final byte[] open(byte[], io.sanato.appkit.core.im.crypto.Ime1Routing, byte[], io.sanato.appkit.core.im.crypto.Ime1Direction, java.lang.String, java.lang.String);
+  public io.sanato.appkit.core.im.crypto.Ime1Codec();
+}
+
+
+Compiled from "Ime1Codec.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Codec$Companion {
+  public io.sanato.appkit.core.im.crypto.Ime1Codec$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Ime1ContentType.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1ContentType extends java.lang.Enum<io.sanato.appkit.core.im.crypto.Ime1ContentType> {
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType$Companion Companion;
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType TEXT;
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType MARKDOWN;
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType MEDIA_MANIFEST;
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType FILE_MANIFEST;
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType CARD_JSON;
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType RECEIPT;
+  public static final io.sanato.appkit.core.im.crypto.Ime1ContentType SYSTEM;
+  public final int getWireValue();
+  public final java.lang.String getWireName();
+  public static io.sanato.appkit.core.im.crypto.Ime1ContentType[] values();
+  public static io.sanato.appkit.core.im.crypto.Ime1ContentType valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.crypto.Ime1ContentType> getEntries();
+}
+
+
+Compiled from "Ime1ContentType.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1ContentType$Companion {
+  public final io.sanato.appkit.core.im.crypto.Ime1ContentType fromWire(int);
+  public final io.sanato.appkit.core.im.crypto.Ime1ContentType fromWireName(java.lang.String);
+  public io.sanato.appkit.core.im.crypto.Ime1ContentType$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Ime1Direction.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Direction extends java.lang.Enum<io.sanato.appkit.core.im.crypto.Ime1Direction> {
+  public static final io.sanato.appkit.core.im.crypto.Ime1Direction C2S;
+  public static final io.sanato.appkit.core.im.crypto.Ime1Direction S2C;
+  public final int getWireValue();
+  public static io.sanato.appkit.core.im.crypto.Ime1Direction[] values();
+  public static io.sanato.appkit.core.im.crypto.Ime1Direction valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<io.sanato.appkit.core.im.crypto.Ime1Direction> getEntries();
+}
+
+
+Compiled from "Ime1EphemeralKey.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1EphemeralKey {
+  public static final io.sanato.appkit.core.im.crypto.Ime1EphemeralKey$Companion Companion;
+  public final byte[] publicKey();
+  public final byte[] agree(byte[]);
+  public final void destroy();
+  public io.sanato.appkit.core.im.crypto.Ime1EphemeralKey(java.security.KeyPair, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Ime1EphemeralKey.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1EphemeralKey$Companion {
+  public final io.sanato.appkit.core.im.crypto.Ime1EphemeralKey generate();
+  public io.sanato.appkit.core.im.crypto.Ime1EphemeralKey$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Ime1Header.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Header {
+  public static final io.sanato.appkit.core.im.crypto.Ime1Header$Companion Companion;
+  public static final int MAGIC;
+  public static final int FORMAT_VERSION;
+  public static final int CONTENT_CIPHER_AES_256_GCM;
+  public static final int KEY_WRAP_CIPHER_AES_256_GCM;
+  public static final int KDF_HKDF_SHA256;
+  public static final int CONTENT_NONCE_LENGTH;
+  public static final int WRAPPED_KEY_LENGTH;
+  public static final int CONTENT_TAG_LENGTH;
+  public static final int HEADER_LENGTH;
+  public static final int MIN_PREFIX_LENGTH;
+  public static final int MAX_HEADER_LENGTH;
+  public static final int FLAG_COMPRESSED;
+  public static final int FLAG_ATTACHMENT;
+  public static final int FLAG_EDIT;
+  public static final int FLAG_ORIGIN;
+  public final int getFormatVersion();
+  public final int getContentCipher();
+  public final int getKeyWrapCipher();
+  public final int getKdf();
+  public final int getHeaderLength();
+  public final io.sanato.appkit.core.im.crypto.Ime1ContentType getContentType();
+  public final int getFlags();
+  public final int getDskId();
+  public final int getNonceLength();
+  public final int getWrappedKeyLength();
+  public final int getPayloadLength();
+  public final byte[] getContentNonce();
+  public final byte[] getWrappedKey();
+  public final boolean getOrigin();
+  public final boolean isEdit();
+  public final boolean getHasAttachment();
+  public final int getTotalLength();
+  public final io.sanato.appkit.core.im.crypto.Ime1Header copyWithDskId$core_im_crypto(int);
+  public io.sanato.appkit.core.im.crypto.Ime1Header(int, int, int, int, int, io.sanato.appkit.core.im.crypto.Ime1ContentType, int, int, int, int, int, byte[], byte[], kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Ime1Header.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Header$Companion {
+  public final io.sanato.appkit.core.im.crypto.Ime1Header parse(byte[]);
+  public final byte[] encode$core_im_crypto(io.sanato.appkit.core.im.crypto.Ime1ContentType, int, int, byte[], byte[], int, int);
+  public static byte[] encode$core_im_crypto$default(io.sanato.appkit.core.im.crypto.Ime1Header$Companion, io.sanato.appkit.core.im.crypto.Ime1ContentType, int, int, byte[], byte[], int, int, int, java.lang.Object);
+  public io.sanato.appkit.core.im.crypto.Ime1Header$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Ime1Transcript.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1KeySchedule {
+  public static final io.sanato.appkit.core.im.crypto.Ime1KeySchedule INSTANCE;
+  public final io.sanato.appkit.core.im.crypto.Ime1SessionKeys derive(byte[], byte[], java.lang.String, java.lang.String, int);
+}
+
+
+Compiled from "Ime1Lp.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Lp {
+  public static final io.sanato.appkit.core.im.crypto.Ime1Lp INSTANCE;
+  public final byte[] u8(int);
+  public final byte[] u32(int);
+  public final byte[] u64(long);
+  public final byte[] lpUtf8(java.lang.String);
+  public final byte[] lpBytes(byte[]);
+  public final byte[] lp(java.lang.String);
+  public final byte[] prefixed(byte[]);
+}
+
+
+Compiled from "Ime1Routing.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Routing {
+  public final java.lang.String getConversationId();
+  public final java.lang.String getClientMessageId();
+  public final java.lang.String getSenderUserId();
+  public final java.lang.String getSenderDeviceId();
+  public final long getClientSentAtMillis();
+  public final io.sanato.appkit.core.im.crypto.Ime1ContentType getContentType();
+  public final boolean getOrigin();
+  public final java.lang.String getReplyToMessageId();
+  public final java.lang.String getThreadId();
+  public final java.lang.String getEditTargetMessageId();
+  public final int getEditVersion();
+  public final java.lang.String getAttachmentManifestHash();
+  public final int getFlagsBits();
+  public io.sanato.appkit.core.im.crypto.Ime1Routing(java.lang.String, java.lang.String, java.lang.String, java.lang.String, long, io.sanato.appkit.core.im.crypto.Ime1ContentType, boolean, java.lang.String, java.lang.String, java.lang.String, int, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "Ime1Routing.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Routing$Builder {
+  public io.sanato.appkit.core.im.crypto.Ime1Routing$Builder(java.lang.String, java.lang.String, java.lang.String, long);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setSenderDeviceId(java.lang.String);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setContentType(io.sanato.appkit.core.im.crypto.Ime1ContentType);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setOrigin(boolean);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setReplyToMessageId(java.lang.String);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setThreadId(java.lang.String);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setEditTargetMessageId(java.lang.String);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setEditVersion(int);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing$Builder setAttachmentManifestHash(java.lang.String);
+  public final io.sanato.appkit.core.im.crypto.Ime1Routing build();
+}
+
+
+Compiled from "Ime1SessionKeys.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1SessionKeys {
+  public io.sanato.appkit.core.im.crypto.Ime1SessionKeys(byte[], byte[]);
+  public final byte[] getC2s();
+  public final byte[] getS2c();
+  public final void zeroize();
+  public java.lang.String toString();
+}
+
+
+Compiled from "Ime1Signature.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Signature {
+  public static final io.sanato.appkit.core.im.crypto.Ime1Signature INSTANCE;
+  public final boolean verify(byte[], byte[], byte[]);
+}
+
+
+Compiled from "Ime1Transcript.kt"
+public final class io.sanato.appkit.core.im.crypto.Ime1Transcript {
+  public static final io.sanato.appkit.core.im.crypto.Ime1Transcript INSTANCE;
+  public final byte[] sessionRequest(java.lang.String, java.lang.String, byte[], byte[], java.lang.String, long);
+  public final byte[] sessionResponse(java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, byte[], byte[], byte[], byte[], byte[], long, long);
+  public final byte[] deviceRegistered(java.lang.String, java.lang.String, byte[], long);
+  public final byte[] enroll(java.lang.String, byte[], java.lang.String, byte[], long);
+}
+
+
+Compiled from "InMemoryImDeviceKeyStore.kt"
+public final class io.sanato.appkit.core.im.crypto.InMemoryImDeviceKeyStore implements io.sanato.appkit.core.im.crypto.ImDeviceKeyStore {
+  public static final io.sanato.appkit.core.im.crypto.InMemoryImDeviceKeyStore$Companion Companion;
+  public byte[] publicKey();
+  public byte[] rsaWrapPublicKey();
+  public byte[] sign(byte[]);
+  public byte[] keyAgreement(byte[]);
+  public byte[] unwrapRsa(byte[]);
+  public io.sanato.appkit.core.im.crypto.InMemoryImDeviceKeyStore(java.security.KeyPair, java.security.KeyPair, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+
+Compiled from "InMemoryImDeviceKeyStore.kt"
+public final class io.sanato.appkit.core.im.crypto.InMemoryImDeviceKeyStore$Companion {
+  public final io.sanato.appkit.core.im.crypto.InMemoryImDeviceKeyStore generate();
+  public final byte[] wrapRsa(byte[], byte[]);
+  public io.sanato.appkit.core.im.crypto.InMemoryImDeviceKeyStore$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+
+

@@ -535,3 +535,30 @@ iOS 侧**现在没有**任何 vendor-backed target，也**没有**在 `Package.s
   不受影响。
 
 - **`AppKitNet` 的认证拦截器 / HTTP 侧 token 注入点**：现在是 `HTTPRequestInterceptor` 接缝 + Tier 3 桥 `AppKitAuthNetBridge`，401 单飞刷新 + 只重放一次。测试分布：`AppKitAuthNetBridgeTests` 10 个（401→刷新→重放成功、刷新失败透出、非 `AuthError` 刷新失败归一化、10 并发只刷 1 次、同 token 不重放、调用点 header 不被覆盖、未登录发裸请求、`AuthHeader` 解析 2 个、WS 适配器 1 个）、`AppKitNetTests/HTTPRequestInterceptorTests` 7 个（装饰生效、401 只重放一次、拦截器错误不分类、无拦截器不重试、两套预算独立、factory 下发给两个 client）、`AppKitNetTelemetryBridgeTests` 4 个（字段逐个映射、`nil` 状态保留、不判 `isEnabled`、可顶 `NoOpTelemetry`）。语义差异见上面第 1–4、7 条。
+
+## IM 模块（Android 已落地，iOS 是明确的覆盖缺口）
+
+Android 侧的 `:core-im-crypto` / `:core-im` / `:im-transport-slack` / `:im-transport-firebase` / `:im-hilt`
+已经落地（见 `docs/im-sdk-architecture.md` §0.4 的实现状态表）。iOS 侧**当前没有对应 target**，这是刻意的：
+
+| Android | iOS | 状态 |
+|---|---|---|
+| `:core-im-crypto`（`IME1`/HKDF/DSK） | 未来 `AppKitIMCrypto` | ❌ 未实现 |
+| `:core-im`（引擎/outbox/dedupe） | 未来 `AppKitIM` | ❌ 未实现 |
+| `:im-transport-slack` | 未来 `AppKitIMTransportSlack` | ❌ 未实现 |
+| `:im-transport-firebase` | 未来 `AppKitIMTransportFirebase` | ❌ 未实现（**只能走 REST+SSE 的 RTDB**，Firestore 的 gRPC `Listen` 在无 SDK 前提下做不到） |
+| `:im-hilt` | 不需要 | iOS 没有 DI 框架，组合根在 `docs/examples/ios/` |
+
+**为什么现在不补**：
+
+1. `Package.swift` 目前 `dependencies: []`（ADR 0017 的零三方依赖取向）。Firebase iOS SDK 会破坏它，
+   而 RTDB 的 REST+SSE 路径**不需要任何依赖**——所以 `AppKitIMTransportFirebase` 是可以做的，只是还没做。
+2. `IME1` 是跨端字节契约，不是"另一边也要实现才有意义"的装饰：fixtures 已经在 `core-im-crypto/fixtures/`，
+   任何一端的 writer 改动都会让 Android 测试变红。iOS 落地时必须读同一份 fixtures
+   （`tools/check-module-graph.swift` 的规则不变：新增库 target 必须带 `<module>/ios/README.md`）。
+3. 把 iOS 加进本期的成本是"重写一遍 outbox/握手 + 全套 fixtures 测试"，不是"加几个文件"。在 Android 侧
+   的真实端到端闭环（需要服务端）验证之前补 iOS，等于把两个未验证的实现同时铺开。
+
+**接缝已经为 iOS 留好**：`:core-im` 的公开 API 只出现 `ByteArray` 与自有类型，`ImTransport`/`ImStore`/
+`ImSealer`/`ImSessionProvider` 四个接缝在 Swift 侧都能一对一映射成 protocol；`ImError` 是独立层级，
+不往 `AppError` 里塞子类——这与 `AppKitAuthNetBridge` 的形状一致。
