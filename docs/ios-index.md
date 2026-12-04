@@ -122,6 +122,7 @@ Android 侧 `:core-im-crypto` / `:core-im` / `:im-transport-slack` / `:im-transp
   `<module>/ios/README.md`——`tools/check-module-graph.swift` 会红。
 
 在 IM 的 Android 端到端闭环（需要服务端）验证之前不要补 iOS：那等于同时铺开两个未验证的实现。
+iOS 侧的契约清单、目标命名与移植验收见 [`im-usage-ios.md`](im-usage-ios.md)。
 
 ## 写文档的规矩（改这些文档时）
 

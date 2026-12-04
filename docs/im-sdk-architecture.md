@@ -120,6 +120,11 @@
 
 ### 0.4 实现状态（2026-12-04，P2 骨架已落地，Android 侧）
 
+**接入文档（使用方从这里开始）**：[`im-usage-android.md`](im-usage-android.md)（Android 宿主）、
+[`im-usage-server.md`](im-usage-server.md)（服务端契约与实施清单）、
+[`im-usage-ios.md`](im-usage-ios.md)（iOS 现状与移植清单）、
+[`im-extraction.md`](im-extraction.md)（模块隔离边界与拆分步骤）。
+
 **已实现（本仓库，Android，可编译 + 单测全绿）：**
 
 | 模块 | 内容 | 测试 |

@@ -63,6 +63,10 @@ Consequences worth knowing before you touch a path:
 - Adding a module means touching three hand-written lists: `settings.gradle.kts`'s
   `publishableModules`, `build.gradle.kts`'s `sdkModules`, and `tools/bootstrap.sh`'s
   `PUBLISHED_MODULES`. `verifySdkModuleList` compares them; don't let them drift.
+- **IM 是自成一棵子树**：`core-im*` / `im-transport-*` / `im-hilt` 只互相依赖，对外只用到
+  `AppResult`/`map`/`AppError`/`HttpClientFactory` 四个符号；隔离边界、拆分独立仓库的步骤见
+  `docs/im-extraction.md`，面向宿主的接入文档见 `docs/im-usage-android.md` /
+  `docs/im-usage-server.md` / `docs/im-usage-ios.md`。
 
 ## Commands
 

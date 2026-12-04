@@ -53,6 +53,10 @@ Then see:
 - **`TEMPLATE.md`** — post-fork checklist, a per-capability removal guide, a 15-minute recipe for adding Room, and what to expect from AGP 10.
 - **`docs/adr/`** — why the build is shaped the way it is (AGP 9 built-in Kotlin, the SDK-publishing architecture, the module topology, the `api()`/`implementation` judgment rule). iOS 侧另见 ADR 0016/0017。
 - **`docs/ios-index.md`** — iOS 的模块文档索引（每个 target 的契约在 `<module>/ios/README.md`，机检齐全）；宿主手册是 `docs/ios-usage.md`，架构与差异清单是 `docs/ios-architecture.md`。
+- **IM 接入** — [`docs/im-usage-android.md`](docs/im-usage-android.md)（Android 宿主，逐条可抄）、
+  [`docs/im-usage-server.md`](docs/im-usage-server.md)（服务端契约与实施清单）、
+  [`docs/im-usage-ios.md`](docs/im-usage-ios.md)（iOS 现状：未实现，契约与移植清单）、
+  [`docs/im-extraction.md`](docs/im-extraction.md)（模块隔离边界与拆分独立仓库的步骤）。
 
 ## I just want one (or a few) capabilities
 
