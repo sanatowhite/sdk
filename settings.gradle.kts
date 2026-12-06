@@ -122,6 +122,7 @@ val publishableModules =
         "im-transport-slack",
         "im-transport-feishu",
         "im-transport-firebase",
+        "im-transport-relay",
         "im-hilt",
         "sdk-bom",
     )
