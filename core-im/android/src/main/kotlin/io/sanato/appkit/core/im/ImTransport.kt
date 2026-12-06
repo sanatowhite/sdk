@@ -41,6 +41,20 @@ public interface ImTransport {
         contiguousSyncSeq: Long,
     ): AppResult<Unit> = AppResult.Success(Unit)
 
+    /**
+     * Discards the carrier's read position so the next poll starts from "now".
+     *
+     * Called when the device re-handshakes and gets a new `dskId`: everything older is sealed for a
+     * session whose keys are gone, so re-reading it can only produce undecryptable envelopes — on
+     * Slack that meant every cold start re-read the whole channel and surfaced a crypto error, and
+     * the transport's own cursor never advanced past the dead messages. Whatever the device missed
+     * while offline comes back re-wrapped for the current session from the server's sync.
+     *
+     * Defaulted: position-based transports (Slack) implement it, request/response ones (relay) do not
+     * need it.
+     */
+    public fun resetCursor() {}
+
     public suspend fun connect()
 
     public suspend fun close()

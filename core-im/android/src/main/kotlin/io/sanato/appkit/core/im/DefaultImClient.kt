@@ -83,6 +83,10 @@ public class DefaultImClient(
     private var workerScope = CoroutineScope(scope.coroutineContext + job + ioDispatcher)
 
     private val connectionState = MutableStateFlow<ImConnectionState>(ImConnectionState.Connecting)
+
+    /** The dskId the current transport cursor belongs to; null before the first connect. */
+    @Volatile
+    private var lastConnectedDskId: Int? = null
     private val eventFlow =
         MutableSharedFlow<ImEvent>(replay = 0, extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val channelsState = MutableStateFlow(listOf(context.channel))
@@ -240,6 +244,11 @@ public class DefaultImClient(
     }
 
     override suspend fun connect(): AppResult<Unit> {
+        // A handshake can hand out a new dskId at any time (cold start, rotation). Once that happens
+        // the carrier's read position points at envelopes sealed for keys we no longer hold, so it is
+        // reset before the receive loop starts — otherwise every launch re-reads the channel and
+        // reports a crypto error on perfectly healthy traffic.
+        val lastDskId = lastConnectedDskId
         val session =
             when (val result = sessions.session()) {
                 is AppResult.Success -> {
@@ -251,6 +260,11 @@ public class DefaultImClient(
                     return result
                 }
             }
+        if (lastDskId != null && lastDskId != session.dskId) {
+            logger.info("im_transport_cursor_reset", mapOf("previous_dsk_id" to lastDskId.toString(), "dsk_id" to session.dskId.toString()))
+            transport.resetCursor()
+        }
+        lastConnectedDskId = session.dskId
         ensureWorkers()
         transport.connect()
         reloadAll()

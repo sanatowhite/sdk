@@ -169,7 +169,7 @@ public class FeishuTransport(
     }
 
     /** Drops the poll position so the next poll re-reads the chat from the start. */
-    public fun resetCursor() {
+    override fun resetCursor() {
         lastCreateTimeSeconds = null
         synchronized(seenMessageIds) { seenMessageIds.clear() }
     }

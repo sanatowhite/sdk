@@ -159,8 +159,8 @@ public class SlackTransport(
         stateFlow.value = ImTransportState.Idle
     }
 
-    /** Drops the poll position so the next poll re-reads from the channel start. */
-    public fun resetCursor() {
+    /** Drops the poll position so the next poll starts from "now" (see `ImTransport.resetCursor`). */
+    override fun resetCursor() {
         lastTs = null
         synchronized(seenTs) { seenTs.clear() }
     }
