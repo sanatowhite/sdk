@@ -446,6 +446,22 @@ public class DefaultImClient(
                     return null
                 }
             }
+        // An envelope sealed for a session we no longer hold can never be opened: the DSK that
+        // wrapped its CEK was zeroized when the session was retired (a cold start always retires the
+        // previous one). This is the normal case after an app restart, because the Slack channel
+        // still holds the whole history and the transport re-reads it from the start.
+        //
+        // Reporting it as a crypto failure is wrong twice over: nothing is broken, and the user sees
+        // "crypto error: authentication failed" on a channel that is working. The authoritative copy
+        // is re-wrapped for the *current* DSK by the hub on the next sync, so the correct action is
+        // to skip this envelope and let that copy arrive.
+        if (dskId != session.dskId) {
+            logger.debug(
+                "im_skip_retired_session_envelope",
+                mapOf("cid" to envelope.conversationId, "dsk_id" to dskId.toString(), "active_dsk_id" to session.dskId.toString()),
+            )
+            return null
+        }
         try {
             return sealer.open(envelope.sealed, routing, session, Ime1Direction.S2C)
         } catch (e: ImError) {
@@ -527,6 +543,14 @@ public class DefaultImClient(
         var gap: Pair<Long, Long>? = null
         watermarkMutex.withLock {
             val current = store.contiguousSyncSeq(conversationId)
+            // No watermark yet means this is the first message after a cold start. The carrier
+            // keeps the whole history in the channel while the device only sees what was re-wrapped
+            // for its current session, so "the first syncSeq I see is 14" is normal, not a gap.
+            // Reporting it made every launch show "同步缺口，正在补拉" on a healthy channel.
+            if (current == 0L) {
+                store.setContiguousSyncSeq(conversationId, syncSeq)
+                return
+            }
             if (syncSeq <= current) return
             val buffered = bufferedSyncSeqs.getOrPut(conversationId) { HashSet() }
             if (syncSeq == current + 1) {

@@ -10,6 +10,17 @@ package io.sanato.appkit.core.im
  * from tempting a caller into concatenating a payload into an event name.
  */
 public interface ImLogger {
+    /**
+     * Verbose diagnostics. Has a default body so adding it did not break existing hosts: the events
+     * that use it (an envelope skipped because its session was retired) are expected noise on every
+     * cold start and must not be logged at a level anyone reads.
+     */
+    public fun debug(
+        event: String,
+        fields: Map<String, String> = emptyMap(),
+    ) {
+    }
+
     public fun info(
         event: String,
         fields: Map<String, String> = emptyMap(),
