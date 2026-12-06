@@ -52,7 +52,8 @@ public class Ime1EphemeralKey private constructor(
         val kp = keyPair
         check(!destroyed && kp != null) { "ephemeral key was already destroyed" }
         return try {
-            val peer = peerPublicKey(peerPublicKeySpki) ?: return null
+            val params = (kp.private as java.security.interfaces.ECPrivateKey).params
+            val peer = peerPublicKey(peerPublicKeySpki, params) ?: return null
             javax.crypto.KeyAgreement.getInstance("ECDH").run {
                 init(kp.private)
                 doPhase(peer, true)
@@ -68,17 +69,18 @@ public class Ime1EphemeralKey private constructor(
      * material and test vectors are SPKI DER. Guessing wrong here shows up as a bogus shared
      * secret, not an exception, so both are tried explicitly.
      */
-    private fun peerPublicKey(raw: ByteArray): java.security.PublicKey? {
-        val factory = java.security.KeyFactory.getInstance("EC")
+    private fun peerPublicKey(
+        raw: ByteArray,
+        params: java.security.spec.ECParameterSpec,
+    ): java.security.PublicKey? {
+        val factory = ecKeyFactory()
         runCatching { factory.generatePublic(java.security.spec.X509EncodedKeySpec(raw)) }
             .getOrNull()
             ?.let { return it }
         if (raw.size != 65 || raw[0] != 0x04.toByte()) return null
-        val params =
-            java.security.AlgorithmParameters
-                .getInstance("EC")
-                .apply { init(java.security.spec.ECGenParameterSpec("secp256r1")) }
-                .getParameterSpec(java.security.spec.ECParameterSpec::class.java)
+        // Curve parameters come from our own private key rather than AlgorithmParameters: the
+        // latter needs a provider round-trip that Android does not guarantee on every device,
+        // and a failure there is indistinguishable from a bad peer key.
         val point =
             java.security.spec.ECPoint(
                 java.math.BigInteger(1, raw.copyOfRange(1, 33)),
@@ -105,7 +107,24 @@ public class Ime1EphemeralKey private constructor(
         keyPair = null
     }
 
+
+    /**
+     * A software `KeyFactory` for EC.
+     *
+     * `KeyFactory.getInstance("EC")` can resolve to the **AndroidKeyStore** provider, whose SPI
+     * refuses `X509EncodedKeySpec` / `ECPublicKeySpec` with "To generate a key pair in Android
+     * Keystore, use KeyPairGenerator initialized with KeyGenParameterSpec". A peer's public key is
+     * not hardware-backed, so the software providers are tried by name first.
+     */
+    private fun ecKeyFactory(): java.security.KeyFactory =
+        SOFTWARE_EC_PROVIDERS
+            .firstNotNullOfOrNull { name -> runCatching { java.security.KeyFactory.getInstance("EC", name) }.getOrNull() }
+            ?: java.security.KeyFactory.getInstance("EC")
+
     public companion object {
+        /** Provider names that expose a software EC `KeyFactory`, most specific first. */
+        private val SOFTWARE_EC_PROVIDERS = listOf("AndroidOpenSSL", "BC", "Conscrypt", "SunEC")
+
         public fun generate(): Ime1EphemeralKey =
             Ime1EphemeralKey(
                 KeyPairGenerator
