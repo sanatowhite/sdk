@@ -33,6 +33,15 @@ public interface ImStore {
 
     public suspend fun messageById(messageId: String): ImMessage?
 
+    /**
+     * Re-keys everything stored under [from] as [to].
+     *
+     * Exists for one migration: the conversation id used to encode the carrier (`slack:team:chan`),
+     * and became `dm:<hostId>:<deviceId>`. Without this, an upgraded install would show an empty
+     * conversation — the messages are still on disk, just under the old key.
+     */
+    public suspend fun migrateConversation(from: String, to: String) {}
+
     public suspend fun lastSyncSeq(conversationId: String): Long
 
     /** Highest *contiguous* sync sequence actually persisted — what may be acked. */
