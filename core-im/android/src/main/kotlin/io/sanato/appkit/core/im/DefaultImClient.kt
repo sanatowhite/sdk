@@ -389,6 +389,14 @@ public class DefaultImClient(
         if (!isCurrentEpoch(capturedEpoch)) return
 
         val content = ImContentCodec.decode(type, plaintext)
+
+        // A receipt is not a message: it says "the hub accepted the one you sent". Showing it in the
+        // conversation would be noise, and storing it would put it in history forever.
+        if (content is ImContent.Receipt) {
+            markDelivered(content, envelope)
+            return
+        }
+
         val isDelete = content is ImContent.System && content.code == DELETE_EVENT
 
         if (isDelete) {
@@ -497,6 +505,29 @@ public class DefaultImClient(
             emit(ImEvent.Warning(e))
             return null
         }
+    }
+
+    /**
+     * Flips the local row to `Delivered` when the hub confirms it stored the message.
+     *
+     * `Receipt.messageId` carries the **client** message id: that is the only id the sender knew when
+     * it wrote the message, and it is what the local row is keyed by.
+     */
+    private suspend fun markDelivered(receipt: ImContent.Receipt, envelope: ImEnvelope) {
+        val target = store.messageByClientId(receipt.messageId)
+        if (target == null) {
+            advanceWatermark(envelope.conversationId, envelope.syncSeq)
+            return
+        }
+        if (target.status == ImDeliveryStatus.Delivered || target.status == ImDeliveryStatus.Read) {
+            advanceWatermark(envelope.conversationId, envelope.syncSeq)
+            return
+        }
+        val updated = target.copy(status = ImDeliveryStatus.Delivered)
+        store.upsertMessages(listOf(updated))
+        reload(updated.conversationId)
+        emit(ImEvent.MessageUpdated(updated))
+        advanceWatermark(envelope.conversationId, envelope.syncSeq)
     }
 
     private suspend fun handleEdit(
@@ -704,6 +735,8 @@ public class DefaultImClient(
                 .setEditTargetId(draft.editTargetMessageId)
                 .setEditVersion(draft.editVersion)
                 .setAttachmentManifestHash(draft.attachmentManifestHash)
+                // Only a create needs a receipt: an edit already implies the original was accepted.
+                .setWantReceipt(draft.editTargetMessageId == null)
                 .build()
         return transport.send(envelope)
     }

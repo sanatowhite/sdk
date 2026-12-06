@@ -54,6 +54,7 @@ public object ImEnvelopeCodec {
             put("edit_version", envelope.editVersion)
             envelope.attachmentManifestHash?.let { put("attachment_manifest_hash", it) }
             put("sealed", ImBase64.encode(envelope.sealed))
+            if (envelope.wantReceipt) put("want_receipt", true)
         }.toString()
 
     public fun decode(text: String): ImEnvelope? {
@@ -85,6 +86,7 @@ public object ImEnvelopeCodec {
                 .setEditTargetId(obj.str("edit_target_id"))
                 .setEditVersion(obj["edit_version"]?.jsonPrimitive?.intOrNull ?: 0)
                 .setAttachmentManifestHash(obj.str("attachment_manifest_hash"))
+                .setWantReceipt(obj["want_receipt"]?.jsonPrimitive?.contentOrNull == "true")
                 .build()
         }.getOrNull()
     }

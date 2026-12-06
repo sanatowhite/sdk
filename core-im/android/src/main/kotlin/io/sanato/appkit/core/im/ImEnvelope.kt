@@ -36,6 +36,13 @@ public class ImEnvelope private constructor(
     public val editVersion: Int,
     public val attachmentManifestHash: String?,
     public val sealed: ByteArray,
+    /**
+     * Ask the hub to confirm acceptance with a `receipt` message.
+     *
+     * Outside the AAD on purpose: it is a delivery hint, not content. Clients that do not set it keep
+     * the plain "one message in, one row out" behaviour, which is what every non-UI caller wants.
+     */
+    public val wantReceipt: Boolean = false,
 ) {
     /** The direction of the CEK wrap, derived from [direction] — not a separate field. */
     public val wrapDirection: Ime1Direction
@@ -63,6 +70,7 @@ public class ImEnvelope private constructor(
         private var editTargetId: String? = null
         private var editVersion: Int = 0
         private var attachmentManifestHash: String? = null
+        private var wantReceipt: Boolean = false
 
         public fun setDirection(value: EnvelopeDirection): Builder = apply { direction = value }
 
@@ -101,6 +109,8 @@ public class ImEnvelope private constructor(
 
         public fun setAttachmentManifestHash(value: String?): Builder = apply { attachmentManifestHash = value }
 
+        public fun setWantReceipt(value: Boolean): Builder = apply { wantReceipt = value }
+
         public fun build(): ImEnvelope {
             require(conversationId.isNotEmpty()) { "conversationId must not be empty" }
             require(clientMessageId.isNotEmpty()) { "clientMessageId must not be empty" }
@@ -131,6 +141,7 @@ public class ImEnvelope private constructor(
                 editVersion = editVersion,
                 attachmentManifestHash = attachmentManifestHash,
                 sealed = sealed,
+                wantReceipt = wantReceipt,
             )
         }
     }
