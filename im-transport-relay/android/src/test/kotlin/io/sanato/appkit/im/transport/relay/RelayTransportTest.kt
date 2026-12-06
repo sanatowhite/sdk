@@ -5,6 +5,8 @@ import io.sanato.appkit.core.im.ImEnvelope
 import io.sanato.appkit.core.im.ImEnvelopeCodec
 import io.sanato.appkit.core.im.crypto.InMemoryImDeviceKeyStore
 import io.sanato.appkit.core.im.crypto.Ime1Transcript
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -91,10 +93,17 @@ class RelayTransportTest {
         try {
             val transport = RelayTransport(config(server.url("/").toString().trimEnd('/')), keys)
             runBlocking {
+                // `incoming` has no replay buffer, so the collector must be attached before the
+                // stream can deliver — otherwise the first frame is emitted into an empty flow and
+                // the test hangs waiting for a frame that already went by.
+                val received =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) { transport.incoming.first() }
+                    }
                 transport.connect()
-                val received = withTimeout(5_000) { transport.incoming.first() }
-                assertEquals("srv_1", received.clientMessageId)
-                assertEquals(EnvelopeDirection.S2C, received.direction)
+                val envelope = received.await()
+                assertEquals("srv_1", envelope.clientMessageId)
+                assertEquals(EnvelopeDirection.S2C, envelope.direction)
                 transport.close()
             }
         } finally {

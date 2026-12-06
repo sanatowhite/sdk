@@ -330,8 +330,7 @@ public class RelayTransport(
     private fun encode(value: String): String =
         java.net.URLEncoder.encode(value, "UTF-8")
 
-    private fun base64(bytes: ByteArray): String =
-        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+    private fun base64(bytes: ByteArray): String = RelayBase64.encode(bytes)
 
     /** Monotonic per device, as the hub's replay window requires. */
     private var seqCounter: Long = 0
@@ -346,5 +345,49 @@ public class RelayTransport(
                 // No read timeout: an idle SSE connection is supposed to sit there.
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .build()
+    }
+}
+
+/**
+ * Standard Base64, hand-rolled.
+ *
+ * `android.util.Base64` returns `null` on a plain JVM test (`isReturnDefaultValues`), which would
+ * turn every signed request into a silent `Network` failure, and `java.util.Base64` is API 26 while
+ * this module supports 24. `core-im` keeps the same helper for the same reason.
+ */
+internal object RelayBase64 {
+    private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+    fun encode(bytes: ByteArray): String {
+        val out = StringBuilder((bytes.size + 2) / 3 * 4)
+        var i = 0
+        while (i + 3 <= bytes.size) {
+            val n =
+                ((bytes[i].toInt() and 0xFF) shl 16) or
+                    ((bytes[i + 1].toInt() and 0xFF) shl 8) or
+                    (bytes[i + 2].toInt() and 0xFF)
+            out.append(ALPHABET[n ushr 18 and 0x3F])
+            out.append(ALPHABET[n ushr 12 and 0x3F])
+            out.append(ALPHABET[n ushr 6 and 0x3F])
+            out.append(ALPHABET[n and 0x3F])
+            i += 3
+        }
+        when (bytes.size - i) {
+            1 -> {
+                val n = (bytes[i].toInt() and 0xFF) shl 16
+                out.append(ALPHABET[n ushr 18 and 0x3F])
+                out.append(ALPHABET[n ushr 12 and 0x3F])
+                out.append("==")
+            }
+
+            2 -> {
+                val n = ((bytes[i].toInt() and 0xFF) shl 16) or ((bytes[i + 1].toInt() and 0xFF) shl 8)
+                out.append(ALPHABET[n ushr 18 and 0x3F])
+                out.append(ALPHABET[n ushr 12 and 0x3F])
+                out.append(ALPHABET[n ushr 6 and 0x3F])
+                out.append('=')
+            }
+        }
+        return out.toString()
     }
 }
